@@ -438,9 +438,14 @@ fn append_custom_command_bindings(
         let mut local = false;
         match command.machine.as_deref() {
             None | Some("focused") => {}
-            Some("local") if action == CustomCommandAction::Shell => local = true,
+            Some("local")
+                if action == CustomCommandAction::Shell
+                    || (action == CustomCommandAction::Popup && !persistent) =>
+            {
+                local = true
+            }
             Some("local") => diagnostics.push(format!(
-                "machine on a non-shell custom command: keys.command[{index}]; ignoring machine"
+                "machine on a pane, plugin action or persistent float: keys.command[{index}]; ignoring machine"
             )),
             Some(other) => diagnostics.push(format!(
                 "invalid machine {other:?} on keys.command[{index}]; expected \"focused\" or \"local\""

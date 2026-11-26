@@ -221,10 +221,13 @@ impl App {
             display: self.host_facts.display(),
             ..Default::default()
         };
-        if let Some(machine) = self
-            .focused
-            .as_deref()
-            .and_then(|s| s.split_once('/').map(|(m, _)| m.to_owned()))
+        // `machine = "local"` leaves `on` unset, so the popup runs here; the
+        // HC_FOCUSED_* variables above still describe the focused pane.
+        if !command.local
+            && let Some(machine) = self
+                .focused
+                .as_deref()
+                .and_then(|s| s.split_once('/').map(|(m, _)| m.to_owned()))
         {
             params.on = Some(machine);
         }

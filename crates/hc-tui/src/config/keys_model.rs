@@ -21,8 +21,10 @@ pub struct CommandKeybindConfig {
     /// Per-tab persistent float when type = "popup". Unset resolves to
     /// `popup_command_is_shell` at registration.
     pub persistent: Option<bool>,
-    /// hc-tui only, shell: `"focused"` (default) runs on the focused pane's
-    /// machine, `"local"` on this computer.
+    /// hc-tui only, shell and non-persistent popup: `"focused"` (default)
+    /// runs on the focused pane's machine, `"local"` on the machine running
+    /// the connected core. Under `--remote`, that is the SSH/core host, not
+    /// the computer running the hc-tui client.
     pub machine: Option<String>,
 }
 

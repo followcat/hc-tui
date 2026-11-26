@@ -131,13 +131,15 @@ mentions `HC_FOCUSED_`, and that needs a POSIX shell (sh, bash, zsh) on the targ
 doesn't mention them runs unchanged. A persistent float gets the values from the moment it was first started, not from
 later key presses.
 
-#### `machine = "local"`: run on this computer
+#### `machine = "local"`: run on the connected core's machine
 
-hc-tui only: a `shell` command runs on the machine of the focused terminal. Set `machine = "local"` (default
-`"focused"`) to run it on this computer even when the focused pane is on another machine, for example to raise a
-window on your desktop. `HC_FOCUSED_TERMINAL` and `HC_FOCUSED_MACHINE` are unchanged, so the command still knows which
-remote terminal was focused. `popup`, `pane` and `plugin_action` commands ignore `machine` (with a diagnostic), as does
-any value other than `"focused"` or `"local"`.
+hc-tui only: a `shell` or non-persistent `popup` command runs on the machine of the focused terminal. Set
+`machine = "local"` (default `"focused"`) to run it on the machine running the connected core even when the focused
+pane is on another machine. When using `hc-tui --remote`, this is the SSH/core host, not the computer running the
+hc-tui client. `HC_FOCUSED_TERMINAL` and `HC_FOCUSED_MACHINE` are unchanged, so the command still knows which remote
+terminal was focused. `machine = "local"` on a `pane`, `plugin_action` or persistent popup command is ignored with
+a diagnostic, as is any value other than `"focused"` or `"local"`. Explicit `machine = "focused"` is the default
+and is accepted silently.
 
 ### Floating terminal
 

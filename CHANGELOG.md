@@ -6,6 +6,12 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- `machine = "local"` now also works on a non-persistent `popup` command: it runs on the machine running the
+  connected core. With `hc-tui --remote`, this is the SSH/core host, not the computer running the hc-tui client.
+  The `HC_FOCUSED_*` variables still describe the focused pane (hc-tui only).
+
 ## 0.1.25 — 2026-12-02
 
 ### Fixed

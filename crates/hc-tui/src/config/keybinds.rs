@@ -314,8 +314,10 @@ pub struct CustomCommandKeybind {
     /// hide/show instead of a modal one-shot. Resolved from the optional
     /// `persistent` key or the interactive-shell heuristic.
     pub persistent: bool,
-    /// hc-tui only, shell: run on this computer, not on the machine of the
-    /// focused pane.
+    /// hc-tui only, shell and non-persistent popup: run on the machine
+    /// running the connected core, not on the focused pane's machine. Under
+    /// `--remote`, that is the SSH/core host, not the computer running the
+    /// hc-tui client.
     pub local: bool,
 }
 

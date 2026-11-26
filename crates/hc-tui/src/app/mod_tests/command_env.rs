@@ -78,6 +78,10 @@ fn remote_app() -> App {
 }
 
 async fn popup_params(app: &mut App) -> serde_json::Value {
+    popup_params_for(app, command(CustomCommandAction::Popup, "claude-hint")).await
+}
+
+async fn popup_params_for(app: &mut App, command: CustomCommandKeybind) -> serde_json::Value {
     pending(app);
     app.reconcile_published_view();
     let mut rx = operations(app);
@@ -92,7 +96,7 @@ async fn popup_params(app: &mut App) -> serde_json::Value {
         core.reply(&run["id"], run_reply("t9", 9)).await;
         params
     });
-    app.run_custom_command(&command(CustomCommandAction::Popup, "claude-hint"));
+    app.run_custom_command(&command);
     settle(app).await;
     server.await.unwrap()
 }
@@ -115,6 +119,22 @@ async fn a_popup_on_a_remote_terminal_runs_there_with_its_local_id() {
     let mut app = remote_app();
     let params = popup_params(&mut app).await;
     assert_eq!(params["on"], "host-a");
+    assert_eq!(params["env"]["HC_FOCUSED_TERMINAL"], "t3");
+    assert_eq!(params["env"]["HC_FOCUSED_MACHINE"], "host-a");
+}
+
+#[tokio::test]
+async fn a_local_popup_runs_here_but_keeps_the_focused_variables() {
+    let mut app = remote_app();
+    let params = popup_params_for(
+        &mut app,
+        CustomCommandKeybind {
+            local: true,
+            ..command(CustomCommandAction::Popup, "claude-hint")
+        },
+    )
+    .await;
+    assert!(params.get("on").is_none_or(|on| on.is_null()), "{params}");
     assert_eq!(params["env"]["HC_FOCUSED_TERMINAL"], "t3");
     assert_eq!(params["env"]["HC_FOCUSED_MACHINE"], "host-a");
 }
