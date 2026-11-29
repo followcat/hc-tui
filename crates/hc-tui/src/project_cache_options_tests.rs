@@ -79,6 +79,23 @@ fn a_changed_parent_re_reads_the_structure() {
     );
 }
 
+#[test]
+fn with_the_setting_off_a_changed_parent_keeps_the_cached_structure() {
+    let mut cache = ProjectCache::default();
+    cache.project_with(&worker_view(Some("t3")), Some("t3"), ReadOptions::default());
+    let before = Arc::clone(&cache.endpoints[&None].spaces);
+    let changed = worker_view(None);
+    let cached = cache.project_with(&changed, Some("t3"), ReadOptions::default());
+    assert!(
+        Arc::ptr_eq(&before, &cache.endpoints[&None].spaces),
+        "a parent nobody reads is not a structural change"
+    );
+    assert_same_projection(
+        &cached,
+        &crate::project::project_with_options(&changed, Some("t3"), ReadOptions::default()),
+    );
+}
+
 /// App space `S` holding `t3`, with parent-linked terminals of every kind
 /// the worker rule handles: a worker of `t3` and that worker's own worker, a
 /// finished worker, a worker with its own space label, a worker of the

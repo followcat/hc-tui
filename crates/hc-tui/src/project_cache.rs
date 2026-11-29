@@ -298,7 +298,8 @@ fn endpoint(
             Arc::ptr_eq(&entry.inventory, &view.inventory) || terms_equal(&entry.terms, terms);
         // Display-only edits keep the structure: the same `Space`s drive
         // a fresh snapshot built from the current terminals.
-        let same_spaces = same_terms || terms_structurally_equal(&entry.terms, terms);
+        let same_spaces =
+            same_terms || terms_structurally_equal(&entry.terms, terms, opts.nest_workers);
         if same_spaces
             && entry.opts == opts
             && app_docs_match(&entry.app, &app)
