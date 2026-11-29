@@ -128,6 +128,84 @@ async fn peek_keep_of_an_ordinary_terminal_in_a_folder_space_sends_its_usual_cal
     );
 }
 
+/// Peek's keep of an ordinary terminal must not touch the focused tab's saved
+/// layout: `creation(None, false)` starts from the focused tab's keys and
+/// replaces them with the minted space and tab's, and the new tab's layout is
+/// saved under those. Three terminals share the folder's one tab; its saved
+/// layout has a topology and a name of its own, which must survive.
+#[tokio::test]
+async fn peek_keep_saves_the_new_tab_under_its_minted_ids_and_leaves_the_focused_tab_alone() {
+    use crate::structure::Tree;
+    let mut app = app_multi(
+        vec![
+            agent("t3", "working"),
+            agent("t4", "idle"),
+            agent("t6", "idle"),
+        ],
+        vec![],
+    );
+    app.area = (120, 40);
+    pending_attach(&mut app);
+    let rx = operations(&mut app);
+    core_id(&mut app, "core-fake-1");
+    app.focused = Some("t3".into());
+    app.refresh_projection();
+    let focused_tab = app.projection.snapshot.focused_tab_id.clone().unwrap();
+    let old_key = crate::project::layout_key(None, &focused_tab);
+    let saved_root = serde_json::to_value(Tree::split(
+        Tree::pane("t3"),
+        Tree::split(Tree::pane("t4"), Tree::pane("t6"), false, 0.5),
+        true,
+        0.25,
+    ))
+    .unwrap();
+    let stored = json!({"schema": 1, "tabs": {old_key.clone(): {
+        "root": saved_root, "focused": "t4", "name": "saved name"}}});
+    let server = serve(rx, inventory_of(&app), stored);
+    app.open_peek("t6".into());
+    let enter = term_key(hc_vt::Key::Enter, hc_vt::Mods::NONE, hc_vt::Action::Press);
+    assert!(app.peek_key(&enter));
+    settle(&mut app).await;
+    let (calls, doc) = server.await.unwrap();
+    assert_eq!(calls[0].0, "terminal.get");
+    assert_eq!(calls[0].1["terminal"], "t6", "the kept terminal is checked");
+    // The focused tab's saved layout is untouched.
+    assert_eq!(doc["tabs"][&old_key]["root"], saved_root);
+    assert_eq!(doc["tabs"][&old_key]["name"], "saved name");
+    assert_eq!(doc["tabs"][&old_key]["focused"], "t4");
+    // The new tab is saved under the ids its labels name.
+    let labels = &calls[1].1["labels"];
+    let (space, tab) = (
+        labels["herdr.space"].as_str().unwrap(),
+        labels["herdr.tab"].as_str().unwrap(),
+    );
+    let own_space = format!("space:{}:{space}", space.len());
+    let own_tab = format!("{own_space}/tab:{}:{tab}", tab.len());
+    let (space_key, tab_key) = (
+        crate::project::layout_key(None, &own_space),
+        crate::project::layout_key(None, &own_tab),
+    );
+    assert_eq!(
+        doc["tabs"][&tab_key]["root"],
+        serde_json::to_value(Tree::pane("t6")).unwrap(),
+        "the new tab holds only the kept terminal"
+    );
+    assert_eq!(doc["tabs"].as_object().unwrap().len(), 2, "{doc}");
+    assert_eq!(doc["active"][&space_key], json!(tab_key));
+    assert_eq!(
+        doc["order"][&space_key].as_array().unwrap().last(),
+        Some(&json!(own_tab))
+    );
+    assert!(
+        doc["order"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .all(|k| *k == space_key),
+        "no order entry under the focused space: {doc}"
+    );
+}
+
 #[tokio::test]
 async fn a_split_in_a_remote_folder_space_promotes_that_machines_space_only() {
     // The same folder on this machine and on `host-a`: one workspace id.
