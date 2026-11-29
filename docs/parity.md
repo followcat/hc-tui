@@ -843,6 +843,10 @@ Everything else on the compared surfaces still diffs normally.
     `↗ keep` is pressed (its parent left, or another client kept it) is
     refused with a notice.
 
+  A worker whose parent is gone, closed or a popup falls back to its folder
+  space as a tab, as without the setting. A finished worker with no
+  placement is hidden; the app's tree likewise lists live children only.
+
   Differences from the app:
   - Opt-in, and nested only when the panel is sorted by space and no agent
     view filters it.
@@ -863,9 +867,6 @@ Everything else on the compared surfaces still diffs normally.
     shows the mapped status: a raw `done` reads `idle` here, where the
     app's peek shows `finished`, and a raw `error` reads `blocked`, where
     it shows `error`.
-  - A worker whose parent is gone, closed, a popup or on another machine
-    falls back to its folder space as a tab, as without the setting. A
-    finished worker with no placement is hidden.
 - **Persistent float default for a shell popup.** Deliberate: an hc-tui
   `[[keys.command]]` with `type = "popup"` whose command is a bare
   interactive shell is the tab's persistent float unless the entry says
@@ -968,9 +969,11 @@ Everything else on the compared surfaces still diffs normally.
   is killed or written, and the worker falls back to the core's 200×120
   headless size. One popup shows at a time; opening it parks a persistent
   float and closes a command popup. While it is open the worker counts
-  as viewed and `herdr.seen` is written as for a visible pane once the
-  popup has painted. A hidden worker never presents a finished-unseen
-  `done`, so no row or dot changes when it is read.
+  as viewed: `herdr.seen` is written as soon as it is open, under the
+  usual conditions for a visible pane, and the completion is acknowledged
+  once the popup has painted. A hidden worker never presents a
+  finished-unseen `done`, so no row or dot changes when it is read; the
+  acknowledgement matters if the worker later gets a tab.
 - **Popup row clicks.** Opt-in under `[ui] nest_worker_terminals = true`;
   with it off, every popup swallows an outside press on an agent row or
   space header, as the reference does (a peek still closes on it). With

@@ -101,8 +101,9 @@ own gets no tab and follows the Herdr app's agents list (`parity.md`):
   line and the later lines. By priority the rows stay flat.
 - The row reads as the worker's own name, in every panel mode: in the
   `workspace` slot of the configured rows (the default rows have it), else
-  the `pane` and terminal-title slots, else `agent`. The `tab` token is then
-  empty, because the row's workspace and tab are its parent's. A worker with
+  the `pane` and terminal-title slots, else `agent`. When the name takes the
+  `workspace` slot, the `tab` token is empty, because the row's workspace and
+  tab are its parent's. A worker with
   no name shows its address in the `workspace` slot; in the other slots its
   reported and terminal titles stay, and its address never stands in for a
   title. A name shown in one slot is not repeated in the `agent` slot, so a
