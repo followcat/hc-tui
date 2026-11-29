@@ -51,7 +51,7 @@ fn entries(
                 format!("{}[{label}]", if gap { "~" } else { "" })
             }
             crate::chrome::agents::PanelRow::Agent(row) => {
-                format!("{} d{}", row.pane_id, row.depth)
+                format!("{} d{}", row.pane_id, row.depth())
             }
         })
         .collect()
@@ -70,15 +70,19 @@ fn the_grouped_panel_nests_a_worker_under_its_parent() {
         entries(&snapshot, &config(spaces, true, false)),
         ["[S]", "t3 d0", "t5 d0"]
     );
-    // By priority, and without headers, nothing nests.
-    for (sort, headers) in [(AgentPanelSortConfig::Priority, true), (spaces, false)] {
-        assert!(
-            entries(&snapshot, &config(sort, headers, true))
-                .iter()
-                .all(|row| row.ends_with("d0") || row.starts_with('[')),
-            "{sort:?} {headers}"
-        );
-    }
+    // Without headers it nests all the same; by priority nothing nests.
+    assert_eq!(
+        entries(&snapshot, &config(spaces, false, true)),
+        ["t3 d0", "t5 d1"]
+    );
+    assert!(
+        entries(
+            &snapshot,
+            &config(AgentPanelSortConfig::Priority, true, true)
+        )
+        .iter()
+        .all(|row| row.ends_with("d0") || row.starts_with('[')),
+    );
     // Flag off all the way: the worker keeps its own fallback group.
     let flat = parent_and_worker(ReadOptions::default());
     assert_eq!(
@@ -176,13 +180,11 @@ fn a_nested_row_draws_a_connector_and_reads_as_the_workers_name() {
     assert_eq!(line(&parent.2, 30), format!(" {} epic: 1", parent.1));
     assert_eq!(line(&worker.2, 30), format!(" └ {} worker-1", worker.1));
     assert_eq!(worker.2[(1, 0)].fg, shell.palette.overlay0);
-    // Flag off: the worker keeps the title its program set.
-    shell.nest_worker_terminals = false;
-    let flat = render(&parent_and_worker(NEST), &shell);
-    assert_eq!(
-        line(&flat[1].2, 30),
-        format!(" {} TASK-1, TASK-2", flat[1].1)
-    );
+    // Projected with the setting off, the worker has a tab of its own and
+    // keeps the title its program set.
+    let flat = render(&parent_and_worker(ReadOptions::default()), &shell);
+    let worker = flat.iter().find(|row| row.0 == "t5").expect("worker row");
+    assert_eq!(line(&worker.2, 30), format!(" {} TASK-1, TASK-2", worker.1));
 }
 
 #[test]
@@ -198,7 +200,7 @@ fn deeper_rows_hang_further_in_and_later_lines_follow() {
             crate::chrome::agents::PanelRow::Agent(row) => row,
             _ => unreachable!(),
         };
-    row.depth = 2;
+    row.levels = vec![false, false];
     let mut buffer = Buffer::empty(Rect::new(0, 0, 30, 2));
     crate::chrome::agents::render_agent_row(&mut buffer, Rect::new(0, 0, 30, 2), &row, &shell);
     assert_eq!(buffer[(3, 0)].symbol(), "└");

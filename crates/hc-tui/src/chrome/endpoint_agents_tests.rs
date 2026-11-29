@@ -276,7 +276,7 @@ fn workers_nest_under_their_own_machines_parent_and_never_across_machines() {
                 format!("{}[{label}]", if gap { "~" } else { "" })
             }
             super::PanelEntry::Agent(row) => {
-                format!("{} d{}", row.agent.pane_id, row.agent.depth)
+                format!("{} d{}", row.agent.pane_id, row.agent.depth())
             }
         })
         .collect::<Vec<_>>()
@@ -300,4 +300,46 @@ fn workers_nest_under_their_own_machines_parent_and_never_across_machines() {
             .iter()
             .all(|row| row.starts_with('~') || row.starts_with('[') || row.ends_with("d0"))
     );
+}
+
+#[test]
+fn the_multi_machine_panel_reads_a_workers_own_name_in_every_panel_mode() {
+    use crate::chrome::agent_tree_fixture::{NEST, config, lines, plan_terminals};
+    let endpoints = crate::project::project_with_options(
+        &view(plan_terminals(), vec![machine("host-a", "connected")]),
+        Some("t1"),
+        NEST,
+    )
+    .endpoints;
+    for (sort, headers, nested) in [
+        (AgentPanelSortConfig::Spaces, true, true),
+        (AgentPanelSortConfig::Spaces, false, true),
+        (AgentPanelSortConfig::Priority, true, false),
+    ] {
+        let shell = config(sort, headers);
+        let entries = super::panel_entries(
+            &endpoints,
+            &ClientEndpointId::Local,
+            None,
+            &shell,
+            no_folds(),
+        );
+        let rows = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                super::PanelEntry::Agent(row) => Some(&row.agent),
+                super::PanelEntry::Space { .. } => None,
+            })
+            .collect::<Vec<_>>();
+        for (pane, name) in [("t2", "task-1"), ("t3", "task-1a"), ("t4", "task-2")] {
+            let row = rows.iter().find(|row| row.pane_id == pane).expect("row");
+            let first = lines(row, &shell, 40).remove(0);
+            assert!(first.ends_with(name), "{sort:?} {headers}: {first:?}");
+            assert_eq!(row.depth() > 0, nested, "{sort:?} {headers} {pane}");
+        }
+        let helper = rows.iter().find(|row| row.pane_id == "t5").expect("row");
+        let helper = lines(helper, &shell, 40);
+        assert_eq!(helper.len(), 1, "{helper:?}");
+        assert_eq!(helper[0].matches("helper").count(), 1, "{helper:?}");
+    }
 }

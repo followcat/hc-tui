@@ -275,3 +275,7 @@ mod tests;
 #[cfg(test)]
 #[path = "agent_nesting_tests.rs"]
 mod nesting_tests;
+
+#[cfg(test)]
+#[path = "agent_names_tests.rs"]
+mod names_tests;

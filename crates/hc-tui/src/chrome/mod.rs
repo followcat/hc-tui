@@ -5,6 +5,9 @@
 pub(crate) mod agent_folds;
 pub(crate) mod agent_nesting;
 pub(crate) mod agent_rows;
+#[cfg(test)]
+mod agent_tree_fixture;
+mod agent_worker_names;
 pub mod agents;
 pub(crate) mod config_diagnostic;
 pub(crate) mod copy_feedback;

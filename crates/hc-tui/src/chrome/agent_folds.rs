@@ -39,3 +39,16 @@ pub(crate) fn agent_panel_grouped(
 ) -> bool {
     space_headers_shown(config) && agent_view_label.is_none()
 }
+
+/// Whether the panel nests a worker's row under its parent's right now:
+/// worker nesting is on, the panel is sorted by space and no agent view
+/// filters it. Space headers (and so folds) do not decide it: a worker
+/// nests with or without them.
+pub(crate) fn agent_panel_nests_workers(
+    config: &super::ClientShellConfig,
+    agent_view_label: Option<&str>,
+) -> bool {
+    config.nest_worker_terminals
+        && config.agent_panel_sort == crate::config::AgentPanelSortConfig::Spaces
+        && agent_view_label.is_none()
+}

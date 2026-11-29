@@ -203,7 +203,7 @@ fn panel_entries(
     let grouped = super::agent_folds::agent_panel_grouped(config, agent_view_label);
     let mut entries = Vec::new();
     let mut current: Option<(ClientEndpointId, String)> = None;
-    let nest = grouped && config.nest_worker_terminals;
+    let nest = super::agent_folds::agent_panel_nests_workers(config, agent_view_label);
     for row in agent_rows(endpoints, active_endpoint_id, config, nest) {
         let mut collapsed = false;
         if grouped && let Some(label) = row.space_label.clone() {
@@ -239,8 +239,7 @@ struct EndpointAgentRow {
 }
 
 /// Every agent row across machines in panel order. With `nest`, a worker's
-/// row is nested under its parent's, per machine and space; the depths are
-/// settled before the rows are built because a nested row's label differs.
+/// row is nested under its parent's, per machine and space.
 fn agent_rows(
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
@@ -248,7 +247,7 @@ fn agent_rows(
     nest: bool,
 ) -> Vec<EndpointAgentRow> {
     let aggregated = aggregate_agent_rows(endpoints, active_endpoint_id, config.agent_panel_sort);
-    let depths = if nest {
+    let levels = if nest {
         let keyed = aggregated
             .iter()
             .map(|row| {
@@ -259,22 +258,21 @@ fn agent_rows(
                 )
             })
             .collect::<Vec<_>>();
-        super::agent_nesting::depths_by_group(&keyed)
+        super::agent_nesting::levels_by_group(&keyed)
     } else {
-        vec![0; aggregated.len()]
+        vec![Vec::new(); aggregated.len()]
     };
     aggregated
         .into_iter()
-        .zip(depths)
-        .filter_map(|(row, depth)| {
+        .zip(levels)
+        .filter_map(|(row, levels)| {
             let mut agent = super::agents::agent_row(
                 row.endpoint.snapshot,
                 &row.agent.pane_id,
                 config,
                 Some(row.endpoint.label),
-                depth > 0,
             )?;
-            agent.depth = depth;
+            agent.levels = levels;
             agent.focused &= row.endpoint.endpoint_id == active_endpoint_id;
             Some(EndpointAgentRow {
                 endpoint_id: row.endpoint.endpoint_id.clone(),

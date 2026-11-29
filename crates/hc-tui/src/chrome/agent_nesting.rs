@@ -1,5 +1,5 @@
-//! Nesting depth of the agents panel's rows: a worker's row sits under the
-//! row of the terminal it was started from.
+//! Nesting of the agents panel's rows: a worker's row sits under the row of
+//! the terminal it was started from, and the tree lines that show it.
 
 /// The nesting depth of each row of one group, in display order, given every
 /// row's id and the id of the terminal it was started from.
@@ -35,25 +35,79 @@ pub(crate) fn depths(rows: &[(&str, Option<&str>)]) -> Vec<usize> {
         .collect()
 }
 
-/// `depths` per group: `rows` carries each row's group key, and a change of
-/// key (a space header boundary) starts a fresh walk, so a row never nests
-/// under a row of another group.
-pub(crate) fn depths_by_group<K: PartialEq>(rows: &[(K, &str, Option<&str>)]) -> Vec<usize> {
-    let mut depths_out = Vec::with_capacity(rows.len());
+/// The index range of each run of rows sharing a group key.
+fn group_ranges<K: PartialEq>(rows: &[(K, &str, Option<&str>)]) -> Vec<std::ops::Range<usize>> {
+    let mut ranges = Vec::new();
     let mut start = 0;
     while start < rows.len() {
         let end = rows[start..]
             .iter()
             .position(|(key, ..)| *key != rows[start].0)
             .map_or(rows.len(), |len| start + len);
-        let group = rows[start..end]
-            .iter()
-            .map(|&(_, id, parent)| (id, parent))
-            .collect::<Vec<_>>();
-        depths_out.extend(depths(&group));
+        ranges.push(start..end);
         start = end;
     }
-    depths_out
+    ranges
+}
+
+/// `depths` per group: `rows` carries each row's group key, and a change of
+/// key (a space header boundary) starts a fresh walk, so a row never nests
+/// under a row of another group.
+pub(crate) fn depths_by_group<K: PartialEq>(rows: &[(K, &str, Option<&str>)]) -> Vec<usize> {
+    group_ranges(rows)
+        .into_iter()
+        .flat_map(|range| {
+            let group = rows[range]
+                .iter()
+                .map(|&(_, id, parent)| (id, parent))
+                .collect::<Vec<_>>();
+            depths(&group)
+        })
+        .collect()
+}
+
+/// For each row of one group, the tree lines drawn to its left: one entry
+/// per nesting level, outermost first, `true` when a later sibling follows
+/// at that level. The last entry is the row's own level (`├` against `└`);
+/// the entries before it are the levels of its ancestors (`│` against
+/// blank). A flat row has none.
+///
+/// A sibling follows at level `k` when the next row at depth `k` or less
+/// is at exactly depth `k`: rows deeper than `k` belong to the subtree being
+/// passed, and a shallower row ends the parent's list. Walks the group
+/// backwards, keeping for each depth whether that holds for the rows still
+/// to be visited.
+fn levels(depths: &[usize]) -> Vec<Vec<bool>> {
+    let mut sibling_follows: Vec<bool> = Vec::new();
+    let mut out = depths
+        .iter()
+        .rev()
+        .map(|&depth| {
+            if sibling_follows.len() <= depth {
+                sibling_follows.resize(depth + 1, false);
+            }
+            let row = if depth == 0 {
+                Vec::new()
+            } else {
+                sibling_follows[1..=depth].to_vec()
+            };
+            sibling_follows[depth..].fill(false);
+            sibling_follows[depth] = true;
+            row
+        })
+        .collect::<Vec<_>>();
+    out.reverse();
+    out
+}
+
+/// `depths_by_group`, as the tree lines of each row (see `levels`): a
+/// connector never crosses from one group into the next.
+pub(crate) fn levels_by_group<K: PartialEq>(rows: &[(K, &str, Option<&str>)]) -> Vec<Vec<bool>> {
+    let depths = depths_by_group(rows);
+    group_ranges(rows)
+        .into_iter()
+        .flat_map(|range| levels(&depths[range]))
+        .collect()
 }
 
 #[cfg(test)]
