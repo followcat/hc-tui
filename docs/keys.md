@@ -186,7 +186,9 @@ its scrollback. It differs from a float in three ways:
 - With the keyboard locked, only the exit remains: prefix then `Esc` still closes the popup, and prefix then any other
   key sends the prefix and that key to the worker. Navigation chords and `Enter` no longer act.
 
-A click outside the popup, or on `×`, closes it; `↗ keep` keeps it as a tab.
+A click outside the popup, or on `×`, closes it. `↗ keep` keeps the worker as a new tab in its parent's space,
+whichever space has focus; an unlabelled folder space is promoted on the way, so the space keeps its folder name
+instead of an id. The title bar reads `from` the parent's name, or its address when the parent has no name.
 
 Both persistent floats and one-shot popups draw a unified modal frame: the background dims, a 1-cell outer gutter and rounded `╭╮╰╯` border lift the popup onto an elevated surface, and a 1-cell drop shadow sits right and below (terminal-default VT cells keep their translucency). Persistent floats add a rich title carrying the binding, owning tab, and program, with the hide chord hinted on the right — the hint drops when the frame is too narrow to show it clear of the title. The border is the theme accent while focused and turns muted while the keyboard is locked (`Ctrl+G`). You can toggle backdrop dimming and shadows in `~/.config/herdr/config.toml` via `[ui] popup_backdrop` (`"dim"` or `"none"`) and `popup_shadow` (`true` or `false`).
 

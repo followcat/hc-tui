@@ -94,10 +94,28 @@ automatically prefixed with the worker's machine. The reference sidebar has
 no separate parent-note field, so workers use its ordinary agent rows.
 
 With `[ui] nest_worker_terminals = true`, a worker with no placement of its
-own gets no tab: its row nests under its parent's row in the grouped panel,
-and clicking it opens the worker in a popup over the current tab (see
-`keys.md`). A worker whose parent is gone, closed, a popup or on another
-machine falls back to its folder space instead.
+own gets no tab and follows the Herdr app's agents list (`parity.md`):
+
+- Its row nests under its parent's in the grouped panel, with or without
+  space headers, to any depth, with `├`, `└` and `│` connectors on the first
+  line and the later lines. By priority the rows stay flat.
+- The row reads as the worker's own name, in every panel mode: in the
+  `workspace` slot of the configured rows (the default rows have it), else
+  the `pane` and terminal-title slots, else `agent`. The `tab` token is then
+  empty, because the row's workspace and tab are its parent's. A worker with
+  no name shows its address in the `workspace` slot; in the other slots its
+  reported and terminal titles stay, and its address never stands in for a
+  title. A name shown in one slot is not repeated in the `agent` slot, so a
+  worker with no reporter is a one-line row with the default rows.
+- Its status reads `done` as idle and `error` as blocked, and its parent's
+  tab and space dots take the most urgent status of the parent and its
+  workers. By priority, and in previous/next agent, a row ranks by the most
+  urgent status among itself and its workers.
+- Clicking it opens the worker in a popup over the current tab (see
+  `keys.md`).
+
+A worker whose parent is gone, closed, a popup or on another machine falls
+back to its folder space instead.
 
 ## Spaces, tabs and titles
 

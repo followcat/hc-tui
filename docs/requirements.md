@@ -123,7 +123,7 @@ Unofficial. Not affiliated with or endorsed by the Herdr project.
   - mark seen (`herdr.seen`); keep (`terminal.keep`).
 - **Input:** send a line (`terminal.send`), interrupt (`terminal.interrupt`), keys
   (`terminal.keys`).
-- **Workers:** peek at a worker in a popup; with `nest_worker_terminals`, open it interactively from its row.
+- **Workers:** peek at a worker in a popup; with `nest_worker_terminals`, a worker with no tab nests under its parent's row, reads as its own name, and opens interactively from its row, where `↗ keep` adds a tab in its parent's space.
 - **Machines:** list, add (`machine.add`; SSH must already work), connect, rename, remove.
 
 ### R7a Completion and attention
