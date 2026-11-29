@@ -117,7 +117,7 @@ pub(super) fn structured_snapshot_from_spaces(
             let mut tab_status = AgentStatus::Unknown;
             let mut tab_priority = 0u8;
             for term in &tab_members {
-                let selection = agent_record(term);
+                let selection = agent_record(term, agent_status_from_word);
                 let status = selection.map_or(AgentStatus::Unknown, |record| record.state);
                 let priority = status_priority(status);
                 if priority > tab_priority {

@@ -50,13 +50,16 @@ pub(super) struct AgentPresentation {
     /// further turns and a deliberate lower (mark-unread) re-arms.
     seen_label: Option<u64>,
     raw: Option<AgentStatus>,
+    /// The terminal is a hidden worker (no tab, no pane): nobody can look at
+    /// its screen to acknowledge a completion, so it never presents `Done`.
+    hidden_worker: bool,
 }
 
 impl AgentPresentation {
     pub(super) fn update(
         &mut self,
         term: &Terminal,
-        raw: AgentStatus,
+        (raw, hidden_worker): (AgentStatus, bool),
         epoch_token: Option<u64>,
         epoch_completions: Option<&BTreeMap<String, u64>>,
     ) -> AgentStatus {
@@ -125,15 +128,18 @@ impl AgentPresentation {
         self.created_ms = term.created_ms;
         self.epoch_token = epoch_token;
         self.raw = Some(raw);
+        self.hidden_worker = hidden_worker;
         self.status()
     }
 
     pub(super) fn status(&self) -> AgentStatus {
         match self.raw.unwrap_or(AgentStatus::Unknown) {
             AgentStatus::Idle | AgentStatus::Done => {
-                if self.completions.iter().any(|(id, ordinal)| {
-                    self.acknowledged.get(id).is_none_or(|seen| seen < ordinal)
-                }) {
+                if !self.hidden_worker
+                    && self.completions.iter().any(|(id, ordinal)| {
+                        self.acknowledged.get(id).is_none_or(|seen| seen < ordinal)
+                    })
+                {
                     AgentStatus::Done
                 } else {
                     AgentStatus::Idle

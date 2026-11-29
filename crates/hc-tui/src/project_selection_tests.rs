@@ -11,7 +11,7 @@ fn record(state: &str, app: &str, title: &str) -> Status {
 }
 
 fn selected(term: &Terminal) -> (Option<&str>, AgentStatus, &Status) {
-    let chosen = agent_record(term).expect("present record");
+    let chosen = agent_record(term, agent_status_from_word).expect("present record");
     (chosen.id, chosen.state, chosen.status(term).unwrap())
 }
 
@@ -86,7 +86,7 @@ fn known_winner_supplies_state_metadata_and_its_record_identity() {
             }))
             .unwrap(),
         );
-        let choice = agent_record(&term).unwrap();
+        let choice = agent_record(&term, agent_status_from_word).unwrap();
         assert_eq!((choice.id, choice.state), (id, state));
         assert_eq!(
             crate::sidebar::effective(&term).unwrap().record.as_deref(),

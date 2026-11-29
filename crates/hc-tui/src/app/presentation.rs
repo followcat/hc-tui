@@ -45,7 +45,7 @@ impl Presentation {
                     .or_default()
                     .update(
                         term,
-                        agent.agent_status,
+                        (agent.agent_status, agent.worker_popup),
                         view.activity_receipts.epoch_token(&agent.pane_id),
                         view.activity_receipts.epoch_completions(&agent.pane_id),
                     );

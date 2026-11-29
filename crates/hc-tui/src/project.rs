@@ -112,8 +112,9 @@ impl AgentRecord<'_> {
     }
 }
 
-/// Select an agent record without changing raw terminal-status urgency.
-fn agent_record(term: &Terminal) -> Option<AgentRecord<'_>> {
+/// Select an agent record without changing raw terminal-status urgency,
+/// reading each record's word through `to_status`.
+fn agent_record(term: &Terminal, to_status: fn(&str) -> AgentStatus) -> Option<AgentRecord<'_>> {
     let root = term.status.iter().map(|status| (None, status));
     let named = term
         .records
@@ -121,7 +122,7 @@ fn agent_record(term: &Terminal) -> Option<AgentRecord<'_>> {
         .map(|(id, status)| (Some(id.as_str()), status));
     let mut best = None;
     for (id, status) in root.chain(named) {
-        let state = agent_status_from_word(&status.state);
+        let state = to_status(&status.state);
         // Mirror sidebar urgency within each group; only Unknown is demoted.
         let urgency = match status.state.as_str() {
             "blocked" => 70,

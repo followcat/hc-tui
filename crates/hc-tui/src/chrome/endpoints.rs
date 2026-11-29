@@ -4,12 +4,12 @@
 
 use std::collections::HashSet;
 
+use super::agent_urgency::urgency_by_pane;
 use super::palette::Palette;
 use super::render::ShellRenderState;
 use super::snapshot::{
     ClientEndpointId, ClientEndpointStatus, ClientShellEndpoint, ClientShellSnapshot,
 };
-use super::status::status_priority;
 
 pub(crate) fn endpoint_status_presentation(
     status: ClientEndpointStatus,
@@ -61,6 +61,9 @@ pub(crate) struct AggregateAgentRow<'a> {
     pub endpoint: CachedEndpointSnapshot<'a>,
     pub agent: &'a super::snapshot::ClientShellAgent,
     pub recency: u64,
+    /// The priority of the agent or of its most urgent hidden worker,
+    /// whichever is higher (`agent_urgency`).
+    pub urgency: u8,
 }
 
 /// Endpoint-ordered agent rows. `agent_view` filtering is not part of hc-tui's
@@ -72,6 +75,7 @@ pub(crate) fn aggregate_agent_rows<'a>(
 ) -> Vec<AggregateAgentRow<'a>> {
     let mut rows = cached_endpoint_snapshots(endpoints)
         .flat_map(|endpoint| {
+            let urgency = urgency_by_pane(&endpoint.snapshot.agents);
             super::agents::ordered_agent_pane_ids(endpoint.snapshot, sort)
                 .into_iter()
                 .filter_map(move |pane_id| {
@@ -82,6 +86,7 @@ pub(crate) fn aggregate_agent_rows<'a>(
                         .find(|agent| agent.pane_id == pane_id)?;
                     Some(AggregateAgentRow {
                         recency: endpoint.agent_recency.get(&pane_id).copied().unwrap_or(0),
+                        urgency: urgency.of(&pane_id),
                         endpoint,
                         agent,
                     })
@@ -92,7 +97,7 @@ pub(crate) fn aggregate_agent_rows<'a>(
         rows.sort_by_key(|row| {
             (
                 row.endpoint.stale(),
-                std::cmp::Reverse(status_priority(row.agent.agent_status)),
+                std::cmp::Reverse(row.urgency),
                 std::cmp::Reverse(row.recency),
             )
         });

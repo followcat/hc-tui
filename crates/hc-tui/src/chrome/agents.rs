@@ -8,9 +8,9 @@ use ratatui::{
 
 pub(super) use super::agent_rows::render_space_header;
 pub(crate) use super::agent_rows::{AgentRow, PanelRow, agent_row, panel_rows, render_agent_row};
+use super::agent_urgency::urgency_by_pane;
 use super::render::{ShellHitMap, display_width, put_text};
 use super::snapshot::ClientShellSnapshot;
-use super::status::status_priority;
 
 pub(crate) fn ordered_agent_pane_ids(
     snapshot: &ClientShellSnapshot,
@@ -31,9 +31,10 @@ pub(crate) fn ordered_agent_pane_ids(
     }
     let mut agents = snapshot.agents.iter().collect::<Vec<_>>();
     if sort == crate::config::AgentPanelSortConfig::Priority {
+        let urgency = urgency_by_pane(&snapshot.agents);
         agents.sort_by_key(|agent| {
             (
-                std::cmp::Reverse(status_priority(agent.agent_status)),
+                std::cmp::Reverse(urgency.of(&agent.pane_id)),
                 std::cmp::Reverse(agent.state_change_seq),
             )
         });

@@ -1,7 +1,7 @@
 //! Hidden workers through the projection: each gets an agent row carrying
 //! its parent's ids, and no pane or layout of its own.
 use super::*;
-use crate::sidebar::fixture::{agent, term, view};
+use crate::sidebar::fixture::{agent, status, term, view};
 use crate::structure::ReadOptions;
 use serde_json::json;
 use std::sync::Arc;
@@ -193,4 +193,46 @@ fn a_live_orphan_stays_a_plain_member_of_its_fallback_space() {
         .unwrap();
     assert!(!row.worker_popup);
     assert!(projection.snapshot.panes.iter().any(|p| p.pane_id == "t10"));
+}
+
+/// The status the projection gives the row of `address`.
+fn row_status(projection: &Projection, address: &str) -> AgentStatus {
+    projection
+        .snapshot
+        .agents
+        .iter()
+        .find(|agent| agent.pane_id == address)
+        .unwrap_or_else(|| panic!("no row for {address}"))
+        .agent_status
+}
+
+#[test]
+fn a_hidden_workers_words_read_as_the_app_reads_a_child_with_no_pane() {
+    let mut beside = worker(agent("t8", "working"), "t3", "beside", 3);
+    beside.records.insert("review".into(), status("error"));
+    let terms = vec![
+        agent("t3", "idle"),
+        worker(agent("t5", "done"), "t3", "finished", 1),
+        worker(agent("t6", "error"), "t3", "broken", 2),
+        beside,
+        worker(agent("t9", "ready"), "t3", "ready", 4),
+    ];
+    let hidden = project_with_options(&view(terms.clone(), vec![]), Some("t3"), NEST);
+    let flat = project_with_options(&view(terms, vec![]), Some("t3"), ReadOptions::default());
+    for (address, status) in [
+        ("t5", AgentStatus::Idle),
+        ("t6", AgentStatus::Blocked),
+        ("t8", AgentStatus::Blocked),
+        ("t9", AgentStatus::Idle),
+    ] {
+        assert_eq!(row_status(&hidden, address), status, "{address} hidden");
+    }
+    // The same terminals with their own tabs keep the words' usual reading.
+    for (address, status) in [
+        ("t5", AgentStatus::Done),
+        ("t6", AgentStatus::Unknown),
+        ("t9", AgentStatus::Done),
+    ] {
+        assert_eq!(row_status(&flat, address), status, "{address} with a tab");
+    }
 }

@@ -4,6 +4,18 @@
 use super::*;
 use crate::structure::Space;
 
+/// A hidden worker's record word as a status, as the Herdr app reads a child
+/// with no pane: a finished child (`done`, `ready`, `finished`) is `Idle`,
+/// not an unseen completion of the parent's tab, and `error` is `Blocked`.
+/// Every other word reads as it does for any terminal.
+fn hidden_status_from_word(word: &str) -> AgentStatus {
+    match word {
+        "done" | "ready" | "finished" => AgentStatus::Idle,
+        "error" => AgentStatus::Blocked,
+        word => agent_status_from_word(word),
+    }
+}
+
 /// The agent row for `term` in `workspace_id`/`tab_id`. `record` is the
 /// agent record selected for `term`, if any; `worker_popup` marks a hidden
 /// worker's row.
@@ -68,7 +80,7 @@ pub(super) fn worker_agents(
             term,
             workspace_id,
             tab_id,
-            agent_record(term),
+            agent_record(term, hidden_status_from_word),
             false,
             true,
         ));

@@ -248,26 +248,26 @@ async fn paint_popup(
 }
 
 #[tokio::test]
-async fn reading_a_done_worker_in_the_popup_acknowledges_and_marks_it_seen() {
+async fn reading_a_done_worker_in_the_popup_marks_it_seen() {
     let mut app = unseen_done_app("t5");
-    assert_eq!(status_of(&app, "t5"), AgentStatus::Done);
+    assert_eq!(status_of(&app, "t5"), AgentStatus::Idle, "never done");
     let mut requests = with_openers(&mut app);
     app.open_worker_popup("t5".into());
     let _core = paint_popup(&mut app, &mut requests).await;
     draw_to(&mut app, 120, 40);
-    assert_ne!(status_of(&app, "t5"), AgentStatus::Done, "acknowledged");
+    assert_eq!(status_of(&app, "t5"), AgentStatus::Idle);
     app.share_seen();
     assert_eq!(seen_writes(&mut app), [("t5".to_owned(), 5)]);
 }
 
 #[tokio::test]
-async fn an_unpainted_popup_is_not_acknowledged_until_it_paints() {
+async fn an_unpainted_popup_already_counts_as_viewing_for_seen() {
     let mut app = unseen_done_app("t5");
     app.open_worker_popup("t5".into());
     draw_to(&mut app, 120, 40);
-    assert_eq!(status_of(&app, "t5"), AgentStatus::Done);
-    // Open but unpainted: not acknowledged yet, though the worker already
-    // counts as viewed for `herdr.seen`, like any visible pane.
+    assert_eq!(status_of(&app, "t5"), AgentStatus::Idle);
+    // Open but unpainted: the worker already counts as viewed for
+    // `herdr.seen`, like any visible pane.
     app.share_seen();
     assert_eq!(seen_writes(&mut app), [("t5".to_owned(), 5)]);
 }
@@ -324,17 +324,12 @@ async fn a_done_terminal_in_a_float_is_neither_acknowledged_nor_marked_seen() {
 }
 
 #[tokio::test]
-async fn after_the_popup_closes_a_new_completion_is_neither_acknowledged_nor_marked_seen() {
+async fn after_the_popup_closes_a_new_completion_is_not_marked_seen() {
     let mut app = unseen_done_app("t5");
     let mut requests = with_openers(&mut app);
     app.open_worker_popup("t5".into());
     let _core = paint_popup(&mut app, &mut requests).await;
     draw_to(&mut app, 120, 40);
-    assert_ne!(
-        status_of(&app, "t5"),
-        AgentStatus::Done,
-        "viewed while open"
-    );
     app.share_seen();
     assert_eq!(seen_writes(&mut app), [("t5".to_owned(), 5)]);
 
@@ -351,5 +346,9 @@ async fn after_the_popup_closes_a_new_completion_is_neither_acknowledged_nor_mar
     draw_to(&mut app, 120, 40);
     app.share_seen();
     assert_eq!(seen_writes(&mut app), [], "no longer viewed");
-    assert_eq!(status_of(&app, "t5"), AgentStatus::Done);
+    assert_eq!(
+        status_of(&app, "t5"),
+        AgentStatus::Idle,
+        "a worker is never done"
+    );
 }
