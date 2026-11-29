@@ -54,6 +54,7 @@ mod worker_popup_keys;
 mod worker_popup_life;
 mod worker_popup_nav;
 mod worker_popup_open;
+mod worker_popup_title;
 
 use super::*;
 use ratatui::backend::TestBackend;

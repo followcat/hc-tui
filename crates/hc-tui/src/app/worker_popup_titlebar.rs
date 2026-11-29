@@ -24,6 +24,20 @@ impl App {
         }
     }
 
+    /// What the title bar calls the terminal a worker was started from: its
+    /// current name, cleaned, as the Herdr app's peek does, or its address
+    /// when it has no name or an empty one. Read at draw time, so a rename
+    /// shows at once.
+    fn parent_display_name(&self, parent: &str) -> String {
+        self.view
+            .inventory
+            .get(parent)
+            .and_then(|t| t.name.as_deref())
+            .map(crate::sidebar::clean)
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| parent.to_owned())
+    }
+
     /// Draw the worker popup's title bar over the top border: the worker's
     /// status dot, name, status and parent on the left, `↗ keep` and `×`
     /// on the right, whose rects become the popup's buttons. `outer` is the
@@ -70,7 +84,10 @@ impl App {
             ));
         }
         if let Some(parent) = parent.filter(|parent| !parent.is_empty()) {
-            spans.push(Span::styled(format!("  from {parent}"), dim));
+            spans.push(Span::styled(
+                format!("  from {}", self.parent_display_name(&parent)),
+                dim,
+            ));
         }
         spans.push(Span::styled(" ", base));
         let strip = KEEP_WIDTH + CLOSE_WIDTH;
