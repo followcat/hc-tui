@@ -279,3 +279,7 @@ mod nesting_tests;
 #[cfg(test)]
 #[path = "agent_names_tests.rs"]
 mod names_tests;
+
+#[cfg(test)]
+#[path = "agent_connector_tests.rs"]
+mod connector_tests;

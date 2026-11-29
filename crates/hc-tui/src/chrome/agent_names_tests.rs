@@ -63,7 +63,7 @@ fn a_worker_with_a_reporter_keeps_it_on_the_second_line_and_one_without_is_one_l
     let rows = agent_rows(&snapshot(plan_terminals(), NEST), &shell);
     let task = lines(row(&rows, "t2"), &shell, 40);
     assert_eq!(task.len(), 2);
-    assert_eq!(task[1].trim(), "codex");
+    assert_eq!(task[1].trim_start_matches([' ', '│']), "codex");
     // `helper` has no reporter: its name is on the first line and is not
     // repeated on a second one.
     let helper = lines(row(&rows, "t5"), &shell, 40);

@@ -30,6 +30,7 @@ pub(crate) struct AgentRow {
     pub levels: Vec<bool>,
 }
 
+#[cfg(test)]
 impl AgentRow {
     /// The nesting depth: 0 for an ordinary row.
     pub(crate) fn depth(&self) -> usize {
@@ -306,16 +307,13 @@ pub(crate) fn render_agent_row(
         row.rows.clone()
     };
     for (index, tokens) in rows.iter().take(rect.height as usize).enumerate() {
-        // A nested row hangs under its parent's: the first line starts with
-        // a connector, the later lines are pushed in by the same depth.
-        let (lead, indent) = match (index, row.depth()) {
-            (0, 0) => (" ".to_owned(), 1),
-            (0, depth) => (format!(" {}", "  ".repeat(depth - 1)), 2 * depth + 1),
-            (_, depth) => (" ".repeat(3 + 2 * depth), 3 + 2 * depth),
-        };
-        let mut spans = vec![ratatui::text::Span::raw(lead)];
-        if index == 0 && row.depth() > 0 {
-            spans.push(ratatui::text::Span::styled("└ ", secondary));
+        // A nested row hangs under its parent's: the tree lines of its
+        // levels come first, and the text starts where it would without them.
+        let lines = super::agent_nesting::tree_lines(&row.levels, index == 0);
+        let indent = 1 + lines.chars().count();
+        let mut spans = vec![ratatui::text::Span::raw(" ")];
+        if !lines.is_empty() {
+            spans.push(ratatui::text::Span::styled(lines, secondary));
         }
         spans.extend(resolved_token_spans(
             tokens,

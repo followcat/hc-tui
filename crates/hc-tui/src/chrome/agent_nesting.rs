@@ -110,6 +110,33 @@ pub(crate) fn levels_by_group<K: PartialEq>(rows: &[(K, &str, Option<&str>)]) ->
         .collect()
 }
 
+/// The tree lines one line of a row draws after the panel's one-cell margin,
+/// from the row's `levels`. Each level takes two cells.
+///
+/// The first line (`first_line`) has `│ ` or blanks for the outer levels and
+/// `├ ` or `└ ` for the row's own, as the Herdr app's agents list does. Every
+/// later line has `│ ` for each level that continues below the row, the row's
+/// own included, and blanks otherwise, then two more blanks, so the text
+/// starts in the column it would under the icon of a first line. A row with
+/// no levels draws nothing on its first line and the two blanks after.
+pub(crate) fn tree_lines(levels: &[bool], first_line: bool) -> String {
+    let (own, outer) = match levels.split_last() {
+        Some((own, outer)) if first_line => (Some(*own), outer),
+        _ => (None, levels),
+    };
+    let mut out = outer
+        .iter()
+        .map(|&more| if more { "│ " } else { "  " })
+        .collect::<String>();
+    match (first_line, own) {
+        (true, Some(true)) => out.push_str("├ "),
+        (true, Some(false)) => out.push_str("└ "),
+        (true, None) => {}
+        (false, _) => out.push_str("  "),
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,5 +183,73 @@ mod tests {
             ("T", "t7", None),
         ];
         assert_eq!(depths_by_group(&rows), [0, 1, 0, 0]);
+    }
+
+    #[test]
+    fn a_level_continues_while_a_sibling_follows_at_that_depth() {
+        // plan > (task-1 > (a, b), task-2 > c, helper)
+        assert_eq!(
+            levels(&[0, 1, 2, 2, 1, 2, 1]),
+            [
+                vec![],
+                vec![true],
+                vec![true, true],
+                vec![true, false],
+                vec![true],
+                vec![true, false],
+                vec![false],
+            ]
+        );
+        // A deeper last child under a last child: nothing continues.
+        assert_eq!(
+            levels(&[0, 1, 2]),
+            [vec![], vec![false], vec![false, false]]
+        );
+        // A flat row between two subtrees ends both.
+        assert_eq!(
+            levels(&[0, 1, 0, 1]),
+            [vec![], vec![false], vec![], vec![false]]
+        );
+    }
+
+    #[test]
+    fn the_tree_lines_cross_no_group_boundary() {
+        // `u` names a parent in the group before it: it is flat in its own
+        // group, so `w` is the last child of `p` and draws no `├`.
+        let rows = [
+            ("S", "p", None),
+            ("S", "w", Some("p")),
+            ("T", "u", Some("p")),
+            ("T", "v", Some("u")),
+        ];
+        assert_eq!(
+            levels_by_group(&rows),
+            [vec![], vec![false], vec![], vec![false]]
+        );
+    }
+
+    #[test]
+    fn a_row_draws_two_cells_per_level_and_the_text_column_never_moves() {
+        assert_eq!(tree_lines(&[], true), "");
+        assert_eq!(tree_lines(&[], false), "  ");
+        assert_eq!(tree_lines(&[true], true), "├ ");
+        assert_eq!(tree_lines(&[false], true), "└ ");
+        assert_eq!(tree_lines(&[true, false], true), "│ └ ");
+        assert_eq!(tree_lines(&[false, true], true), "  ├ ");
+        assert_eq!(tree_lines(&[true], false), "│   ");
+        assert_eq!(tree_lines(&[false, true], false), "  │   ");
+        // A later line is the first line's tree plus the icon's two cells.
+        for levels in [
+            vec![],
+            vec![true],
+            vec![true, false],
+            vec![false, true, true],
+        ] {
+            assert_eq!(
+                tree_lines(&levels, false).chars().count(),
+                tree_lines(&levels, true).chars().count() + 2,
+                "{levels:?}"
+            );
+        }
     }
 }

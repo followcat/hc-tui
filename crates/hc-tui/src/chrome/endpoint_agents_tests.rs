@@ -343,3 +343,41 @@ fn the_multi_machine_panel_reads_a_workers_own_name_in_every_panel_mode() {
         assert_eq!(helper[0].matches("helper").count(), 1, "{helper:?}");
     }
 }
+
+#[test]
+fn the_multi_machine_panel_draws_the_same_connectors() {
+    use crate::chrome::agent_tree_fixture::{NEST, config, lines, plan_terminals};
+    let endpoints = crate::project::project_with_options(
+        &view(plan_terminals(), vec![machine("host-a", "connected")]),
+        Some("t1"),
+        NEST,
+    )
+    .endpoints;
+    let shell = config(AgentPanelSortConfig::Spaces, true);
+    let drawn = super::panel_entries(
+        &endpoints,
+        &ClientEndpointId::Local,
+        None,
+        &shell,
+        no_folds(),
+    )
+    .into_iter()
+    .filter_map(|entry| match entry {
+        super::PanelEntry::Agent(row) => {
+            Some((row.agent.pane_id.clone(), lines(&row.agent, &shell, 40)))
+        }
+        super::PanelEntry::Space { .. } => None,
+    })
+    .collect::<Vec<_>>();
+    let head = |pane: &str, n: usize| {
+        let (_, lines) = drawn.iter().find(|(id, _)| id == pane).expect("row");
+        lines[0].chars().take(n).collect::<String>()
+    };
+    assert_eq!(head("t2", 3), " ├ ");
+    assert_eq!(head("t3", 4), " │ └");
+    assert_eq!(head("t4", 3), " ├ ");
+    assert_eq!(head("t5", 3), " └ ");
+    let second = |pane: &str| drawn.iter().find(|(id, _)| id == pane).expect("row").1[1].clone();
+    assert_eq!(second("t2"), " │   codex");
+    assert_eq!(second("t3"), " │     codex");
+}
