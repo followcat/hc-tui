@@ -116,3 +116,56 @@ fn the_row_carries_one_level_per_depth() {
         ]
     );
 }
+
+/// The cells of an ordinary two-line row, drawn into an empty buffer: its
+/// indent on the later line carries no style at all, as before nesting
+/// existed, so setting-off output is unchanged cell for cell.
+#[test]
+fn an_ordinary_rows_indent_cells_carry_no_style() {
+    use crate::chrome::agents::render_agent_row;
+    use ratatui::{buffer::Buffer, layout::Rect, style::Color};
+    let snapshot = project_with_options(&view(plan_terminals(), vec![]), Some("t1"), NEST).snapshot;
+    let shell = config(Spaces, true);
+    let row = panel_rows(&snapshot, &shell, &Default::default())
+        .into_iter()
+        .find_map(|row| match row {
+            PanelRow::Agent(row) if row.pane_id == "t1" => Some(row),
+            _ => None,
+        })
+        .expect("the plan row");
+    assert!(row.levels.is_empty() && row.rows.len() == 2);
+    let mut buffer = Buffer::empty(Rect::new(0, 0, 40, 2));
+    render_agent_row(&mut buffer, Rect::new(0, 0, 40, 2), &row, &shell);
+    for (x, y) in [(0, 0), (0, 1), (1, 1), (2, 1)] {
+        let cell = &buffer[(x, y)];
+        assert_eq!(cell.symbol(), " ", "({x},{y})");
+        // The row's own background may show (a focused row); no foreground
+        // or modifier is set on the indent.
+        assert_eq!(cell.fg, Color::Reset, "({x},{y}) has no foreground");
+        assert!(cell.modifier.is_empty(), "({x},{y}) has no modifier");
+    }
+    // The text starts where it always did.
+    assert_eq!(buffer[(3, 1)].symbol(), "c");
+}
+
+/// A nested row keeps its connectors in the secondary colour on both lines.
+#[test]
+fn a_nested_rows_connectors_keep_the_secondary_style() {
+    use crate::chrome::agents::render_agent_row;
+    use ratatui::{buffer::Buffer, layout::Rect};
+    let snapshot = project_with_options(&view(plan_terminals(), vec![]), Some("t1"), NEST).snapshot;
+    let shell = config(Spaces, true);
+    let row = panel_rows(&snapshot, &shell, &Default::default())
+        .into_iter()
+        .find_map(|row| match row {
+            PanelRow::Agent(row) if row.pane_id == "t2" => Some(row),
+            _ => None,
+        })
+        .expect("the task-1 row");
+    let mut buffer = Buffer::empty(Rect::new(0, 0, 40, 2));
+    render_agent_row(&mut buffer, Rect::new(0, 0, 40, 2), &row, &shell);
+    for (x, y, glyph) in [(1, 0, "├"), (1, 1, "│")] {
+        assert_eq!(buffer[(x, y)].symbol(), glyph);
+        assert_eq!(buffer[(x, y)].fg, shell.palette.overlay0);
+    }
+}

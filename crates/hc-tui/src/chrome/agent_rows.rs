@@ -312,7 +312,10 @@ pub(crate) fn render_agent_row(
         let lines = super::agent_nesting::tree_lines(&row.levels, index == 0);
         let indent = 1 + lines.chars().count();
         let mut spans = vec![ratatui::text::Span::raw(" ")];
-        if !lines.is_empty() {
+        if row.levels.is_empty() {
+            // An ordinary row's indent stays unstyled, as before nesting.
+            spans.push(ratatui::text::Span::raw(lines));
+        } else {
             spans.push(ratatui::text::Span::styled(lines, secondary));
         }
         spans.extend(resolved_token_spans(
