@@ -1,0 +1,169 @@
+//! Keeping and splitting in an unlabelled folder space, as before worker
+//! keep: Peek's keep of an ordinary terminal still mints the space id it
+//! always did, and a split in a remote folder space still promotes that
+//! machine's space only.
+use super::endpoint_nav::{app_multi, pending_attach};
+use super::image_paste::{core_id, operations, settle};
+use super::worker_popup::child;
+use super::*;
+use crate::sidebar::fixture::{agent, machine};
+use serde_json::{Value, json};
+use std::time::Duration;
+
+const METHODS: &[&str] = &[
+    "terminal.get",
+    "terminal.label",
+    "doc.get",
+    "doc.set",
+    "terminal.keep",
+];
+
+/// What the fake core saw: each call's method and params, in order.
+pub(super) type Calls = Vec<(String, Value)>;
+
+/// A fake core that serves a keep. `terminals` are the inventory's
+/// `(address, created_ms, labels)` for `terminal.get`; `doc` is the stored
+/// `hc-tui` document, which `doc.set` replaces. Returns every call, in order,
+/// and the final document, once nothing has arrived for a moment.
+pub(super) fn serve(
+    mut rx: mpsc::Receiver<crate::testcore::FakeCore>,
+    terminals: Vec<(String, u64, Value)>,
+    doc: Value,
+) -> tokio::task::JoinHandle<(Calls, Value)> {
+    tokio::spawn(async move {
+        let mut core = rx.recv().await.unwrap();
+        core.read_hello().await;
+        core.answer_hello(true, METHODS, &[]).await;
+        let (mut doc, mut version) = (doc, 1u64);
+        let mut calls = Calls::new();
+        while let Ok(request) =
+            tokio::time::timeout(Duration::from_millis(300), core.read_request()).await
+        {
+            let method = request["method"].as_str().unwrap().to_owned();
+            let params = request["params"].clone();
+            let result = match method.as_str() {
+                "terminal.get" => {
+                    let address = params["terminal"].as_str().unwrap();
+                    let (_, created_ms, labels) = terminals
+                        .iter()
+                        .find(|(id, ..)| id == address)
+                        .unwrap_or_else(|| panic!("no terminal {address}"));
+                    let mut term = crate::testcore::minimal_terminal();
+                    term["address"] = json!(address);
+                    term["created_ms"] = json!(created_ms);
+                    term["labels"] = labels.clone();
+                    term
+                }
+                "doc.get" => json!({"value": doc, "version": version}),
+                "doc.set" => {
+                    doc = params["value"].clone();
+                    version += 1;
+                    json!({"version": version})
+                }
+                _ => json!({}),
+            };
+            core.reply(&request["id"], result).await;
+            calls.push((method, params));
+        }
+        (calls, doc)
+    })
+}
+
+/// The inventory's terminals as `serve` wants them.
+pub(super) fn inventory_of(app: &App) -> Vec<(String, u64, Value)> {
+    app.view
+        .inventory
+        .terminals()
+        .values()
+        .map(|t| (t.address.clone(), t.created_ms, json!(t.labels)))
+        .collect()
+}
+
+/// The methods of `calls`, in order.
+pub(super) fn methods(calls: &Calls) -> Vec<&str> {
+    calls.iter().map(|(method, _)| method.as_str()).collect()
+}
+
+/// A minted identity: 32 lowercase hex digits.
+pub(super) fn is_minted(id: &Value) -> bool {
+    id.as_str()
+        .is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+#[tokio::test]
+async fn peek_keep_of_an_ordinary_terminal_in_a_folder_space_sends_its_usual_calls() {
+    let mut app = app_multi(vec![agent("t3", "working"), agent("t4", "idle")], vec![]);
+    app.area = (120, 40);
+    pending_attach(&mut app);
+    let rx = operations(&mut app);
+    core_id(&mut app, "core-fake-1");
+    app.focused = Some("t3".into());
+    app.refresh_projection();
+    let server = serve(rx, inventory_of(&app), Value::Null);
+    app.open_peek("t4".into());
+    let enter = term_key(hc_vt::Key::Enter, hc_vt::Mods::NONE, hc_vt::Action::Press);
+    assert!(app.peek_key(&enter));
+    settle(&mut app).await;
+    let (calls, doc) = server.await.unwrap();
+    assert_eq!(
+        methods(&calls),
+        [
+            "terminal.get",
+            "terminal.label",
+            "doc.get",
+            "doc.set",
+            "terminal.keep"
+        ]
+    );
+    // The label shape: a minted space and tab, and no `herdr.seen`.
+    let labels = &calls[1].1["labels"];
+    assert_eq!(calls[1].1["terminal"], "t4");
+    assert_eq!(labels.as_object().unwrap().len(), 2, "{labels}");
+    assert!(is_minted(&labels["herdr.space"]) && is_minted(&labels["herdr.tab"]));
+    assert_eq!(calls[4].1, json!({"terminal":"t4","keep":true}));
+    assert!(
+        doc.get("adoptions")
+            .is_none_or(|a| a.as_object().unwrap().is_empty()),
+        "no adoption is written: {doc}"
+    );
+}
+
+#[tokio::test]
+async fn a_split_in_a_remote_folder_space_promotes_that_machines_space_only() {
+    // The same folder on this machine and on `host-a`: one workspace id.
+    let mut app = app_multi(
+        vec![
+            agent("t1", "working"),
+            agent("host-a/t3", "working"),
+            child("host-a/t5", "host-a/t3", 1),
+        ],
+        vec![machine("host-a", "connected")],
+    );
+    app.area = (120, 40);
+    app.shell.nest_worker_terminals = true;
+    pending_attach(&mut app);
+    app.focused = Some("host-a/t3".into());
+    app.refresh_projection();
+    let creation = app
+        .creation(Some(true), false)
+        .expect("a split is possible");
+    let promotion = creation.promotion.expect("the folder space is promoted");
+    assert!(promotion.key.starts_with("6:host-a/"), "{}", promotion.key);
+    assert_eq!(promotion.proposal.machine.as_deref(), Some("host-a"));
+    assert!(
+        promotion
+            .proposal
+            .tabs
+            .keys()
+            .all(|k| k.starts_with("6:host-a/"))
+    );
+    let members = promotion
+        .members
+        .iter()
+        .map(|m| m.terminal.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(members, ["host-a/t3"], "the hidden worker is no member");
+    assert!(creation.edit.space.starts_with("6:host-a/"));
+    assert!(creation.edit.tab.starts_with("6:host-a/"));
+    assert_eq!(creation.params.on.as_deref(), Some("host-a"));
+}

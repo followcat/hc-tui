@@ -186,12 +186,22 @@ impl App {
         self.sched.mark_dirty(Instant::now());
     }
 
-    /// `↗ keep`: adopt the worker into a fresh tab of the focused space and
-    /// close the popup (detach only). A refusal leaves the popup open.
+    /// `↗ keep`: adopt the worker into a fresh tab of its parent's space and
+    /// close the popup (detach only). A refusal leaves the popup open, and so
+    /// does a worker that stopped being one since the popup opened (its parent
+    /// left, or another client kept it): its row then names its own space,
+    /// not a parent's, so nothing is submitted.
     pub(super) fn keep_worker_popup(&mut self) {
         let Some(popup) = self.popup.as_ref().filter(|p| p.worker.is_some()) else {
             return;
         };
+        if !self.worker_popup_agent(&popup.terminal) {
+            self.show_notice(
+                "Keep unavailable",
+                "The worker no longer belongs to a parent's row",
+            );
+            return;
+        }
         let created_ms = self
             .view
             .inventory

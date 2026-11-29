@@ -14,6 +14,28 @@ pub(super) async fn prepare(client: &Client, creation: &mut Creation) -> Result<
     let Some(promotion) = &creation.promotion else {
         return Ok(());
     };
+    agree(
+        client,
+        promotion,
+        &mut creation.edit,
+        &mut creation.params.labels,
+        &mut creation.order,
+    )
+    .await
+}
+
+/// The agreement step of a promotion, shared by a creation and a keep: write
+/// the proposed adoption through CAS (the stored one wins), then move the
+/// placement `edit`, the new terminal's `labels` and the tab `order` to the
+/// agreed identity, and label and keep the space's members with it. Fails
+/// before the new terminal is labelled, so an error leaves it unplaced.
+pub(super) async fn agree(
+    client: &Client,
+    promotion: &Promotion,
+    edit: &mut Edit,
+    labels: &mut BTreeMap<String, String>,
+    order: &mut Vec<String>,
+) -> Result<(), String> {
     let written = super::rpc::update(client, |document| {
         let chosen = document
             .adoptions
@@ -51,29 +73,23 @@ pub(super) async fn prepare(client: &Client, creation: &mut Creation) -> Result<
         .ok_or("Missing agreed adoption labels")?;
     let workspace = space_id(&chosen.space);
     let machine = chosen.machine.as_deref();
-    let tab = match &creation.edit.change {
+    let tab = match &edit.change {
         Change::Split { .. } => chosen
             .tabs
-            .get(&creation.edit.tab)
+            .get(&edit.tab)
             .cloned()
             .ok_or("Split tab no longer exists")?,
-        Change::NewTab { .. } => creation
-            .params
-            .labels
+        Change::NewTab { .. } => labels
             .get("herdr.tab")
             .cloned()
             .ok_or("Missing new tab identity")?,
         _ => return Err("Invalid creation placement".into()),
     };
-    creation.edit.space = tab_key(machine, &workspace);
-    creation.edit.tab = tab_key(machine, &tab_id(&workspace, &tab));
-    creation
-        .params
-        .labels
-        .insert("herdr.space".into(), chosen.space.clone());
-    creation.params.labels.insert("herdr.tab".into(), tab);
-    creation.order = creation
-        .order
+    edit.space = tab_key(machine, &workspace);
+    edit.tab = tab_key(machine, &tab_id(&workspace, &tab));
+    labels.insert("herdr.space".into(), chosen.space.clone());
+    labels.insert("herdr.tab".into(), tab);
+    *order = order
         .iter()
         .map(|old| {
             let key = tab_key(machine, old);

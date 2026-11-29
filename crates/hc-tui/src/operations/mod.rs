@@ -2,6 +2,7 @@
 //! writes and terminal creation are never automatically replayed.
 mod adoption;
 mod edit;
+mod keep;
 mod rebase;
 mod rpc;
 mod rpc_actions;
@@ -105,13 +106,17 @@ pub enum Action {
     },
     /// Peek keep-as-tab: label the terminal into a fresh tab of the space,
     /// CAS the layout, then `terminal.keep keep=true` — herdr-app's
-    /// `terminal.keep` from the peek bar (Apache-2.0 semantics).
+    /// `terminal.keep` from the peek bar (Apache-2.0 semantics). With a
+    /// `promotion` (a hidden worker kept into a folder space) the space's
+    /// adoption is agreed first and the terminal is labelled with the agreed
+    /// identity; see `keep::run`.
     PeekKeep {
         edit: Edit,
         terminal: String,
         created_ms: u64,
         labels: BTreeMap<String, String>,
         order: Vec<String>,
+        promotion: Option<Box<Promotion>>,
     },
     /// Drop a dead terminal out of the layout: the `pane` command's
     /// overlay restore (reference `restore_overlay_after_exit`).
@@ -255,3 +260,6 @@ mod creation_tests;
 
 #[cfg(test)]
 mod rebase_tests;
+
+#[cfg(test)]
+mod keep_tests;

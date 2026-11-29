@@ -160,46 +160,15 @@ pub(super) async fn run_action(client: &Client, action: Action) -> Result<Outcom
             Ok(Outcome::Ran(terminal.address, terminal.created_ms))
         }
         Action::PeekKeep {
-            mut edit,
+            edit,
             terminal,
             created_ms,
             labels,
             order,
+            promotion,
         } => {
             verify_incarnation(client, &terminal, created_ms, "Keep").await?;
-            client
-                .call(
-                    "terminal.label",
-                    Some(json!({"terminal":terminal,"labels":labels})),
-                )
-                .await
-                .map_err(|e| e.to_string())?;
-            if let Change::NewTab { terminal: id, .. } = &mut edit.change {
-                *id = terminal.clone();
-            }
-            let tab_local = edit::local_key(&edit.tab)
-                .ok_or("Invalid keep tab identity")?
-                .to_owned();
-            let written = update(client, |document| {
-                edit.apply(document)?;
-                let order = document
-                    .order
-                    .entry(edit.space.clone())
-                    .or_insert(order.clone());
-                if !order.contains(&tab_local) {
-                    order.push(tab_local.clone());
-                }
-                Ok(())
-            })
-            .await?;
-            client
-                .call(
-                    "terminal.keep",
-                    Some(json!({"terminal":terminal,"keep":true})),
-                )
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Outcome::Written(Box::new(written)))
+            super::keep::run(client, (edit, terminal), labels, order, promotion).await
         }
         Action::PutImage {
             terminal,
@@ -375,7 +344,7 @@ pub(super) fn send_failure(error: hc_proto::client::CallError) -> String {
 /// The incarnation check the reference performs for rename/close:
 /// `terminal.get` must return the same `created_ms` the menu saw, so a
 /// stale menu never acts on a replacement terminal.
-async fn verify_incarnation(
+pub(super) async fn verify_incarnation(
     client: &Client,
     terminal: &str,
     created_ms: u64,
