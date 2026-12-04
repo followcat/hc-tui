@@ -35,6 +35,16 @@ HC_TUI_TEST_CORE=$(command -v hc) \
     cargo test -p hc-tui --test real_core_smoke -- --ignored --test-threads=1
 ```
 
+`crates/hc-tui/tests/real_core_branch.rs` checks the workspace branch the same
+way: a terminal in a scratch Git repo shows its branch under its workspace, a
+plain folder's workspace shows none. On the fork the branch comes from
+`repository_facts`, on official `hc` from hc-tui's own probe:
+
+```sh
+HC_TUI_TEST_CORE=$(command -v hc) \
+    cargo test -p hc-tui --test real_core_branch -- --ignored --test-threads=1
+```
+
 A missing `HC_TUI_TEST_CORE` fails the explicit run instead of counting as
 skipped. `--test-threads=1` keeps the real cores serial; each test could run
 in parallel but serial runs are easier to debug. To test a second pinned
