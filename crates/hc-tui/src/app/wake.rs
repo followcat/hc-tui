@@ -20,7 +20,7 @@ pub(super) enum WakeKind {
     View,
     /// A `herdr.seen` label-write result.
     Seen,
-    /// A Waiting probe verdict.
+    /// A sidebar probe result: a Waiting verdict or a workspace branch.
     Waiting,
     /// Attach-actor reports, drained as a bounded batch.
     Pane,
@@ -113,6 +113,7 @@ impl App {
             .chain(self.selection_highlight_clear_deadline)
             .chain(self.copy_feedback_deadline)
             .chain(self.waiting_due)
+            .chain(self.branch.due)
             .chain(self.image_read.as_ref().map(|read| read.deadline))
             .chain(self.install_tick_deadline())
             .min()
@@ -186,6 +187,7 @@ impl App {
         // publish-driven ticks already ran inside `on_view`.
         if deadline_due {
             self.tick_waiting(now);
+            self.tick_branch(now);
         }
         if kind.drains() {
             self.drain_bells();

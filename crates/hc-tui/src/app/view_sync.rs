@@ -48,6 +48,7 @@ impl App {
             }
             self.presentation
                 .project(&self.view, &mut self.projection, &self.waiting);
+            self.apply_branch_overlay();
             self.probe
                 .projections
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -122,6 +123,7 @@ impl App {
         // Probe bookkeeping precedes the reprojection so a fingerprint
         // the publish just invalidated cannot paint a stale Waiting.
         self.tick_waiting(Instant::now());
+        self.tick_branch(Instant::now());
         self.refresh_projection();
         // Focusing marks the active tab's panes seen — an idle agent
         // reports `Done` only while its workspace stayed background.
