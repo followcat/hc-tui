@@ -145,6 +145,46 @@ These feed separate reference fields. The ported renderer decides title
 precedence; available titles must not be replaced by invented terminal-id
 labels.
 
+## Workspace branch without repository facts
+
+A core that advertises `repository_facts` (the fork) supplies each workspace's
+branch, and hc-tui shows it as the core reports it ([parity](parity.md)). On a
+core that does not (official `hc`), hc-tui asks Git itself, the way the Herdr
+app does, so the same session shows the same branch on every client:
+
+- **The folder:** the terminal's `foreground.cwd`, else its `cwd`.
+- **The command:** `git -C <folder> rev-parse --show-toplevel --abbrev-ref HEAD`,
+  read-only and nothing else. It runs through the core's `machine.exec`; the
+  `on` field routes it to the terminal's machine (unset for the connected
+  core's own, so with `--remote` it runs on the SSH/core host, never on the
+  client). One exec per machine and folder covers every terminal there.
+- **The branch:** the second line of the answer. A detached `HEAD`, a folder
+  that is not a repo, a repo without commits, a timeout, a dropped connection,
+  and an exec that is denied or not offered all leave it blank, exactly like an
+  absent fact. There is no notice, no visible retry, and the output is never
+  logged or shown.
+- **Which terminal:** the selected terminal's answer when it is in the
+  workspace, else the first member's with an answer, the same rule as the
+  core's facts. (The Herdr app uses the active tab's focused terminal.)
+- **When it asks:** when a terminal first shows up or its folder changes, when
+  a command in front of the shell or an agent's turn ends (`turn` goes up), and
+  once a minute while the folder is a repo or Git could not say. Git's own
+  "not a git repository" stops the minute fallback until one of the other
+  triggers. These run on core publishes and one armed deadline, never per
+  frame; the exec runs off the event loop, bound to ~5 s.
+- **Gating:** nothing is asked when the connected core advertises
+  `repository_facts`, for a terminal whose record carries `repository` (a fork
+  machine behind an official core), or for a workspace with any such member.
+  A machine whose exec is refused, or a core without `machine.exec`, gets no
+  further request on that connection, and its folders drop out of the minute
+  fallback; after a reconnect it is asked again only on a folder change or a
+  finished command or turn. A machine that is down for the moment is asked
+  again on the next trigger. The worker connects only when there is
+  a terminal to ask about.
+
+hc-tui shows only the branch from the answer. The folder label, checkout
+grouping and ahead/behind counts still come from core facts only.
+
 ## Attention, seen state and order
 
 Herdr's display priority is `Blocked > Done > Working > Idle > Unknown`;
