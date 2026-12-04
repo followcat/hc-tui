@@ -6,6 +6,8 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+## 0.1.26 — 2026-12-04
+
 ### Added
 
 - `machine = "local"` now also works on a non-persistent `popup` command: it runs on the machine running the
