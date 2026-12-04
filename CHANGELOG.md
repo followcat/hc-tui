@@ -6,6 +6,8 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+## 0.1.27 — 2026-12-04
+
 ### Added
 
 - The sidebar footer's `menu` launcher opens the reference's global command
