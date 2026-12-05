@@ -193,6 +193,7 @@ impl App {
         let mut replies_open = true;
         let mut seen_open = true;
         let mut waiting_open = true;
+        let mut branch_open = true;
         let mut pane_open = true;
         let mut image_read_done_open = true;
         let mut update_open = true;
@@ -279,6 +280,16 @@ impl App {
                         kind = WakeKind::Waiting;
                     }
                     None => waiting_open = false,
+                },
+                reply = self.branch.rx.recv(), if branch_open => match reply {
+                    Some(first) => {
+                        self.on_branch_reply(first);
+                        while let Ok(reply) = self.branch.rx.try_recv() {
+                            self.on_branch_reply(reply);
+                        }
+                        kind = WakeKind::Waiting;
+                    }
+                    None => branch_open = false,
                 },
                 ev = self.pane_rx.recv(), if pane_open => match ev {
                     Some(first) => {

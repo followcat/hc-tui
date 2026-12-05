@@ -272,6 +272,15 @@ pub async fn run(endpoint: &Endpoint, env: &Env) -> Result<Option<PathBuf>, Stri
     let mut app = App::new(watcher, open, live, shell, Arc::clone(&probe));
 
     app.set_operations(rpc);
+    // The branch probe's home rule: this client's own home, only when the
+    // core runs on this machine (no lookup on the core's side).
+    app.set_branch_home(match endpoint {
+        Endpoint::Remote(_) => None,
+        Endpoint::Local(_) => env
+            .get(std::ffi::OsStr::new("HOME"))
+            .and_then(|home| home.to_str())
+            .map(str::to_owned),
+    });
     // `endpoint_accepts_local_images` client arms: a `--remote`
     // endpoint, or this client itself running inside an SSH session.
     app.set_image_paste_context(

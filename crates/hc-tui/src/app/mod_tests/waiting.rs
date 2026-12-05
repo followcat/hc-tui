@@ -37,7 +37,7 @@ fn waiting_agent(address: &str, word: &str, app: &str, pid: i32) -> hc_proto::te
 /// conn `set_operations` opens for its workers. The watcher rides its
 /// own opener — its `machine.list`/`doc.get` polling is not the probe
 /// worker, and must not count against the worker's laziness.
-fn waiting_app() -> (App, mpsc::Receiver<FakeCore>) {
+pub(super) fn waiting_app() -> (App, mpsc::Receiver<FakeCore>) {
     let (rpc_accepted, rpc_rx) = mpsc::channel(8);
     let rpc: OpenRpc = hc_proto::client::shared_rpc_with(move || {
         let tx = rpc_accepted.clone();
@@ -152,6 +152,12 @@ fn ps(agent_pid: u32, agent_etime: &str, extra: &str) -> String {
     format!("{agent_pid:>6}       1    {agent_etime} devin\n{extra}")
 }
 
+/// A Waiting process listing — the workspace branch probe shares the
+/// conn and its `git` execs are not counted here.
+fn is_listing(req: &Value) -> bool {
+    req["method"] == "machine.exec" && req["params"]["argv"][0] == "ps"
+}
+
 const METHODS: &[&str] = &[
     "machine.exec",
     "file.read",
@@ -241,7 +247,7 @@ async fn one_listing_serves_every_agent_on_a_machine() {
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     let mut execs = 0;
     while let Ok(req) = recorded.try_recv() {
-        if req["method"] == "machine.exec" {
+        if is_listing(&req) {
             execs += 1;
         }
     }
@@ -457,7 +463,7 @@ async fn an_empty_listing_backs_off_the_next_probe() {
     app.tick_waiting(probed + std::time::Duration::from_secs(4));
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     let execs = std::iter::from_fn(|| recorded.try_recv().ok())
-        .filter(|req| req["method"] == "machine.exec")
+        .filter(is_listing)
         .count();
     assert_eq!(execs, 1, "a probe ran inside the backed-off window");
     serve.abort();
@@ -492,7 +498,7 @@ async fn an_eligible_terminal_reprobes_on_the_cadence() {
         .try_recv()
         .into_iter()
         .chain(std::iter::from_fn(|| recorded.try_recv().ok()))
-        .filter(|req| req["method"] == "machine.exec")
+        .filter(is_listing)
         .count();
     assert_eq!(execs, 2, "expected one exec per ~3s cycle");
     serve.abort();

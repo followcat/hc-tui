@@ -158,6 +158,7 @@ impl Drop for App {
         if let Some(task) = self.waiting_task.take() {
             task.abort();
         }
+        self.branch.stop();
         if let Some(task) = self.reap_task.take() {
             task.abort();
         }

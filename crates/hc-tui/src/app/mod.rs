@@ -9,6 +9,9 @@
 mod agent_folds;
 mod agent_ops;
 mod agent_presentation;
+mod branch_probe;
+mod branch_probe_wire;
+mod branch_probe_worker;
 mod closing;
 mod context_menu;
 mod copy_keys;
@@ -426,6 +429,8 @@ pub struct App {
     waiting_task: Option<tokio::task::JoinHandle<()>>,
     /// The armed re-probe cadence deadline (`wake_deadline` picks it up).
     waiting_due: Option<Instant>,
+    /// The workspace branch probe for cores without `repository_facts`.
+    branch: branch_probe::BranchProbe,
     /// `(terminal, created_ms)` reaps queued for the worker — `None`
     /// until `set_operations` starts it.
     reap_tx: Option<mpsc::Sender<(String, u64)>>,

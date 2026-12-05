@@ -98,6 +98,8 @@ pub struct Tui {
     pub vt: Vt,
     pub raw: Vec<u8>,
     osc52_mark: usize,
+    /// Query replies not yet accepted by the PTY input queue.
+    replies: Vec<u8>,
     pub child: Child,
 }
 
@@ -141,14 +143,31 @@ pub fn spawn_tui(env: &[(String, String)], args: &[String], cwd: &Path) -> Tui {
         vt: Vt::new(COLS, ROWS, 4096),
         raw: Vec::new(),
         osc52_mark: 0,
+        replies: Vec::new(),
         child,
     }
 }
 
 impl Drop for Tui {
+    /// Kill, then reap while draining the PTY, bounded. A killed child
+    /// cannot finish exiting while its terminal's output queue is full
+    /// (macOS waits for the controlling tty to drain on close), so a bare
+    /// `wait()` after the test stopped pumping can block forever.
     fn drop(&mut self) {
         let _ = self.child.kill();
-        let _ = self.child.wait();
+        let deadline = Instant::now() + DEADLINE;
+        while Instant::now() < deadline {
+            if !matches!(self.child.try_wait(), Ok(None)) {
+                return;
+            }
+            // Drain only: answering queries could panic inside drop.
+            let mut buf = [0u8; 65536];
+            while unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) }
+                > 0
+            {}
+            std::thread::sleep(POLL);
+        }
+        eprintln!("hc-tui {} did not exit after SIGKILL", self.child.id());
     }
 }
 
@@ -167,9 +186,25 @@ impl Tui {
             self.vt.feed(&buf[..n as usize]);
             self.raw.extend_from_slice(&buf[..n as usize]);
         }
-        let replies = self.vt.take_replies().unwrap_or_default();
-        if !replies.is_empty() {
-            self.type_keys(&replies);
+        // Replies go out as far as the input queue takes them; the rest
+        // waits for the next pump. Blocking here would stop draining the
+        // output while the app may still be writing its queries (a
+        // terminal never does that): both queues fill and neither side
+        // moves.
+        self.replies
+            .extend(self.vt.take_replies().unwrap_or_default());
+        while !self.replies.is_empty() {
+            let n = unsafe {
+                libc::write(
+                    self.master.as_raw_fd(),
+                    self.replies.as_ptr().cast(),
+                    self.replies.len(),
+                )
+            };
+            if n <= 0 {
+                break;
+            }
+            self.replies.drain(..n as usize);
         }
     }
 

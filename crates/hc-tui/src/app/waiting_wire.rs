@@ -16,7 +16,7 @@ pub(super) const OP: Duration = Duration::from_secs(5);
 
 /// Standard-alphabet base64 decode — `ExecResult.stdout` arrives
 /// base64; kept local for the same reason `base64_encode` is.
-fn base64_decode(text: &str) -> Option<Vec<u8>> {
+pub(super) fn base64_decode(text: &str) -> Option<Vec<u8>> {
     fn value(byte: u8) -> Option<u32> {
         match byte {
             b'A'..=b'Z' => Some(u32::from(byte - b'A')),

@@ -245,6 +245,7 @@ impl App {
             waiting_req_rx: Some(waiting_req_rx),
             waiting_task: None,
             waiting_due: None,
+            branch: branch_probe::BranchProbe::new(),
             reap_tx: None,
             reap_task: None,
             reaped_exited: Default::default(),

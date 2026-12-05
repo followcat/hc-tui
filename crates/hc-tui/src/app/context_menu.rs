@@ -97,20 +97,28 @@ impl App {
     }
 
     fn open_workspace_context_menu(&mut self, workspace_id: &str, point: (u16, u16)) {
-        let Some(workspace) = self
+        let Some((snapshot, workspace)) = self
             .projection
             .endpoints
             .iter()
             .filter_map(|e| e.snapshot.as_deref())
-            .flat_map(|s| &s.workspaces)
-            .find(|w| w.workspace_id == workspace_id)
+            .find_map(|s| {
+                let workspace = s
+                    .workspaces
+                    .iter()
+                    .find(|w| w.workspace_id == workspace_id)?;
+                Some((s, workspace))
+            })
         else {
             return;
         };
         // hc-tui's worktree facts are always empty (managed worktree groups
         // are deferred): a git checkout shows the New/Open worktree items,
-        // which report as unavailable when activated.
-        let is_git = workspace.worktree.is_some() || workspace.branch.is_some();
+        // which report as unavailable when activated. Only the core's own
+        // branch marks a checkout; the probe's fallback branch does not.
+        let core_branch = workspace.branch.is_some()
+            && super::branch_probe::core_branch(&self.view, &snapshot.panes, workspace_id);
+        let is_git = workspace.worktree.is_some() || core_branch;
         self.menu = Some(ContextMenu {
             target: ContextMenuTarget::Workspace {
                 workspace_id: workspace_id.to_owned(),
