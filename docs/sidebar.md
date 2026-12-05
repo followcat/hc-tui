@@ -160,9 +160,10 @@ app does, so the same session shows the same branch on every client:
   client). One exec per machine and folder covers every terminal there.
 - **The branch:** the second line of the answer. A detached `HEAD`, a folder
   that is not a repo, a repo without commits, a timeout, a dropped connection,
-  and an exec that is denied or not offered all leave it blank, exactly like an
-  absent fact. There is no notice, no visible retry, and the output is never
-  logged or shown.
+  a machine that is unknown, down or needs an update, Git that fails to
+  start, and an exec that is denied or not offered all leave it blank,
+  exactly like an absent fact. There is no notice, no visible retry, and the
+  output is never logged or shown.
 - **The home folder:** without `--remote`, the core runs on this computer,
   so a terminal on the core's own machine whose folder is this client's
   `$HOME` shows no branch and is never asked, like the Herdr app
@@ -183,13 +184,18 @@ app does, so the same session shows the same branch on every client:
 - **Gating:** nothing is asked when the connected core advertises
   `repository_facts`, for a terminal whose record carries `repository` (a fork
   machine behind an official core), or for a workspace with any such member.
-  A machine whose exec is refused, or a core without `machine.exec`, gets no
-  further request on that connection, and its folders drop out of the minute
-  fallback; after a reconnect it is asked again only on a folder change or a
-  finished command or turn. A machine that is down for the moment is asked
-  again on the next trigger. Each machine is asked on its own, over the one
-  shared connection, so a machine that hangs until the ~5 s bound never
-  delays another machine's branch. The worker connects only when there is
+  Only an answer that holds for the whole connection turns a machine off: a
+  core without `machine.exec` (not offered, or `unknown_method`), exec
+  `denied` to this client, or `invalid_params` for the probe's fixed request.
+  Such a machine gets no further request on that connection, and its folders
+  drop out of the minute fallback; after a reconnect it is asked again only
+  on a folder change or a finished command or turn. Any other error
+  (`machine_unknown`, `unavailable`, `needs_update`, `spawn_failed`,
+  `internal`, `cancelled`, a timeout or a dropped connection) says how the
+  machine is now: it stays blank and is asked again on the next trigger, the
+  minute fallback included, with no faster retry. Each machine is asked on
+  its own, over the one shared connection, so a machine that hangs until the
+  ~5 s bound never delays another machine's branch. The worker connects only when there is
   a terminal to ask about.
 
 hc-tui shows only the branch from the answer. The folder label, checkout

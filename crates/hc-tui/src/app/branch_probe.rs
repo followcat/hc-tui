@@ -5,7 +5,9 @@
 //! eligible terminal, no connection) and runs one `machine.exec` of the
 //! read-only `git rev-parse` per machine and folder, however many
 //! terminals are there, each machine on its own lane. A machine whose
-//! exec is refused or not offered is not asked again on that connection.
+//! exec is denied, not offered or rejects the probe's params is not asked
+//! again on that connection; any other error is asked again on the next
+//! trigger.
 //! Every failure leaves the branch blank, with no notice and nothing
 //! logged. The rules live in `crate::workspace_branch`; docs/sidebar.md
 //! describes the behaviour.

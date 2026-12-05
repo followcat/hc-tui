@@ -1,14 +1,19 @@
 //! The workspace branch probe's per-machine lanes on a fake core: a
-//! machine that hangs never holds up another machine's answer, and the
+//! machine that hangs never holds up another machine's answer, a machine
+//! that errs for a moment is asked again on the next trigger, and the
 //! home rule uses this client's own home, never a lookup on the core.
 use super::branch_probe::{
-    Answers, CONNECT, HOME, METHODS, execs, hang, local_branch, next_reply, publish, ran, serve,
+    Answers, CONNECT, HOME, METHODS, execs, hang, local_branch, next_reply, publish, ran,
+    rpc_error, serve,
 };
 use super::waiting::waiting_app;
+use crate::app::App;
 use crate::sidebar::fixture::term;
 use crate::testcore;
+use crate::workspace_branch::{Answer, FALLBACK};
 use serde_json::Value;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
@@ -59,6 +64,47 @@ async fn a_hung_machine_does_not_hold_up_the_others() {
         .filter(|req| req["method"] == CONNECT)
         .count();
     assert_eq!(connects, 1);
+    serve.abort();
+}
+
+/// Every workspace branch the sidebar shows, across all machines.
+fn branches(app: &App) -> Vec<String> {
+    app.projection
+        .endpoints
+        .iter()
+        .filter_map(|endpoint| endpoint.snapshot.as_deref())
+        .flat_map(|snapshot| &snapshot.workspaces)
+        .filter_map(|workspace| workspace.branch.clone())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_machine_that_errs_once_is_asked_again_on_the_next_trigger() {
+    let (mut app, rpc_rx) = waiting_app();
+    let (requests, mut recorded) = mpsc::channel(64);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let answers: Answers = Arc::new(move |_| {
+        // host-a drops out for the first exec, then is back.
+        if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            rpc_error(-32000, "machine_unknown")
+        } else {
+            ran(0, false, "/home/user/proj\nmain\n", "")
+        }
+    });
+    let serve = serve(rpc_rx, requests, METHODS, answers);
+    publish(&mut app, vec![term("host-a/t2")], &[]);
+    let reply = next_reply(&mut app).await;
+    assert_eq!(reply.answer, Answer::UNKNOWN, "host-a turned off");
+    assert!(branches(&app).is_empty(), "blank while host-a is away");
+    // The minute fallback stays armed and asks host-a again.
+    let at = app.branch.checks["host-a/t2"].at;
+    assert_eq!(app.branch.due, Some(at + FALLBACK));
+    app.tick_branch(at + FALLBACK);
+    next_reply(&mut app).await;
+    assert_eq!(branches(&app), ["main"]);
+    let sent = execs(&mut recorded);
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent.iter().all(|exec| exec["on"] == "host-a"), "{sent:?}");
     serve.abort();
 }
 

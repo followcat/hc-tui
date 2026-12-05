@@ -2,7 +2,10 @@
 //! read-only `git rev-parse`, on the terminal's machine (`on` unset for
 //! the connected core's own). The result is classified, never kept: an
 //! answer, a refusal that turns this machine's probe off, or a failure
-//! that may pass. Nothing from it is logged or shown.
+//! that may pass. Only a refusal that holds for the whole connection
+//! turns a machine off; a machine that is unknown, down or failed to
+//! start git for the moment is asked again on the next trigger. Nothing
+//! from it is logged or shown.
 
 use super::waiting_wire::{OP, base64_decode};
 use crate::workspace_branch::{self, Answer};
@@ -15,13 +18,26 @@ use serde_json::json;
 pub(super) enum Ran {
     /// Git ran and answered (a branch, detached, not a repo, failed).
     Answered(Answer),
-    /// The core refused exec on this machine, or does not offer it: stop
-    /// asking this machine for the connection's life.
+    /// The core does not offer exec, denies it to this client, or
+    /// rejects the probe's fixed params: stop asking this machine for the
+    /// connection's life.
     Refused,
-    /// A timeout, a dropped connection or a machine that is down now:
-    /// blank, asked again later.
+    /// Anything else (a timeout, a dropped connection, a machine that is
+    /// unknown, down or needs an update now, git that failed to start):
+    /// blank, asked again on the next trigger.
     Failed,
 }
+
+/// The error kinds that hold for the whole connection, whatever is asked
+/// next. herdr-core's `machine.exec` also returns `machine_unknown`,
+/// `unavailable`, `needs_update` and `spawn_failed`; each describes the
+/// machine now and can pass while hc-tui stays connected (`hc machine
+/// update` clears `needs_update`, for one), so they leave the machine on.
+const REFUSALS: [&str; 3] = [
+    error_kind::DENIED,
+    error_kind::UNKNOWN_METHOD,
+    error_kind::INVALID_PARAMS,
+];
 
 /// The text of a base64 `ExecResult` stream, lossy: only line shape and
 /// git's "not a git repository" are read from it.
@@ -48,9 +64,7 @@ pub(super) async fn rev_parse(conn: &Client, machine: &Option<String>, cwd: &str
             &text(&result["stderr"]),
         )),
         Err(CallError::Unsupported { .. }) => Ran::Refused,
-        Err(CallError::Rpc(error))
-            if !error.is_kind(error_kind::UNAVAILABLE) && !error.is_kind(error_kind::CANCELLED) =>
-        {
+        Err(CallError::Rpc(error)) if REFUSALS.iter().any(|kind| error.is_kind(kind)) => {
             Ran::Refused
         }
         Err(_) => Ran::Failed,

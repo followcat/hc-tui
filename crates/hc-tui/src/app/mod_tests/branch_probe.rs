@@ -84,8 +84,13 @@ pub(super) fn hang() -> Result<Value, Value> {
     Err(json!({"hang": true}))
 }
 
+/// A JSON-RPC error of `kind`, the way `hc` sends one.
+pub(super) fn rpc_error(code: i64, kind: &str) -> Result<Value, Value> {
+    Err(json!({"code": code, "message": kind, "data": {"kind": kind}}))
+}
+
 fn denied() -> Result<Value, Value> {
-    Err(json!({"code": -32000, "message": "denied", "data": {"kind": "denied"}}))
+    rpc_error(-32000, "denied")
 }
 
 /// Publishes `terms` (plus `features` on the core's hello) and runs the
@@ -193,6 +198,7 @@ async fn detached_head_non_repos_and_failures_stay_blank() {
         ("timed out", timed_out),
         ("no commits", unborn),
         ("exec denied", denied()),
+        ("machine unknown", rpc_error(-32000, "machine_unknown")),
     ] {
         assert_eq!(branch_for(answer).await, None, "{what}");
     }
@@ -243,11 +249,24 @@ async fn repository_facts_keep_the_probe_off() {
 
 #[tokio::test]
 async fn a_refused_machine_is_not_asked_again_while_others_are() {
+    // Exec denied to this client, a machine whose core has no exec, and
+    // params it rejects: each holds for the connection's life.
+    for kind in ["denied", "unknown_method", "invalid_params"] {
+        let code = match kind {
+            "unknown_method" => -32601,
+            "invalid_params" => -32602,
+            _ => -32000,
+        };
+        refused_machine_is_not_asked_again(kind, rpc_error(code, kind)).await;
+    }
+}
+
+async fn refused_machine_is_not_asked_again(kind: &str, refusal: Result<Value, Value>) {
     let (mut app, rpc_rx) = waiting_app();
     let (requests, mut recorded) = mpsc::channel(64);
-    let answers: Answers = Arc::new(|req| {
+    let answers: Answers = Arc::new(move |req| {
         if req["params"]["on"] == "host-a" {
-            denied()
+            refusal.clone()
         } else {
             ran(0, false, "/home/user/proj\nmain\n", "")
         }
@@ -258,7 +277,7 @@ async fn a_refused_machine_is_not_asked_again_while_others_are() {
     next_reply(&mut app).await;
     next_reply(&mut app).await;
     let first = execs(&mut recorded);
-    assert_eq!(first.len(), 2, "one exec per machine: {first:?}");
+    assert_eq!(first.len(), 2, "{kind}: one exec per machine: {first:?}");
     assert!(first.iter().any(|exec| exec["on"] == "host-a"), "{first:?}");
     // Both folders move: local asks again, host-a is answered blank
     // without a request.
@@ -272,9 +291,13 @@ async fn a_refused_machine_is_not_asked_again_while_others_are() {
         .iter()
         .find(|reply| reply.ask.machine.as_deref() == Some("host-a"))
         .expect("host-a answered");
-    assert_eq!(reply.answer, crate::workspace_branch::Answer::NONE);
+    assert_eq!(
+        reply.answer,
+        crate::workspace_branch::Answer::NONE,
+        "{kind}"
+    );
     let second = execs(&mut recorded);
-    assert_eq!(second.len(), 1, "host-a asked again: {second:?}");
+    assert_eq!(second.len(), 1, "{kind}: host-a asked again: {second:?}");
     assert_eq!(second[0]["on"], Value::Null);
     serve.abort();
 }
