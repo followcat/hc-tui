@@ -182,8 +182,10 @@ app does, so the same session shows the same branch on every client:
   triggers. These run on core publishes and one armed deadline, never per
   frame; the exec runs off the event loop, bound to ~5 s.
 - **Gating:** nothing is asked when the connected core advertises
-  `repository_facts`, for a terminal whose record carries `repository` (a fork
-  machine behind an official core), or for a workspace with any such member.
+  `repository_facts`, or for a terminal whose record carries `repository` (a
+  fork machine behind an official core). Another member of the same workspace
+  without `repository` can still be asked, but the workspace keeps the core's
+  value and the probed answer is ignored.
   Only an answer that holds for the whole connection turns a machine off: a
   core without `machine.exec` (not offered, or `unknown_method`), exec
   `denied` to this client, or `invalid_params` for the probe's fixed request.
