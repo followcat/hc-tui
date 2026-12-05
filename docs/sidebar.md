@@ -154,7 +154,7 @@ app does, so the same session shows the same branch on every client:
 
 - **The folder:** the terminal's `foreground.cwd`, else its `cwd`.
 - **The command:** `git -C <folder> rev-parse --show-toplevel --abbrev-ref HEAD`,
-  read-only and nothing else. It runs through the core's `machine.exec`; the
+  read-only, and nothing else: the probe sends no other command. It runs through the core's `machine.exec`; the
   `on` field routes it to the terminal's machine (unset for the connected
   core's own, so with `--remote` it runs on the SSH/core host, never on the
   client). One exec per machine and folder covers every terminal there.
@@ -163,6 +163,14 @@ app does, so the same session shows the same branch on every client:
   and an exec that is denied or not offered all leave it blank, exactly like an
   absent fact. There is no notice, no visible retry, and the output is never
   logged or shown.
+- **The home folder:** without `--remote`, the core runs on this computer,
+  so a terminal on the core's own machine whose folder is this client's
+  `$HOME` shows no branch and is never asked, like the Herdr app
+  (`folder_info`): a home kept under Git does not label every new shell.
+  With `--remote`, the client's home says nothing about the core's machine
+  and nothing looks the remote home up, so a terminal there is asked like any
+  other folder. Terminals on other machines are asked in their home too, as
+  the Herdr app does for remote folders.
 - **Which terminal:** the selected terminal's answer when it is in the
   workspace, else the first member's with an answer, the same rule as the
   core's facts. (The Herdr app uses the active tab's focused terminal.)

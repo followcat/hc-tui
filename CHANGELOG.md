@@ -12,7 +12,8 @@ All notable changes to hc-tui are documented here. The format follows
   Herdr app: hc-tui runs a read-only `git rev-parse` in the terminal's folder through the core's `machine.exec`, on
   the terminal's own machine. It asks again when the folder changes, when a command or an agent's turn ends, and
   once a minute. Detached HEAD, a folder that is not a repo and any failure, exec denied included, leave the branch
-  blank. Where the core reports `repository_facts`, nothing changes.
+  blank. Like the Herdr app, a terminal on the core's own machine in your home folder shows no branch (not with
+  `--remote`). Where the core reports `repository_facts`, nothing changes.
 
 ## 0.1.27 — 2026-12-04
 

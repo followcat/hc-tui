@@ -52,6 +52,16 @@ fn the_folder_is_the_foreground_cwd_else_the_terminal_cwd() {
 }
 
 #[test]
+fn the_home_folder_matches_with_or_without_a_trailing_slash() {
+    assert!(at_home("/home/user", "/home/user"));
+    assert!(at_home("/home/user/", "/home/user"));
+    assert!(at_home("/home/user", "/home/user/"));
+    assert!(!at_home("/home/user/proj", "/home/user"));
+    assert!(!at_home("/home/username", "/home/user"));
+    assert!(!at_home("/home", "/home/user"));
+}
+
+#[test]
 fn only_live_terminals_without_repository_facts_are_probed() {
     let mut t = term("t1");
     assert!(eligible(&t));

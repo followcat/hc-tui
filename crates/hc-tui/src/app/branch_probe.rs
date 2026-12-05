@@ -51,6 +51,10 @@ pub(super) struct BranchProbe {
     task: Option<tokio::task::JoinHandle<()>>,
     /// The armed fallback deadline (`wake_deadline` picks it up).
     pub(super) due: Option<Instant>,
+    /// This client's own home when the core runs on this machine (not
+    /// `--remote`): a terminal of the core's machine there is not asked.
+    /// `None` turns the home rule off; it is never looked up remotely.
+    pub(super) home: Option<String>,
 }
 
 impl BranchProbe {
@@ -66,6 +70,7 @@ impl BranchProbe {
             rx,
             task: None,
             due: None,
+            home: None,
         }
     }
 
@@ -99,6 +104,10 @@ impl App {
                 .filter(|term| workspace_branch::eligible(term))
                 .filter_map(|term| {
                     let cwd = workspace_branch::folder(term)?.to_owned();
+                    if self.at_home(&term.address, &cwd) {
+                        // Blank like the Herdr app, and never asked.
+                        return None;
+                    }
                     let state = (cwd, workspace_branch::busy(term), term.turn);
                     Some((term.address.clone(), state))
                 })
@@ -165,6 +174,23 @@ impl App {
             self.branch.checks.insert(address.clone(), check);
         }
         self.branch.due = workspace_branch::next_due(&self.branch.checks);
+    }
+
+    /// Sets this client's home for the home rule; `None` under `--remote`,
+    /// where the core's machine is not this one.
+    pub fn set_branch_home(&mut self, home: Option<String>) {
+        self.branch.home = home;
+    }
+
+    /// A terminal on the core's own machine whose folder is this client's
+    /// home, with the core on this machine.
+    fn at_home(&self, address: &str, cwd: &str) -> bool {
+        crate::project::machine_of(address).is_none()
+            && self
+                .branch
+                .home
+                .as_deref()
+                .is_some_and(|home| workspace_branch::at_home(cwd, home))
     }
 
     /// An answer landed: it applies to every terminal still in that

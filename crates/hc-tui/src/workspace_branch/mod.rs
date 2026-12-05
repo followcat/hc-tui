@@ -46,6 +46,13 @@ pub(crate) fn folder(term: &Terminal) -> Option<&str> {
         .or_else(|| Some(term.cwd.as_str()).filter(|cwd| !cwd.is_empty()))
 }
 
+/// Whether `cwd` is the machine's home folder. The Herdr app shows no
+/// branch for a local terminal there (`folder_info`), so a home kept
+/// under Git (dotfiles) does not label every new shell with its branch.
+pub(crate) fn at_home(cwd: &str, home: &str) -> bool {
+    cwd.trim_end_matches('/') == home.trim_end_matches('/')
+}
+
 /// A live terminal without the core's own repository observation. A
 /// record that carries `repository` (a fork core, local or behind an
 /// official one) is never probed.

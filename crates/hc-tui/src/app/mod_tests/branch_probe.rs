@@ -73,6 +73,9 @@ pub(super) fn ran(code: i64, timed_out: bool, stdout: &str, stderr: &str) -> Res
     }))
 }
 
+/// The home folder in the home-rule tests.
+pub(super) const HOME: &str = "/home/user";
+
 /// Recorded on `requests` for every connection the app opens.
 pub(super) const CONNECT: &str = "<connect>";
 
@@ -103,12 +106,23 @@ pub(super) async fn next_reply(app: &mut App) -> crate::app::branch_probe::Reply
     reply
 }
 
-/// Every `machine.exec` recorded so far.
+/// Every `machine.exec` recorded so far, each checked to be the probe's
+/// one command: the branch probe never sends anything but git.
 pub(super) fn execs(recorded: &mut mpsc::Receiver<Value>) -> Vec<Value> {
-    std::iter::from_fn(|| recorded.try_recv().ok())
+    let execs: Vec<Value> = std::iter::from_fn(|| recorded.try_recv().ok())
         .filter(|req| req["method"] == "machine.exec")
         .map(|req| req["params"].clone())
-        .collect()
+        .collect();
+    for exec in &execs {
+        let argv = exec["argv"].as_array().expect("argv");
+        let cwd = argv[2].as_str().expect("cwd");
+        assert_eq!(
+            exec["argv"],
+            json!(crate::workspace_branch::argv(cwd)),
+            "{exec}"
+        );
+    }
+    execs
 }
 
 /// A record carrying the core's own `repository` facts, branch `main`.
