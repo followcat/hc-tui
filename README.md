@@ -113,8 +113,8 @@ Official `hc` 0.1.22 is the tested build; older 0.1.x cores keep working, with e
 The fork publishes its own facts (screen-read status, Git and hostname details, completion ordinals); its client
 contract is [docs/fork-features.md](https://github.com/followcat/herdr-core/blob/v0.1.22-followcat.1/docs/fork-features.md).
 
-On official `hc`, agents only show a status if they report it themselves (OSC 7501), and the sidebar has no Git or
-hostname details. See [Core compatibility](docs/compatibility.md).
+On official `hc`, agents only show a status if they report it themselves (OSC 7501), and the sidebar has no hostname
+details. It shows each workspace's Git branch, which hc-tui reads itself. See [Core compatibility](docs/compatibility.md).
 
 The macOS builds pass CI but haven't been tried on a real Mac yet.
 
