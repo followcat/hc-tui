@@ -11,6 +11,7 @@
 
 use super::branch_probe_wire::{Ran, rev_parse};
 use super::*;
+use crate::chrome::snapshot::ClientShellPane;
 use crate::workspace_branch::{self, Answer, Check};
 use hc_proto::client::Client;
 use hc_proto::watch::{Link, OpenRpc};
@@ -248,21 +249,15 @@ impl App {
                 continue;
             };
             for workspace in &mut snapshot.workspaces {
+                if core_facts(&self.view, &snapshot.panes, &workspace.workspace_id) {
+                    continue;
+                }
                 let members: Vec<&str> = snapshot
                     .panes
                     .iter()
                     .filter(|pane| pane.workspace_id == workspace.workspace_id)
                     .map(|pane| pane.pane_id.as_str())
                     .collect();
-                let has_facts = members.iter().any(|id| {
-                    self.view
-                        .inventory
-                        .get(id)
-                        .is_some_and(|term| term.repository.is_some())
-                });
-                if has_facts {
-                    continue;
-                }
                 let answered = |id: &&str| self.branch.answers.contains_key(*id);
                 let pick = selected
                     .filter(|id| members.contains(id))
@@ -283,4 +278,25 @@ impl App {
         }
         changed
     }
+}
+
+/// Whether a workspace's branch is the core's own fact, not the probe's:
+/// the core advertises `repository_facts`, or a member carries
+/// `repository`. Only the core's branch marks a Git checkout for the
+/// worktree menu items; the probe never enables them.
+pub(super) fn core_branch(view: &View, panes: &[ClientShellPane], workspace_id: &str) -> bool {
+    !workspace_branch::enabled(&view.features) || core_facts(view, panes, workspace_id)
+}
+
+/// Whether any member terminal of the workspace carries the core's
+/// `repository` facts.
+fn core_facts(view: &View, panes: &[ClientShellPane], workspace_id: &str) -> bool {
+    panes
+        .iter()
+        .filter(|pane| pane.workspace_id == workspace_id)
+        .any(|pane| {
+            view.inventory
+                .get(&pane.pane_id)
+                .is_some_and(|term| term.repository.is_some())
+        })
 }

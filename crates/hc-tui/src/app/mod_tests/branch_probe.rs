@@ -99,6 +99,21 @@ fn execs(recorded: &mut mpsc::Receiver<Value>) -> Vec<Value> {
         .collect()
 }
 
+/// A record carrying the core's own `repository` facts, branch `main`.
+fn fork_term() -> hc_proto::terminal::Terminal {
+    let mut fork = term("t1");
+    fork.repository = Some(RepositoryFacts {
+        core_id: "id-host-b".into(),
+        cwd: "/home/user/proj".into(),
+        state: "ready".into(),
+        auto_label: None,
+        checkout: None,
+        branch: Some("main".into()),
+        ahead_behind: None,
+    });
+    fork
+}
+
 fn local_branch(app: &App) -> Option<String> {
     app.projection.snapshot.workspaces[0].branch.clone()
 }
@@ -189,17 +204,7 @@ async fn repository_facts_keep_the_probe_off() {
     assert!(app.branch.checks.is_empty() && app.branch.due.is_none());
     // A record carrying the core's own facts (a fork behind an official
     // core): never asked, and its workspace keeps the core's value.
-    let mut fork = term("t1");
-    fork.repository = Some(RepositoryFacts {
-        core_id: "id-host-b".into(),
-        cwd: "/home/user/proj".into(),
-        state: "ready".into(),
-        auto_label: None,
-        checkout: None,
-        branch: Some("main".into()),
-        ahead_behind: None,
-    });
-    publish(&mut app, vec![fork], &[]);
+    publish(&mut app, vec![fork_term()], &[]);
     assert!(app.branch.checks.is_empty());
     assert_eq!(local_branch(&app).as_deref(), Some("main"));
     // The sentinel: the same harness does see a probe once facts go.
@@ -272,5 +277,43 @@ async fn the_probe_reasks_on_a_turn_end_or_the_fallback_only() {
     app.tick_branch(at + crate::workspace_branch::FALLBACK);
     next_reply(&mut app).await;
     assert_eq!(execs(&mut recorded).len(), 3);
+    serve.abort();
+}
+
+/// The local workspace row's context menu labels, as a right-click opens it.
+fn workspace_menu(app: &mut App) -> Vec<&'static str> {
+    draw_to(app, 120, 40);
+    let hit = app
+        .hit_map
+        .workspaces
+        .iter()
+        .find(|h| h.endpoint_id == ClientEndpointId::Local)
+        .expect("a local workspace row")
+        .clone();
+    app.context_menu_press((hit.rect.x, hit.rect.y));
+    let menu = app.menu.take().expect("the workspace row opens a menu");
+    menu.items().iter().map(|item| item.label).collect()
+}
+
+#[tokio::test]
+async fn only_the_cores_branch_offers_the_worktree_items() {
+    let (mut app, rpc_rx) = waiting_app();
+    let (requests, _recorded) = mpsc::channel(64);
+    let answers: Answers = Arc::new(|_| ran(0, false, "/home/user/proj\nmain\n", ""));
+    let serve = serve(rpc_rx, requests, METHODS, answers);
+    // Official `hc`: the probe's branch shows, the menu stays as before.
+    publish(&mut app, vec![term("t1")], &[]);
+    next_reply(&mut app).await;
+    assert_eq!(local_branch(&app).as_deref(), Some("main"));
+    assert_eq!(workspace_menu(&mut app), ["Rename", "Close"]);
+    // The core's own facts, advertised or on a fork record behind an
+    // official core: the worktree items as before.
+    let git = ["Rename", "Close", "New worktree", "Open worktree..."];
+    let fork = hc_proto::hello::feature::REPOSITORY_FACTS;
+    for features in [&[fork][..], &[]] {
+        publish(&mut app, vec![fork_term()], features);
+        assert_eq!(local_branch(&app).as_deref(), Some("main"), "{features:?}");
+        assert_eq!(workspace_menu(&mut app), git, "{features:?}");
+    }
     serve.abort();
 }
