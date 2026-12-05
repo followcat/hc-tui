@@ -3,9 +3,10 @@
 //! The workspace branch fallback for cores without `repository_facts`
 //! (official `hc`): the Herdr app's own folder probe. The rules here are
 //! pure: which terminals are asked, the exact read-only command, how its
-//! answer reads and when to ask again. The worker, the cadence tick and
-//! the sidebar overlay live in `app/branch_probe.rs`, the `machine.exec`
-//! call in `app/branch_probe_wire.rs`. Wherever the core
+//! answer reads and when to ask again. The cadence tick and the sidebar
+//! overlay live in `app/branch_probe.rs`, the per-machine worker in
+//! `app/branch_probe_worker.rs`, the `machine.exec` call in
+//! `app/branch_probe_wire.rs`. Wherever the core
 //! advertises `repository_facts`, or a terminal carries its own
 //! `repository`, the core's facts stay authoritative and nothing probes.
 

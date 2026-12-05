@@ -1,19 +1,19 @@
 // Derived from herdr-app src/window.rs (`track_folders`) (Apache-2.0).
 //! The workspace branch probe on cores without `repository_facts`: the
-//! worker, the cadence tick and the sidebar overlay. The worker connects
-//! lazily like the Waiting worker (no eligible terminal, no connection)
-//! and runs one `machine.exec` of the read-only `git rev-parse` per
-//! machine and folder, however many terminals are there. A machine whose
+//! cadence tick and the sidebar overlay. The worker
+//! (`branch_probe_worker`) connects lazily like the Waiting worker (no
+//! eligible terminal, no connection) and runs one `machine.exec` of the
+//! read-only `git rev-parse` per machine and folder, however many
+//! terminals are there, each machine on its own lane. A machine whose
 //! exec is refused or not offered is not asked again on that connection.
 //! Every failure leaves the branch blank, with no notice and nothing
 //! logged. The rules live in `crate::workspace_branch`; docs/sidebar.md
 //! describes the behaviour.
 
-use super::branch_probe_wire::{Ran, rev_parse};
+use super::branch_probe_worker::spawn_worker;
 use super::*;
 use crate::chrome::snapshot::ClientShellPane;
 use crate::workspace_branch::{self, Answer, Check};
-use hc_proto::client::Client;
 use hc_proto::watch::{Link, OpenRpc};
 use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
@@ -82,48 +82,6 @@ impl BranchProbe {
             task.abort();
         }
     }
-}
-
-/// The worker: queued asks merge (never dropped), the first opens the
-/// shared opener, one cached client afterwards, reopened on death with a
-/// fresh refusal memory.
-fn spawn_worker(
-    open: OpenRpc,
-    mut requests: mpsc::Receiver<Vec<Ask>>,
-    results: mpsc::Sender<Reply>,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let mut client: Option<Client> = None;
-        let mut refused: BTreeSet<Option<String>> = BTreeSet::new();
-        while let Some(mut asks) = requests.recv().await {
-            while let Ok(more) = requests.try_recv() {
-                asks.extend(more);
-            }
-            asks.sort();
-            asks.dedup();
-            if client.as_ref().is_none_or(Client::is_closed) {
-                refused.clear();
-                client = open().await.ok();
-            }
-            for ask in asks {
-                let answer = match client.as_ref() {
-                    None => Answer::UNKNOWN,
-                    Some(_) if refused.contains(&ask.machine) => Answer::NONE,
-                    Some(conn) => match rev_parse(conn, &ask.machine, &ask.cwd).await {
-                        Ran::Answered(answer) => answer,
-                        Ran::Refused => {
-                            refused.insert(ask.machine.clone());
-                            Answer::NONE
-                        }
-                        Ran::Failed => Answer::UNKNOWN,
-                    },
-                };
-                if results.send(Reply { ask, answer }).await.is_err() {
-                    return;
-                }
-            }
-        }
-    })
 }
 
 impl App {

@@ -179,7 +179,9 @@ app does, so the same session shows the same branch on every client:
   further request on that connection, and its folders drop out of the minute
   fallback; after a reconnect it is asked again only on a folder change or a
   finished command or turn. A machine that is down for the moment is asked
-  again on the next trigger. The worker connects only when there is
+  again on the next trigger. Each machine is asked on its own, over the one
+  shared connection, so a machine that hangs until the ~5 s bound never
+  delays another machine's branch. The worker connects only when there is
   a terminal to ask about.
 
 hc-tui shows only the branch from the answer. The folder label, checkout

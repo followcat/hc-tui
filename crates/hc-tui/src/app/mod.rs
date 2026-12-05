@@ -11,6 +11,7 @@ mod agent_ops;
 mod agent_presentation;
 mod branch_probe;
 mod branch_probe_wire;
+mod branch_probe_worker;
 mod closing;
 mod context_menu;
 mod copy_keys;

@@ -12,14 +12,14 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 /// The hello every probe test advertises, `machine.exec` included.
-const METHODS: &[&str] = &["machine.exec", "doc.get", "machine.list", "terminal.list"];
+pub(super) const METHODS: &[&str] = &["machine.exec", "doc.get", "machine.list", "terminal.list"];
 
-type Answers = Arc<dyn Fn(&Value) -> Result<Value, Value> + Send + Sync>;
+pub(super) type Answers = Arc<dyn Fn(&Value) -> Result<Value, Value> + Send + Sync>;
 
 /// Serves every conn the app opens: fixed answers for the watcher-ish
 /// reads, `answers` for the rest (`Err` goes out as a JSON-RPC error).
 /// Every request lands on `requests`, recorded before it is answered.
-fn serve(
+pub(super) fn serve(
     mut rpc_rx: mpsc::Receiver<FakeCore>,
     requests: mpsc::Sender<Value>,
     methods: &'static [&'static str],
@@ -30,6 +30,7 @@ fn serve(
             let requests = requests.clone();
             let answers = answers.clone();
             tokio::spawn(async move {
+                let _ = requests.send(json!({"method": CONNECT})).await;
                 core.read_hello().await;
                 core.answer_hello(true, methods, &[]).await;
                 while let Some(frame) = core.try_read_frame().await {
@@ -46,6 +47,9 @@ fn serve(
                         Some("terminal.list") => Ok(json!({"terminals": []})),
                         _ => answers(&req),
                     };
+                    if reply == hang() {
+                        continue;
+                    }
                     let message = match reply {
                         Ok(result) => json!({"jsonrpc": "2.0", "id": req["id"], "result": result}),
                         Err(error) => json!({"jsonrpc": "2.0", "id": req["id"], "error": error}),
@@ -60,7 +64,7 @@ fn serve(
 
 /// A finished `machine.exec`: code, `timed_out`, stdout and stderr,
 /// base64 the way the wire sends them.
-fn ran(code: i64, timed_out: bool, stdout: &str, stderr: &str) -> Result<Value, Value> {
+pub(super) fn ran(code: i64, timed_out: bool, stdout: &str, stderr: &str) -> Result<Value, Value> {
     Ok(json!({
         "code": code, "signal": null,
         "stdout": crate::selection::base64_encode(stdout.as_bytes()),
@@ -69,20 +73,28 @@ fn ran(code: i64, timed_out: bool, stdout: &str, stderr: &str) -> Result<Value, 
     }))
 }
 
+/// Recorded on `requests` for every connection the app opens.
+pub(super) const CONNECT: &str = "<connect>";
+
+/// A request the fake core reads and never answers (a hung machine).
+pub(super) fn hang() -> Result<Value, Value> {
+    Err(json!({"hang": true}))
+}
+
 fn denied() -> Result<Value, Value> {
     Err(json!({"code": -32000, "message": "denied", "data": {"kind": "denied"}}))
 }
 
 /// Publishes `terms` (plus `features` on the core's hello) and runs the
 /// reconcile path a watcher publish takes.
-fn publish(app: &mut App, terms: Vec<hc_proto::terminal::Terminal>, features: &[&str]) {
+pub(super) fn publish(app: &mut App, terms: Vec<hc_proto::terminal::Terminal>, features: &[&str]) {
     app.view = crate::sidebar::fixture::view(terms, vec![machine("host-a", "connected")]);
     app.view.features = features.iter().map(|f| (*f).to_owned()).collect();
     app.reconcile_published_view();
 }
 
 /// The next answer the worker sends back, applied like the runtime does.
-async fn next_reply(app: &mut App) -> crate::app::branch_probe::Reply {
+pub(super) async fn next_reply(app: &mut App) -> crate::app::branch_probe::Reply {
     let reply = tokio::time::timeout(testcore::DEADLINE, app.branch.rx.recv())
         .await
         .expect("probe never answered")
@@ -92,7 +104,7 @@ async fn next_reply(app: &mut App) -> crate::app::branch_probe::Reply {
 }
 
 /// Every `machine.exec` recorded so far.
-fn execs(recorded: &mut mpsc::Receiver<Value>) -> Vec<Value> {
+pub(super) fn execs(recorded: &mut mpsc::Receiver<Value>) -> Vec<Value> {
     std::iter::from_fn(|| recorded.try_recv().ok())
         .filter(|req| req["method"] == "machine.exec")
         .map(|req| req["params"].clone())
@@ -114,7 +126,7 @@ fn fork_term() -> hc_proto::terminal::Terminal {
     fork
 }
 
-fn local_branch(app: &App) -> Option<String> {
+pub(super) fn local_branch(app: &App) -> Option<String> {
     app.projection.snapshot.workspaces[0].branch.clone()
 }
 
@@ -233,7 +245,7 @@ async fn a_refused_machine_is_not_asked_again_while_others_are() {
     next_reply(&mut app).await;
     let first = execs(&mut recorded);
     assert_eq!(first.len(), 2, "one exec per machine: {first:?}");
-    assert_eq!(first[1]["on"], "host-a");
+    assert!(first.iter().any(|exec| exec["on"] == "host-a"), "{first:?}");
     // Both folders move: local asks again, host-a is answered blank
     // without a request.
     let mut local = term("t1");
@@ -241,9 +253,11 @@ async fn a_refused_machine_is_not_asked_again_while_others_are() {
     let mut moved = remote;
     moved.cwd = "/home/user/other".into();
     publish(&mut app, vec![local, moved], &[]);
-    next_reply(&mut app).await;
-    let reply = next_reply(&mut app).await;
-    assert_eq!(reply.ask.machine.as_deref(), Some("host-a"));
+    let replies = [next_reply(&mut app).await, next_reply(&mut app).await];
+    let reply = replies
+        .iter()
+        .find(|reply| reply.ask.machine.as_deref() == Some("host-a"))
+        .expect("host-a answered");
     assert_eq!(reply.answer, crate::workspace_branch::Answer::NONE);
     let second = execs(&mut recorded);
     assert_eq!(second.len(), 1, "host-a asked again: {second:?}");
