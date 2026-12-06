@@ -304,6 +304,7 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, _now: Instant) {
             info.is_focused,
         );
     }
+    super::notices::active_machine_placeholder(app, buf, layout.pane_surface);
     let (mode_bar, overlay_painted) = draw_overlays::render_overlays_and_cursor(
         app,
         buf,
