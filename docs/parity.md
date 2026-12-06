@@ -582,6 +582,14 @@ multi-machine chronology claim.
 These are measured behavioral differences, not bugs waived by annotation.
 Everything else on the compared surfaces still diffs normally.
 
+- **Mobile placeholder row.** The active-machine banner (herdr
+  `endpoint_notices.rs`) and the "Select a connected machine." placeholder
+  (herdr `composition.rs`) match herdr 0.9.5 on desktop: with no snapshot the
+  placeholder shows alone and the banner is not drawn, as in herdr's
+  `compose_unavailable`. On mobile herdr paints the placeholder on row 0 of
+  the pane area; hc-tui has a mobile header there, so the placeholder is on
+  the first row of the pane area, right under the header. See
+  [sidebar](sidebar.md#active-machine-banner-and-placeholder).
 - **Agent list follows the focus.** The reference scrolls its agents list only
   on previous/next agent and endpoint-agent navigation; a tab switch, a
   workspace switch, a sidebar click, a pane-focus key or a core-driven focus
