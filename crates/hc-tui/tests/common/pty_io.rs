@@ -13,27 +13,16 @@ const DRAIN_LIMIT_DROP: usize = 256 * 1024;
 const IDLE_POLL_INTERVAL: Duration = Duration::from_millis(5);
 const WRITE_IDLE_INTERVAL: Duration = Duration::from_millis(2);
 
-fn set_cloexec(fd: RawFd) -> io::Result<()> {
-    let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
-    if flags < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    if (flags & libc::FD_CLOEXEC) == 0
-        && unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) } != 0
-    {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
+type FdFlagSpec = (libc::c_int, libc::c_int, libc::c_int);
+const FD_CLOEXEC_SPEC: FdFlagSpec = (libc::F_GETFD, libc::F_SETFD, libc::FD_CLOEXEC);
+const O_NONBLOCK_SPEC: FdFlagSpec = (libc::F_GETFL, libc::F_SETFL, libc::O_NONBLOCK);
 
-fn set_nonblocking(fd: RawFd) -> io::Result<()> {
-    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+fn set_fd_flag(fd: RawFd, (get, set, flag): FdFlagSpec) -> io::Result<()> {
+    let flags = unsafe { libc::fcntl(fd, get) };
     if flags < 0 {
         return Err(io::Error::last_os_error());
     }
-    if (flags & libc::O_NONBLOCK) == 0
-        && unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } != 0
-    {
+    if (flags & flag) == 0 && unsafe { libc::fcntl(fd, set, flags | flag) } != 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(())
@@ -76,9 +65,9 @@ fn openpty(cols: u16, rows: u16) -> io::Result<(OwnedFd, OwnedFd)> {
         }
         let master = OwnedFd::from_raw_fd(master);
         let slave = OwnedFd::from_raw_fd(slave);
-        set_cloexec(master.as_raw_fd())?;
-        set_cloexec(slave.as_raw_fd())?;
-        set_nonblocking(master.as_raw_fd())?;
+        set_fd_flag(master.as_raw_fd(), FD_CLOEXEC_SPEC)?;
+        set_fd_flag(slave.as_raw_fd(), FD_CLOEXEC_SPEC)?;
+        set_fd_flag(master.as_raw_fd(), O_NONBLOCK_SPEC)?;
         Ok((master, slave))
     }
 }
@@ -168,6 +157,23 @@ fn write_available(master_fd: RawFd, queue: &mut VecDeque<u8>) -> io::Result<()>
     Ok(())
 }
 
+fn tcgetattr(fd: RawFd) -> io::Result<libc::termios> {
+    let mut modes: libc::termios = unsafe { std::mem::zeroed() };
+    if unsafe { libc::tcgetattr(fd, &mut modes) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(modes)
+}
+
+#[cfg(target_os = "macos")]
+fn is_tty_revoked_err(err: &io::Error) -> bool {
+    matches!(
+        err.raw_os_error(),
+        Some(libc::EIO | libc::ENXIO | libc::ENOTTY | libc::EBADF)
+    )
+}
+
+#[derive(Default)]
 struct IoState {
     pending_write: VecDeque<u8>,
     read_backlog: Vec<u8>,
@@ -188,10 +194,7 @@ impl PtyIo {
     /// and spawns `command` attached via `login_tty` in its own session.
     pub fn spawn(cols: u16, rows: u16, command: &mut Command) -> io::Result<(Self, Child)> {
         let (master, slave) = openpty(cols, rows)?;
-        let mut initial_modes: libc::termios = unsafe { std::mem::zeroed() };
-        if unsafe { libc::tcgetattr(slave.as_raw_fd(), &mut initial_modes) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
+        let initial_modes = tcgetattr(slave.as_raw_fd())?;
         // `try_clone()` duplicates via F_DUPFD_CLOEXEC so sibling threads
         // calling fork+exec before this spawn completes never inherit slave fds.
         let sfd = slave.as_raw_fd();
@@ -214,10 +217,7 @@ impl PtyIo {
                 master,
                 slave: Some(slave),
                 initial_modes,
-                state: Mutex::new(IoState {
-                    pending_write: VecDeque::new(),
-                    read_backlog: Vec::new(),
-                }),
+                state: Mutex::default(),
             },
             child,
         ))
@@ -339,21 +339,33 @@ impl PtyIo {
 
     /// Asserts that `slave` terminal flags match initial modes captured at spawn.
     pub fn assert_modes_restored(&self) {
-        let slave = self
-            .slave
-            .as_ref()
-            .expect("slave fd must still be open for mode restore check");
-        let mut modes: libc::termios = unsafe { std::mem::zeroed() };
-        unsafe {
-            assert_eq!(libc::tcgetattr(slave.as_raw_fd(), &mut modes), 0);
-        }
-        assert_eq!(
-            (modes.c_lflag, modes.c_iflag, modes.c_oflag),
-            (
-                self.initial_modes.c_lflag,
-                self.initial_modes.c_iflag,
-                self.initial_modes.c_oflag
+        let slave = self.slave.as_ref().expect("slave fd must still be open");
+        let modes = match tcgetattr(slave.as_raw_fd()) {
+            Ok(modes) => modes,
+            #[cfg(target_os = "macos")]
+            Err(err) if is_tty_revoked_err(&err) => {
+                // Darwin's exit1() revokes the controlling slave vnode on login_tty
+                // session-leader exit; probe master once without re-opening ptsname()
+                // (which resets t_termios to defaults).
+                match tcgetattr(self.master.as_raw_fd()) {
+                    Ok(modes) => modes,
+                    Err(m_err) if is_tty_revoked_err(&m_err) => return,
+                    Err(m_err) => panic!(
+                        "tcgetattr(master) failed after slave revocation ({err}): \
+                         {m_err} (raw errno {:?})",
+                        m_err.raw_os_error()
+                    ),
+                }
+            }
+            Err(err) => panic!(
+                "tcgetattr(slave) failed: {err} (raw errno {:?})",
+                err.raw_os_error()
             ),
+        };
+        let flags = |m: &libc::termios| (m.c_lflag, m.c_iflag, m.c_oflag);
+        assert_eq!(
+            flags(&modes),
+            flags(&self.initial_modes),
             "terminal modes were not restored on detach"
         );
     }

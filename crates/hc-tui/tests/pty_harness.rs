@@ -109,12 +109,12 @@ fn inherited_tty_fds() -> BTreeSet<u32> {
 fn exit_drains_large_burst_and_checks_modes() {
     // Emit >256 KiB (exceeding Darwin ~1-2 KiB and Linux PTY buffers) before
     // exiting cleanly so poll_exit_draining must drain master output.
-    let mut pty = spawn_sh(
-        "i=0; while [ \"$i\" -lt 4096 ]; do \
-         printf 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\\n'; \
-         i=$((i + 1)); done; printf 'BURST_DONE\\n'",
-        Duration::from_secs(10),
+    let line = "A".repeat(511);
+    let script = format!(
+        "i=0; while [ \"$i\" -lt 512 ]; do printf '{line}\\n'; i=$((i + 1)); done; \
+         printf 'BURST_DONE\\n'"
     );
+    let mut pty = spawn_sh(&script, Duration::from_secs(10));
     let mut out = Vec::new();
     let status = wait_exit_draining(&mut pty, Duration::from_secs(10), |chunk| {
         out.extend_from_slice(chunk)
@@ -132,6 +132,38 @@ fn exit_drains_large_burst_and_checks_modes() {
         out.len()
     );
     pty.io.assert_modes_restored();
+}
+
+#[test]
+fn assert_modes_restored_panics_while_live_child_holds_modified_modes() {
+    let pty = spawn_sh(
+        "stty -echo; printf 'RAW\\n'; exec sleep 10",
+        Duration::from_secs(5),
+    );
+    let mut out = Vec::new();
+    wait_output_contains(&pty.io, &mut out, b"RAW", Duration::from_secs(10));
+
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        pty.io.assert_modes_restored();
+    }))
+    .expect_err("assert_modes_restored must fail while child holds modified modes");
+    let msg = panic
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| panic.downcast_ref::<&'static str>().copied())
+        .unwrap_or("");
+    assert!(
+        msg.contains("terminal modes were not restored on detach"),
+        "expected mode mismatch message, got: {msg:?}"
+    );
+
+    let drop_start = Instant::now();
+    drop(pty);
+    assert!(
+        drop_start.elapsed() < Duration::from_secs(5),
+        "Drop took too long: {:?}",
+        drop_start.elapsed()
+    );
 }
 
 #[test]
