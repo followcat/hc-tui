@@ -6,6 +6,8 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+## 0.1.28 — 2026-12-08
+
 ### Added
 
 - `Shift+left-drag` inside a tiled mouse-reporting pane now bypasses child
