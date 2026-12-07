@@ -235,6 +235,11 @@ impl App {
             self.sched.mark_dirty(Instant::now());
             return;
         }
+        // Suppress any-event `1003` motion while an in-progress local selection
+        // owns the pointer (hover resumes once the selection finishes).
+        if mouse.kind == MouseEventKind::Moved && self.active_selection_pane().is_some() {
+            return;
+        }
         if self.route_pane_mouse(mouse) {
             self.sched.mark_dirty(Instant::now());
             return;

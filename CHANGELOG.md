@@ -6,6 +6,13 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- `Shift+left-drag` inside a tiled mouse-reporting pane now bypasses child
+  mouse tracking to focus and perform local text selection without emitting
+  child mouse packets, while keeping `Ctrl+Shift`/`Alt+Shift`, other mouse
+  buttons, and floating/popup terminals unchanged.
+
 ## 0.1.27 — 2026-12-04
 
 ### Added

@@ -944,6 +944,19 @@ Everything else on the compared surfaces still diffs normally.
   visited. On a core that offers neither `machine.exec` nor
   `file.read`, or for agents with no background work in flight, every
   rendered cell is identical to the reference.
+- **`Shift+left-drag` selection bypass in mouse-reporting tiled panes.**
+  Deliberate client usability enhancement (`AD-7`): inside a tiled
+  mouse-reporting pane's inner rect, pressing the left button with exact
+  `Shift` (`Mods::SHIFT`) focuses the pane if unfocused and runs local
+  scrollback and cell text selection (through OSC 52, or highlight plus
+  `Ctrl+C` when `ui.copy_on_select = false`) while sending zero child
+  mouse packets across the press, drag, `any-event` (`1003`) motion, and
+  release (even if `Shift` lifts mid-drag, under both cell `1006` and
+  pixel `1016` modes). Exact `Mods::SHIFT` preserves `Ctrl+Shift+Left`
+  and `Alt+Shift+Left` shortcuts, `Shift+Middle`, `Shift+Right`
+  (including `right_click_passthrough_modifiers`), and `Ctrl+Left` for
+  the child and host menus. Floating and popup terminals keep existing
+  mouse-reporting forwarding (`popup_selection` is unchanged).
 
 ## Slice 5 — popups, peek and custom commands
 

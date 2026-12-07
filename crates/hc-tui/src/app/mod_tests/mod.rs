@@ -46,6 +46,7 @@ mod remote_children;
 mod reveal_focus;
 mod review_regressions;
 mod shared_rpc;
+mod shift_selection;
 mod sync_output;
 mod update_card;
 mod update_source;
