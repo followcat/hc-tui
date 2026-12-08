@@ -6,6 +6,8 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+## 0.1.29 — 2026-12-08
+
 ### Added
 
 - A banner at the top right of the pane area shows the active remote machine's state
