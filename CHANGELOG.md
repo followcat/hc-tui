@@ -15,6 +15,15 @@ All notable changes to hc-tui are documented here. The format follows
   blank. Like the Herdr app, a terminal on the core's own machine in your home folder shows no branch (not with
   `--remote`). Where the core reports `repository_facts`, nothing changes.
 
+## 0.1.28 — 2026-12-08
+
+### Added
+
+- `Shift+left-drag` inside a tiled mouse-reporting pane now bypasses child
+  mouse tracking to focus and perform local text selection without emitting
+  child mouse packets, while keeping `Ctrl+Shift`/`Alt+Shift`, other mouse
+  buttons, and floating/popup terminals unchanged.
+
 ## 0.1.27 — 2026-12-04
 
 ### Added

@@ -157,8 +157,12 @@ pub(crate) fn read_limited(
 /// never reports as "no image".
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 enum ReaderOutcome {
+    #[cfg(target_os = "linux")]
     Data(Vec<u8>),
+    #[cfg(target_os = "linux")]
     Oversized(Vec<u8>),
+    #[cfg(target_os = "macos")]
+    NonEmpty,
     Empty,
     TimedOut,
     Missing,
@@ -212,7 +216,13 @@ fn read_tool(mut command: Command, timeout: Duration) -> ReaderOutcome {
         let _ = child.kill();
         let _ = child.wait();
         let _ = drain.join();
+        #[cfg(target_os = "linux")]
         return ReaderOutcome::Oversized(prefix);
+        #[cfg(target_os = "macos")]
+        {
+            drop(prefix);
+            return ReaderOutcome::NonEmpty;
+        }
     }
     // stdout closed: give the child the rest of the deadline to exit,
     // then take its status like the reference does.
@@ -231,7 +241,15 @@ fn read_tool(mut command: Command, timeout: Duration) -> ReaderOutcome {
     let _ = drain.join();
     match (outcome, status) {
         (LimitedRead::Complete(bytes), Some(status)) if status.success() => {
-            ReaderOutcome::Data(bytes)
+            #[cfg(target_os = "linux")]
+            {
+                ReaderOutcome::Data(bytes)
+            }
+            #[cfg(target_os = "macos")]
+            {
+                drop(bytes);
+                ReaderOutcome::NonEmpty
+            }
         }
         _ => ReaderOutcome::Empty,
     }
@@ -317,7 +335,7 @@ fn read_macos_clipboard_image(env: &ClipboardEnv, timeout: Duration) -> Clipboar
             }
             _ => ClipboardRead::None,
         },
-        _ => ClipboardRead::None,
+        ReaderOutcome::NonEmpty => ClipboardRead::None,
     };
     let _ = std::fs::remove_file(&path);
     image

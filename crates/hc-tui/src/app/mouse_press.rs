@@ -231,8 +231,9 @@ impl App {
             }
             // Only the inner rect anchors a selection — a press on the
             // border still focuses but selects nothing (the reference's
-            // `contains(inner_rect)` gate). Reporting panes never reach
-            // here; `route_pane_mouse` forwarded them already.
+            // `contains(inner_rect)` gate). Reporting panes normally consume
+            // presses in `route_pane_mouse`, except `Shift+left-button` which
+            // falls through here for local selection.
             if contains(hit.inner_rect, point) {
                 self.press_pane_selection(&hit, mouse, previous_pane_click);
             }

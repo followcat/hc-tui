@@ -6,9 +6,12 @@
 
 #![allow(dead_code)]
 
+#[path = "pty_io.rs"]
+mod pty_io;
+
+use pty_io::PtyIo;
+
 use std::fs;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -19,6 +22,7 @@ pub const COLS: u16 = 120;
 pub const ROWS: u16 = 34;
 pub const DEADLINE: Duration = Duration::from_secs(20);
 pub const POLL: Duration = Duration::from_millis(40);
+const KILL_REAP_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A tiny valid PNG (8-byte signature plus an IHDR-shaped tail — the
 /// reader checks the signature, the core stores bytes verbatim).
@@ -57,62 +61,20 @@ pub fn write_executable(path: &Path, body: &str) {
     panic!("stub {} never became executable", path.display());
 }
 
-#[allow(clippy::unnecessary_mut_passed)]
-fn openpty(cols: u16, rows: u16) -> (OwnedFd, OwnedFd) {
-    unsafe {
-        let mut ws = libc::winsize {
-            ws_col: cols,
-            ws_row: rows,
-            ws_xpixel: 0,
-            ws_ypixel: 0,
-        };
-        let (mut master, mut slave) = (-1, -1);
-        assert_eq!(
-            libc::openpty(
-                &mut master,
-                &mut slave,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                &mut ws,
-            ),
-            0,
-            "openpty: {:?}",
-            std::io::Error::last_os_error()
-        );
-        let flags = libc::fcntl(master, libc::F_GETFL);
-        assert_eq!(
-            libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK),
-            0
-        );
-        (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave))
-    }
-}
-
 /// The running TUI plus its host-terminal side. `raw` is the byte tap for
 /// OSC 52 inspection; `vt` decodes what a real terminal would show and
 /// auto-answers the app's queries (DA, kitty `?u`) via `take_replies`.
 pub struct Tui {
-    master: OwnedFd,
-    slave: OwnedFd,
-    initial_modes: libc::termios,
+    io: PtyIo,
     pub vt: Vt,
     pub raw: Vec<u8>,
     osc52_mark: usize,
-    /// Query replies not yet accepted by the PTY input queue.
-    replies: Vec<u8>,
     pub child: Child,
 }
 
 /// Spawns `hc-tui` under `login_tty` with the scratch env plus `extra_env`
 /// (stub PATH dirs, display vars) and `args` (`--remote host-a` or none).
 pub fn spawn_tui(env: &[(String, String)], args: &[String], cwd: &Path) -> Tui {
-    let (master, slave) = openpty(COLS, ROWS);
-    let mut initial_modes: libc::termios = unsafe { std::mem::zeroed() };
-    unsafe {
-        assert_eq!(libc::tcgetattr(slave.as_raw_fd(), &mut initial_modes), 0);
-    }
-    let sfd = slave.as_raw_fd();
-    let dup = || unsafe { Stdio::from_raw_fd(libc::dup(sfd)) };
     let bin = env!("CARGO_BIN_EXE_hc-tui");
     let mut command = Command::new(bin);
     command
@@ -121,121 +83,53 @@ pub fn spawn_tui(env: &[(String, String)], args: &[String], cwd: &Path) -> Tui {
         .envs(env.iter().cloned())
         .env("TERM", "xterm-256color")
         .env("HERDR_UI_TEST", "1")
-        .current_dir(cwd)
-        .stdin(dup())
-        .stdout(dup())
-        .stderr(dup());
-    unsafe {
-        command.pre_exec(move || {
-            if libc::login_tty(sfd) != 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    let child = command
-        .spawn()
+        .current_dir(cwd);
+    let (io, child) = PtyIo::spawn(COLS, ROWS, &mut command)
         .unwrap_or_else(|e| panic!("cannot spawn {bin}: {e}"));
     Tui {
-        master,
-        slave,
-        initial_modes,
+        io,
         vt: Vt::new(COLS, ROWS, 4096),
         raw: Vec::new(),
         osc52_mark: 0,
-        replies: Vec::new(),
         child,
     }
 }
 
 impl Drop for Tui {
-    /// Kill, then reap while draining the PTY, bounded. A killed child
-    /// cannot finish exiting while its terminal's output queue is full
-    /// (macOS waits for the controlling tty to drain on close), so a bare
-    /// `wait()` after the test stopped pumping can block forever.
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let deadline = Instant::now() + DEADLINE;
-        while Instant::now() < deadline {
-            if !matches!(self.child.try_wait(), Ok(None)) {
-                return;
-            }
-            // Drain only: answering queries could panic inside drop.
-            let mut buf = [0u8; 65536];
-            while unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) }
-                > 0
-            {}
-            std::thread::sleep(POLL);
-        }
-        eprintln!("hc-tui {} did not exit after SIGKILL", self.child.id());
+        self.io
+            .kill_drain_and_reap(&mut self.child, KILL_REAP_TIMEOUT);
     }
 }
 
 impl Tui {
+    fn drain_into_vt(&mut self) {
+        let vt = &mut self.vt;
+        let raw = &mut self.raw;
+        self.io.drain_with(|chunk| {
+            vt.feed(chunk);
+            raw.extend_from_slice(chunk);
+        });
+    }
+
     /// Drains the PTY into the decoder and the raw tap, then writes the
-    /// terminal's queued replies (DA, kitty query) back like a real
-    /// terminal would.
+    /// terminal's queued replies (DA, kitty query) back via non-blocking
+    /// buffered writes interleaved with master draining.
     pub fn pump(&mut self) {
-        let mut buf = [0u8; 65536];
-        loop {
-            let n =
-                unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
-            if n <= 0 {
-                break;
-            }
-            self.vt.feed(&buf[..n as usize]);
-            self.raw.extend_from_slice(&buf[..n as usize]);
-        }
-        // Replies go out as far as the input queue takes them; the rest
-        // waits for the next pump. Blocking here would stop draining the
-        // output while the app may still be writing its queries (a
-        // terminal never does that): both queues fill and neither side
-        // moves.
-        self.replies
-            .extend(self.vt.take_replies().unwrap_or_default());
-        while !self.replies.is_empty() {
-            let n = unsafe {
-                libc::write(
-                    self.master.as_raw_fd(),
-                    self.replies.as_ptr().cast(),
-                    self.replies.len(),
-                )
-            };
-            if n <= 0 {
-                break;
-            }
-            self.replies.drain(..n as usize);
-        }
+        self.drain_into_vt();
+        let replies = self.vt.take_replies().unwrap_or_default();
+        let _ = self.io.flush_nonblocking(&replies);
+        self.drain_into_vt();
     }
 
     /// Types host bytes — a kitty CSI-u stream, raw bytes, or a bracketed
-    /// paste. Retries on EAGAIN: the master is nonblocking and a big
-    /// paste overruns the PTY input buffer while the app drains it.
+    /// paste. Interleaves master draining so small PTY queues never deadlock
+    /// while waiting to write large payloads.
     pub fn type_keys(&self, keys: &[u8]) {
-        let mut written = 0;
-        let deadline = Instant::now() + Duration::from_secs(20);
-        while written < keys.len() {
-            let n = unsafe {
-                libc::write(
-                    self.master.as_raw_fd(),
-                    keys[written..].as_ptr().cast(),
-                    keys.len() - written,
-                )
-            };
-            if n > 0 {
-                written += n as usize;
-                continue;
-            }
-            let err = std::io::Error::last_os_error();
-            if err.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(5));
-                continue;
-            }
-            let alive = std::path::Path::new(&format!("/proc/{}", self.child.id())).exists();
+        if let Err(err) = self.io.write_all_draining(keys, DEADLINE) {
             panic!(
-                "pty write failed ({err}, child {} alive={}); screen was:\n{}",
+                "pty write failed ({err}, child pid={}); screen was:\n{}",
                 self.child.id(),
-                alive,
                 screen(&self.vt)
             );
         }
@@ -329,36 +223,32 @@ impl Tui {
         self.osc52_mark = 0;
     }
 
-    /// Detach with prefix+q and wait for exit; asserts modes restored.
+    /// Detach with prefix+q and wait for exit while draining master output;
+    /// asserts terminal modes were restored.
     pub async fn detach(&mut self) {
         self.type_keys(b"\x02q");
         let deadline = Instant::now() + DEADLINE;
+        let vt = &mut self.vt;
+        let raw = &mut self.raw;
         let status = loop {
-            match self.child.try_wait().expect("try_wait") {
-                Some(status) => break status,
-                None => {
-                    assert!(
-                        Instant::now() < deadline,
-                        "hc-tui did not exit after detach"
-                    );
-                    tokio::time::sleep(POLL).await;
-                }
+            if let Some(status) = self
+                .io
+                .poll_exit_draining(&mut self.child, &mut |chunk| {
+                    vt.feed(chunk);
+                    raw.extend_from_slice(chunk);
+                })
+                .expect("poll_exit_draining")
+            {
+                break status;
             }
+            assert!(
+                Instant::now() < deadline,
+                "hc-tui did not exit after detach"
+            );
+            tokio::time::sleep(POLL).await;
         };
         assert!(status.success(), "hc-tui exited with {status}");
-        let mut modes: libc::termios = unsafe { std::mem::zeroed() };
-        unsafe {
-            assert_eq!(libc::tcgetattr(self.slave.as_raw_fd(), &mut modes), 0);
-        }
-        assert_eq!(
-            (modes.c_lflag, modes.c_iflag, modes.c_oflag),
-            (
-                self.initial_modes.c_lflag,
-                self.initial_modes.c_iflag,
-                self.initial_modes.c_oflag
-            ),
-            "terminal modes were not restored on detach"
-        );
+        self.io.assert_modes_restored();
     }
 }
 

@@ -48,6 +48,8 @@ jobs:
         with:
           submodules: true
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: actions/cache@v4
         id: zig-cache
         with:
@@ -62,6 +64,7 @@ jobs:
         run: test "$(zig version)" = "0.16.0"
       - uses: ./.github/actions/zig-deps
       - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --all-targets -- -D warnings
       - run: cargo build --all-targets
       # --no-fail-fast: report every failing test binary in one run.
       - run: cargo test --no-fail-fast
