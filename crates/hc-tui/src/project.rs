@@ -271,7 +271,7 @@ pub(crate) fn project_with(
     // A remote selection can never match a local bare `tN`, so focus ids
     // land only where the selected terminal actually lives.
     let (local_snapshot, mut layouts) = build(None, &local_terms, selected);
-    let active_snapshot = local_snapshot.clone();
+    let mut active_snapshot = local_snapshot.clone();
     let local_recency = recency_of(&local_snapshot);
     endpoints.push(ClientShellEndpoint {
         endpoint_id: ClientEndpointId::Local,
@@ -316,11 +316,17 @@ pub(crate) fn project_with(
             layouts = remote_layouts;
         }
         let recency = recency_of(&snapshot);
+        // A machine that is not Online and has no terminals has nothing
+        // cached to show: herdr's endpoint without a snapshot.
+        let nothing_cached = status != ClientEndpointStatus::Online && snapshot.panes.is_empty();
+        if nothing_cached && selected_machine.as_deref() == Some(&name) {
+            active_snapshot = snapshot.clone();
+        }
         endpoints.push(ClientShellEndpoint {
             endpoint_id: ClientEndpointId::Remote(name.clone()),
             label: clean(&name),
             status,
-            snapshot: Some(Box::new(snapshot)),
+            snapshot: (!nothing_cached).then(|| Box::new(snapshot)),
             snapshot_generation: Some(view.generation),
             agent_recency: recency,
         });
@@ -397,3 +403,7 @@ mod structure_tests;
 #[cfg(test)]
 #[path = "project_worker_tests.rs"]
 mod worker_tests;
+
+#[cfg(test)]
+#[path = "project_uncached_tests.rs"]
+mod uncached_tests;

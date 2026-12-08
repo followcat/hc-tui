@@ -145,6 +145,23 @@ pub(super) fn render_overlays_and_cursor(
             |rect| config_covered.push(rect),
         );
     }
+    // `composition.rs`: the active remote machine's lifecycle banner sits
+    // under the config diagnostic, below the mobile header (the mobile
+    // switcher draws it on its third row).
+    let switcher = layout.mobile_header.height > 0
+        && app.mode == Mode::Navigate
+        && !app.mobile_switcher_suspended;
+    let banner_covered = crate::app::notices::active_lifecycle_banner(
+        app,
+        buf,
+        area,
+        if switcher {
+            2
+        } else {
+            u16::from(!config_covered.is_empty()) + layout.mobile_header.height
+        },
+    );
+    overlay_painted |= !banner_covered.is_empty();
     // `composition.rs::restore_mode_bar`: the bar row is repainted over
     // the toast — save its cells, draw notices, then put them back.
     let mode_bar_cells: Vec<ratatui::buffer::Cell> = mode_bar
@@ -189,7 +206,13 @@ pub(super) fn render_overlays_and_cursor(
     }
     overlay_painted |= app.popup.is_some() || app.peek.is_some();
     app.draw_popups(buf, _now);
-    overlay_painted |= crate::app::notices::render(app, buf, area);
+    overlay_painted |= crate::app::notices::render(
+        app,
+        buf,
+        area,
+        // herdr: the card sits below the diagnostic and the banner.
+        (u16::from(!config_covered.is_empty()) + u16::from(!banner_covered.is_empty())).max(1),
+    );
     if let Some(bar) = mode_bar {
         for (offset, cell) in mode_bar_cells.into_iter().enumerate() {
             *buf.cell_mut((bar.x + offset as u16, bar.y))
@@ -213,6 +236,7 @@ pub(super) fn render_overlays_and_cursor(
     if app.want_cursor.pos.is_some_and(|(x, y)| {
         config_covered
             .iter()
+            .chain([&banner_covered])
             .any(|rect| rect.contains(ratatui::layout::Position::new(x, y)))
     }) {
         app.want_cursor.pos = None;

@@ -25,6 +25,8 @@ pub mod endpoints;
 pub(crate) mod extra_hits;
 pub(crate) mod global_menu;
 pub(crate) mod help;
+pub(crate) mod lifecycle_banner;
+pub(crate) mod machine_placeholder;
 pub(crate) mod menu;
 pub mod mobile;
 pub mod mobile_items;

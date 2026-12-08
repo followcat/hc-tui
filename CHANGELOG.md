@@ -8,6 +8,12 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
+- A banner at the top right of the pane area shows the active remote machine's state
+  (`◐ host-a · reconnecting`, in the state colour) while it is not Online, in the desktop and mobile
+  layouts, matching herdr 0.9.5. It disappears when the machine is Online again.
+- When the active remote machine is not Online and has nothing cached, the pane area shows the grey
+  placeholder `host-a: reconnecting. Select a connected machine.` instead of a blank pane. The
+  local machine never shows either.
 - On official `hc`, which has no `repository_facts`, the sidebar shows each workspace's Git branch, like the
   Herdr app: hc-tui runs a read-only `git rev-parse` in the terminal's folder through the core's `machine.exec`, on
   the terminal's own machine. It asks again when the folder changes, when a command or an agent's turn ends, and

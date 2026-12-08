@@ -285,6 +285,33 @@ borders use the reference configuration and geometry. Narrow terminals do
 not introduce a separate hc-tui status-line format. Divider dragging updates
 both drawing and the size allocated to the attached program.
 
+### Active machine banner and placeholder
+
+Only a remote machine can show either; the local machine never does.
+
+- **Banner.** While the active remote machine is not Online (connecting,
+  reconnecting, attention or disabled), `<glyph> <label> · <state word>` is
+  drawn flush against the top right of the pane area on the surface0
+  background, in the machine's state colour. Glyph, word and colour are the
+  sidebar badge's. On mobile it sits on the row under the mobile header (the
+  mobile switcher draws it on its third row), and under a config diagnostic
+  when one shows; a notice card then sits below it. It is clipped to the pane
+  area width, so a narrow terminal truncates the label and word instead of
+  overlapping the sidebar. It disappears the moment the machine is Online
+  again. It is not drawn while the placeholder shows (below). It never
+  changes the selection or the focus.
+- **Placeholder.** When the active remote machine is not Online and has no
+  cached snapshot, the pane area shows grey `<label>: <state word>. Select a
+  connected machine.` at its top left, clipped to the width, instead of a
+  blank pane. A machine reaches this state when it drops and republishes no
+  terminals: its sidebar rows go away while selection stays on it, and a
+  machine missing from the projection counts as connecting. The banner is
+  hidden while the placeholder shows, so the placeholder is never drawn
+  under or over it. On mobile the pane area starts under the mobile header,
+  so the placeholder sits on the first row below the header. A config
+  diagnostic card or notice card still draws over the pane area's top right
+  and can clip it.
+
 ## Machine menu
 
 A right-click on a machine row opens the hc-tui machine menu (the reference
