@@ -3,7 +3,9 @@
 use super::*;
 use crate::clipdrop::{image_path_from_paste, read_image_file};
 use crate::test_support::TestDir;
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+use std::path::Path;
+use std::path::PathBuf;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR";
 const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0];
@@ -50,6 +52,7 @@ impl StubDir {
     fn new() -> Self {
         Self(TestDir::new("hc-tui-clipboard-test"))
     }
+    #[cfg(target_os = "linux")]
     fn stub(&self, name: &str, body: &str) {
         let path = self.0.join(name);
         std::fs::write(
@@ -69,6 +72,7 @@ impl StubDir {
         std::fs::write(&path, bytes).unwrap();
         path
     }
+    #[cfg(target_os = "linux")]
     fn env(&self) -> ClipboardEnv {
         let path = format!("{}:/usr/bin:/bin", self.0.display());
         ClipboardEnv {
@@ -83,6 +87,7 @@ impl StubDir {
 /// (observed as a flaky `wsl_powershell_is_tried_first` failure). The
 /// sentinel probe runs the script as a no-op until that transient
 /// clears; production reads get no retry.
+#[cfg(target_os = "linux")]
 fn wait_executable(path: &Path) {
     for _ in 0..200 {
         match std::process::Command::new(path)
@@ -535,6 +540,7 @@ fn an_image_mime_beats_a_uri_list_offer() {
     assert_eq!(linux_image(&env).bytes, PNG);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn image_paths_from_clipboard_text_covers_the_forms() {
     let cases: &[(&str, &str)] = &[

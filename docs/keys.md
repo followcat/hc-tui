@@ -76,6 +76,20 @@ Entering copy mode drops any mouse selection in progress.
 Inside a popup terminal there is no copy mode: drag with the mouse to select over the popup's visible
 frame and the selection copies on release, through the same OSC 52 path as pane selection.
 
+## Mouse selection
+
+Drag with the left button in a tiled pane to select text across visible cells and scrollback. With
+`ui.copy_on_select` enabled (the default), release copies through OSC 52; when disabled, the
+highlight stays visible until cleared and `Ctrl+C` copies it once.
+
+When the program inside a tiled pane reports mouse events (`1000`, `1002`, `1003`, `1006`, or
+`1016`), plain clicks and drags go to the program. Hold exact `Shift` (`Mods::SHIFT`) with
+left-press (`Shift+left-drag`) to focus the pane if unfocused and select locally without sending
+mouse packets to the child program, even if `Shift` is lifted before the drag ends. Only exact
+`Shift+left-button` triggers this bypass: `Ctrl+Left`, `Ctrl+Shift+Left`, `Alt+Shift+Left`,
+`Shift+Middle`, `Shift+Right`, and wheel events keep their normal child/menu behavior, and
+floating or popup terminals keep existing mouse-reporting forwarding.
+
 ## Alt shortcuts
 
 None of these are bound by default. Add the ones you want to `~/.config/herdr/config.toml`, then press `Ctrl+B Shift+R`

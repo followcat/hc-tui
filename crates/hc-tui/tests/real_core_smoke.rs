@@ -17,9 +17,12 @@
 
 #![cfg(unix)]
 
+#[path = "common/pty_io.rs"]
+mod pty_io;
 #[path = "../../hc-proto/tests/common/scratch.rs"]
 mod scratch;
 
+use pty_io::PtyIo;
 use scratch::ScratchCore;
 
 use hc_proto::client::Client;
@@ -28,9 +31,7 @@ use hc_proto::terminal::{ListParams, ReadParams, RunParams};
 use hc_vt::Vt;
 
 use std::collections::BTreeMap;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::process::CommandExt;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
 /// Geometry big enough for sidebar plus a usable pane.
@@ -38,6 +39,8 @@ const COLS: u16 = 120;
 const ROWS: u16 = 34;
 /// Finite bound on any single real-core step.
 const DEADLINE: Duration = Duration::from_secs(20);
+/// Bounded kill/drain/reap timeout on Drop cleanup.
+const KILL_REAP_TIMEOUT: Duration = Duration::from_secs(5);
 /// Read pump cadence while waiting on a screen predicate.
 const POLL: Duration = Duration::from_millis(40);
 
@@ -69,129 +72,48 @@ fn tui_env(scratch: &ScratchCore) -> Vec<(String, String)> {
     ]
 }
 
-/// A pty pair at `cols`x`rows`: nonblocking master for the pump, slave
-/// kept open so the final termios check still has a handle after the
-/// child exits. `openpty` applies the size atomically on every Unix.
-// Apple's openpty takes *mut winsize; the &mut is needed there and
-// harmless on Linux where it coerces to *const.
-#[allow(clippy::unnecessary_mut_passed)]
-fn openpty(cols: u16, rows: u16) -> (OwnedFd, OwnedFd) {
-    unsafe {
-        let mut ws = libc::winsize {
-            ws_col: cols,
-            ws_row: rows,
-            ws_xpixel: 0,
-            ws_ypixel: 0,
-        };
-        let (mut master, mut slave) = (-1, -1);
-        assert_eq!(
-            libc::openpty(
-                &mut master,
-                &mut slave,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                &mut ws,
-            ),
-            0,
-            "openpty: {:?}",
-            std::io::Error::last_os_error()
-        );
-        let flags = libc::fcntl(master, libc::F_GETFL);
-        assert_eq!(
-            libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK),
-            0
-        );
-        (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave))
-    }
-}
-
-/// `hc-tui` hosted in a PTY: own session, controlling terminal, the
-/// slave's initial modes captured for the restore check.
+/// `hc-tui` hosted in a PTY: own session, controlling terminal, non-blocking
+/// draining I/O, and bounded Drop cleanup so aborted tests never leak children.
 struct Tui {
-    master: OwnedFd,
-    slave: OwnedFd,
-    initial_modes: libc::termios,
+    io: PtyIo,
     child: Child,
 }
 
-fn spawn_tui(scratch: &ScratchCore) -> Tui {
-    let (master, slave) = openpty(COLS, ROWS);
-    let mut initial_modes: libc::termios = unsafe { std::mem::zeroed() };
-    unsafe {
-        assert_eq!(libc::tcgetattr(slave.as_raw_fd(), &mut initial_modes), 0);
+impl Drop for Tui {
+    fn drop(&mut self) {
+        self.io
+            .kill_drain_and_reap(&mut self.child, KILL_REAP_TIMEOUT);
     }
-    let sfd = slave.as_raw_fd();
-    let dup = || unsafe { Stdio::from_raw_fd(libc::dup(sfd)) };
+}
+
+fn spawn_tui(scratch: &ScratchCore) -> Tui {
     let mut command = Command::new(tui_bin());
     command
         .env_clear()
         .envs(tui_env(scratch))
-        .current_dir(&scratch.work)
-        .stdin(dup())
-        .stdout(dup())
-        .stderr(dup());
-    unsafe {
-        command.pre_exec(move || {
-            // New session + controlling tty, matching a terminal
-            // launcher: login_tty is setsid + TIOCSCTTY + stdio dup on
-            // every Unix (libc has no TIOCSCTTY name on Apple targets).
-            if libc::login_tty(sfd) != 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    let child = command
-        .spawn()
+        .current_dir(&scratch.work);
+    let (io, child) = PtyIo::spawn(COLS, ROWS, &mut command)
         .unwrap_or_else(|e| panic!("cannot spawn {}: {e}", tui_bin()));
-    Tui {
-        master,
-        slave,
-        initial_modes,
-        child,
-    }
+    Tui { io, child }
 }
 
 impl Tui {
     /// Everything the child wrote since the last pump, fed to `vt`;
-    /// replies the emulated terminal owes (queries, reports) go back.
+    /// replies the emulated terminal owes (queries, reports) go back via
+    /// non-blocking buffered writes interleaved with master draining.
     fn pump(&self, vt: &mut Vt) {
-        let mut buf = [0u8; 65536];
-        loop {
-            let n =
-                unsafe { libc::read(self.master.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
-            if n <= 0 {
-                break;
-            }
-            vt.feed(&buf[..n as usize]);
-        }
+        self.io.drain_with(|chunk| vt.feed(chunk));
         let replies = vt.take_replies().unwrap_or_default();
-        if !replies.is_empty() {
-            unsafe {
-                libc::write(
-                    self.master.as_raw_fd(),
-                    replies.as_ptr().cast(),
-                    replies.len(),
-                );
-            }
-        }
+        let _ = self.io.flush_nonblocking(&replies);
+        self.io.drain_with(|chunk| vt.feed(chunk));
     }
 
     /// Keystrokes for the TUI: plain text types through; chords are the
     /// prefix (Ctrl+B = `\x02`) plus the bound key.
     fn type_keys(&self, keys: &[u8]) {
-        let mut written = 0;
-        while written < keys.len() {
-            let n = unsafe {
-                libc::write(
-                    self.master.as_raw_fd(),
-                    keys[written..].as_ptr().cast(),
-                    keys.len() - written,
-                )
-            };
-            assert!(n > 0, "pty write failed");
-            written += n as usize;
-        }
+        self.io
+            .write_all_draining(keys, DEADLINE)
+            .expect("pty write failed");
     }
 }
 
@@ -435,35 +357,25 @@ async fn real_core_smoke() {
     )
     .await;
 
-    // 7. Detach: clean exit, restored modes.
+    // 7. Detach: clean exit while draining master output, restored modes.
     tui.type_keys(b"\x02q"); // prefix+q
     let deadline = Instant::now() + DEADLINE;
     let status = loop {
-        match tui.child.try_wait().expect("try_wait") {
-            Some(status) => break status,
-            None => {
-                assert!(
-                    Instant::now() < deadline,
-                    "hc-tui did not exit after detach"
-                );
-                tokio::time::sleep(POLL).await;
-            }
+        if let Some(status) = tui
+            .io
+            .poll_exit_draining(&mut tui.child, &mut |chunk| vt.feed(chunk))
+            .expect("poll_exit_draining")
+        {
+            break status;
         }
+        assert!(
+            Instant::now() < deadline,
+            "hc-tui did not exit after detach"
+        );
+        tokio::time::sleep(POLL).await;
     };
     assert!(status.success(), "hc-tui exited with {status}");
-    let mut modes: libc::termios = unsafe { std::mem::zeroed() };
-    unsafe {
-        assert_eq!(libc::tcgetattr(tui.slave.as_raw_fd(), &mut modes), 0);
-    }
-    assert_eq!(
-        (modes.c_lflag, modes.c_iflag, modes.c_oflag),
-        (
-            tui.initial_modes.c_lflag,
-            tui.initial_modes.c_iflag,
-            tui.initial_modes.c_oflag
-        ),
-        "terminal modes were not restored on detach"
-    );
+    tui.io.assert_modes_restored();
 
     drop(client);
     drop(tui);

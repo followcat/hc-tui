@@ -166,7 +166,10 @@ impl App {
         }
         match mouse.kind {
             // `Down(Right)` never reaches here — handled above.
-            MouseEventKind::Down(button) if reporting => {
+            // Exact `Mods::SHIFT` + left-press is the local-selection escape
+            // hatch in tiled panes; preserve `Ctrl+Shift`/`Alt+Shift` app
+            // shortcuts and other buttons for the reporting child.
+            MouseEventKind::Down(button) if reporting && !is_local_selection_press(mouse) => {
                 self.send_pane_mouse(&hit, mouse);
                 self.pane_mouse_gesture = Some(Gesture {
                     hit,
@@ -178,7 +181,7 @@ impl App {
                 });
                 true
             }
-            MouseEventKind::Moved if reporting => {
+            MouseEventKind::Moved if reporting && self.active_selection_pane().is_none() => {
                 self.send_pane_mouse(&hit, mouse);
                 true
             }
@@ -270,6 +273,10 @@ impl App {
             self.host_mouse_pixels = None;
         }
     }
+}
+
+fn is_local_selection_press(mouse: MouseInput) -> bool {
+    mouse.kind == MouseEventKind::Down(MouseButton::Left) && mouse.mods == Mods::SHIFT
 }
 
 pub(super) fn native_input(hit: &PaneHit, mouse: MouseInput) -> hc_vt::MouseInput {
