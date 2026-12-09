@@ -6,8 +6,9 @@ use ratatui::layout::Rect;
 
 use crate::config::{AgentPanelSortConfig, SidebarCollapsedModeConfig, SpaceIdentityMarkStyle};
 
+use super::ClientShellConfig;
 use super::agent_folds::AgentFolds;
-use super::render::{MachineDiagnostics, ShellHitMap, ShellRenderState, UpdateBadge, render_shell};
+use super::render::{ShellHitMap, ShellRenderState, UpdateBadge, render_shell};
 use super::sidebar_compact::CompactRenderContext;
 use super::sidebar_rail_entries::{
     format_rail_blocked_badge, format_rail_helper_summary, format_rail_pinned_count,
@@ -19,7 +20,6 @@ use super::snapshot::{
     ClientShellWorktree,
 };
 use super::status::AgentStatus;
-use super::{ClientShellConfig, endpoint_sidebar, workspace};
 
 pub(super) fn test_config(mode: SidebarCollapsedModeConfig) -> ClientShellConfig {
     let mut cfg = crate::config::Config::default();
@@ -71,7 +71,7 @@ fn ws(
     }
 }
 
-fn agent(
+pub(super) fn agent(
     pane_id: &str,
     workspace_id: &str,
     status: AgentStatus,
@@ -163,7 +163,7 @@ pub(super) fn with_render_state<R>(
     update_badge: UpdateBadge<'_>,
     f: impl FnOnce(ShellRenderState<'_>) -> R,
 ) -> R {
-    let diag = MachineDiagnostics;
+    let diag = super::render::MachineDiagnostics;
     let (collapsed_groups, remote_groups) = (HashSet::new(), HashMap::new());
     let (mut ag_scroll, mut tab_scroll) = (0, 0);
     let (mut rw, mut rt, mut ra, mut rn) = (false, false, false, false);
@@ -226,7 +226,7 @@ pub(super) fn render_single(
     (buffer, hits, layout)
 }
 
-fn assert_buffers_match(left: &Buffer, right: &Buffer) {
+pub(super) fn assert_buffers_match(left: &Buffer, right: &Buffer) {
     assert_eq!(left.area, right.area);
     for y in left.area.y..left.area.bottom() {
         for x in left.area.x..left.area.right() {
@@ -269,104 +269,4 @@ fn formatting_helpers_handle_boundaries_cleanly() {
     assert_eq!(format_rail_helper_summary(1), "▸+1");
     assert_eq!(format_rail_helper_summary(99), "▸+99");
     assert_eq!(format_rail_helper_summary(100), "+99+");
-}
-
-#[test]
-fn baseline_compact_and_hidden_modes_keep_cell_for_cell_parity() {
-    let snap = rich_snapshot();
-    for compact_sidebar in [false, true] {
-        let mut default_cfg = test_config(SidebarCollapsedModeConfig::Compact);
-        default_cfg.compact_sidebar = compact_sidebar;
-        let mut explicit_cfg = test_config(SidebarCollapsedModeConfig::Compact);
-        explicit_cfg.compact_sidebar = compact_sidebar;
-        let (buf_a, hits_a, _) = render_single(32, 24, &default_cfg, &snap, UpdateBadge::None);
-        let (buf_b, hits_b, layout) =
-            render_single(32, 24, &explicit_cfg, &snap, UpdateBadge::None);
-        assert_buffers_match(&buf_a, &buf_b);
-        assert_eq!(hits_a.sidebar_toggle, hits_b.sidebar_toggle);
-
-        assert_eq!(layout.sidebar, Rect::new(0, 0, 4, 24));
-        let mut direct_buf = Buffer::empty(Rect::new(0, 0, 32, 24));
-        let mut direct_hits = ShellHitMap::default();
-        workspace::render_collapsed_sidebar(
-            &mut direct_buf,
-            layout.sidebar,
-            &snap,
-            &explicit_cfg,
-            None,
-            &mut direct_hits,
-            UpdateBadge::None,
-        );
-        for y in 0..24 {
-            for x in 0..4 {
-                let (l, r) = (&buf_b[(x, y)], &direct_buf[(x, y)]);
-                assert_eq!(
-                    (l.symbol(), l.fg, l.bg, l.modifier),
-                    (r.symbol(), r.fg, r.bg, r.modifier)
-                );
-            }
-        }
-
-        let mut hidden_cfg = test_config(SidebarCollapsedModeConfig::Hidden);
-        hidden_cfg.compact_sidebar = compact_sidebar;
-        let (hidden_buf, hidden_hits, hidden_layout) =
-            render_single(32, 24, &hidden_cfg, &snap, UpdateBadge::None);
-        assert_eq!(hidden_layout.sidebar, Rect::new(0, 0, 0, 24));
-        assert!(hidden_layout.sidebar.is_empty());
-        assert_eq!(hidden_layout.pane_surface.x, 0);
-        assert_eq!(hidden_hits.sidebar_toggle, Rect::default());
-        assert_eq!(hidden_buf[(0, 0)].symbol(), " ");
-    }
-
-    let mut cfg = test_config(SidebarCollapsedModeConfig::Compact);
-    cfg.compact_sidebar = true;
-    let endpoints = vec![
-        ep(
-            ClientEndpointId::Local,
-            "local",
-            ClientEndpointStatus::Online,
-            Some(&snap),
-        ),
-        ep(
-            ClientEndpointId::Remote("host-a".into()),
-            "host-a",
-            ClientEndpointStatus::Reconnecting,
-            Some(&snap),
-        ),
-    ];
-    let ep_sc = HashSet::new();
-    let (mut ws1, mut ws2) = (0, 0);
-    let mut shell_buf = Buffer::empty(Rect::new(0, 0, 32, 24));
-    let mut direct_buf = Buffer::empty(Rect::new(0, 0, 32, 24));
-    let layout = cfg.layout_config().layout(32, 24, true, 1, 24);
-    with_render_state(
-        &endpoints,
-        &ep_sc,
-        AgentFolds::empty(),
-        &mut ws1,
-        UpdateBadge::None,
-        |s| render_shell(&mut shell_buf, layout, &snap, &cfg, s),
-    );
-    with_render_state(
-        &endpoints,
-        &ep_sc,
-        AgentFolds::empty(),
-        &mut ws2,
-        UpdateBadge::None,
-        |mut s| {
-            let mut hits = ShellHitMap::default();
-            endpoint_sidebar::render_collapsed(
-                &mut direct_buf,
-                layout.sidebar,
-                &cfg,
-                &mut s,
-                &mut hits,
-            );
-        },
-    );
-    for y in 0..24 {
-        for x in 0..4 {
-            assert_eq!(shell_buf[(x, y)].symbol(), direct_buf[(x, y)].symbol());
-        }
-    }
 }

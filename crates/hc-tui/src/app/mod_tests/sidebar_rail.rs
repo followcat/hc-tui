@@ -336,3 +336,55 @@ async fn rail_chrome_spaces_folds_workers_and_multi_endpoint_interactions() {
     press(&mut multi, rem_ws.rect);
     assert_eq!(multi.projection.active_endpoint_id, rem_id);
 }
+
+pub(super) fn draw_rail_dragged(
+    app: &mut App,
+    w: u16,
+    h: u16,
+    dragged_id: &str,
+) -> (ratatui::buffer::Buffer, crate::chrome::render::ShellHitMap) {
+    let mut buf = ratatui::buffer::Buffer::empty(Rect::new(0, 0, w, h));
+    let layout = app.shell.layout_config().layout(w, h, true, 1, h);
+    let diag = crate::chrome::render::MachineDiagnostics;
+    let state = crate::chrome::render::ShellRenderState {
+        machine_diagnostics: &diag,
+        endpoints: &app.projection.endpoints,
+        active_endpoint_id: &app.projection.active_endpoint_id,
+        collapsed_endpoints: &app.shell_state.collapsed_endpoints,
+        collapsed_groups: &app.shell_state.collapsed_groups,
+        remote_collapsed_groups: &app.shell_state.remote_collapsed_groups,
+        agent_folds: crate::chrome::agent_folds::AgentFolds {
+            local: &app.shell_state.collapsed_agent_spaces,
+            remote: &app.shell_state.remote_collapsed_agent_spaces,
+            expanded_helpers_local: &app.shell_state.expanded_agent_helpers,
+            expanded_helpers_remote: &app.shell_state.remote_expanded_agent_helpers,
+            idle_expanded: false,
+            pinned_local: &app.shell_state.pinned_agents,
+            pinned_remote: &app.shell_state.remote_pinned_agents,
+            pinned_expanded: true,
+        },
+        workspace_scroll: &mut app.shell_state.workspace_scroll,
+        agent_scroll: &mut app.shell_state.agent_scroll,
+        tab_scroll: &mut app.shell_state.tab_scroll,
+        reveal_focused_workspace: &mut app.shell_state.reveal_focused_workspace,
+        reveal_focused_tab: &mut app.shell_state.reveal_focused_tab,
+        reveal_focused_agent: &mut app.shell_state.reveal_focused_agent,
+        sidebar_collapsed: true,
+        sidebar_section_split: 0.5,
+        tab_drag_insert_index: None,
+        selected_workspace_id: None,
+        reveal_navigation_workspace: &mut app.shell_state.reveal_navigation_workspace,
+        dragged_workspace_id: Some(dragged_id),
+        workspace_drop_indicator_row: None,
+        update_badge: crate::chrome::render::UpdateBadge::None,
+        compact: crate::chrome::sidebar_compact::CompactRenderContext::default(),
+    };
+    let hits = crate::chrome::render::render_shell(
+        &mut buf,
+        layout,
+        &app.projection.snapshot,
+        &app.shell,
+        state,
+    );
+    (buf, hits)
+}

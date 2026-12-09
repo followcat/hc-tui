@@ -121,79 +121,147 @@ fn single_terms() -> Vec<Terminal> {
 
 #[tokio::test]
 async fn capture_phase5_rail_modes_a_to_e() {
-    // (a) Single-endpoint desktop collapsed to rail with default marks (`"none"` -> letter) and compact_sidebar = false, 32x24.
+    // (a) Baseline collapsed `"compact"` (4-col strip, 20x24).
     let mut a = capture_rail_app(
+        false,
+        SidebarCollapsedModeConfig::Compact,
+        SpaceIdentityMarkStyle::None,
+        single_terms(),
+        vec![],
+    );
+    a.area = (20, 24);
+    let buf_a = draw_to(&mut a, 20, 24);
+    let lines_a = screen_lines(&buf_a);
+    println!(
+        "=== CAPTURE (a) Baseline collapsed compact (20x24) ===\n{}\n",
+        lines_a.join("\n")
+    );
+    assert_eq!(buf_a.buffer()[(3, 0)].symbol(), "│");
+    assert_eq!(
+        a.hit_map.sidebar_toggle,
+        ratatui::layout::Rect::new(1, 23, 1, 1)
+    );
+    assert_eq!(buf_a.buffer()[(1, 23)].symbol(), "»");
+
+    // (b) Single-endpoint rail with default marks (`"none"` -> letter), 20x30.
+    // Reuse `row.levels` from `agent_helper_folds.rs`: peeking `h1` sits above sibling `▸+1`,
+    // so it emits `├` (has_next_sibling = true).
+    let mut b = capture_rail_app(
         false,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::None,
         single_terms(),
         vec![],
     );
-    a.update_latest = Some("9.9.9".into());
-    a.shell_state.pinned_agents.insert("p1".into());
-    a.shell_state
+    b.area = (20, 30);
+    b.update_latest = Some("9.9.9".into());
+    b.shell_state.pinned_agents.insert("p1".into());
+    b.shell_state
         .collapsed_agent_spaces
         .insert("space:9:docs-site".into());
-    attach_worktree(&mut a, "acme-shop", "auth-flow");
-    let buf_a = draw_to(&mut a, 32, 24);
-    let lines_a = screen_lines(&buf_a);
+    attach_worktree(&mut b, "acme-shop", "auth-flow");
+    let buf_b = draw_to(&mut b, 20, 30);
+    let lines_b = screen_lines(&buf_b);
     println!(
-        "=== CAPTURE (a) Rail default compact=false (32x24) ===\n{}\n",
-        lines_a.join("\n")
+        "=== CAPTURE (b) Single-endpoint rail default letter marks (20x30) ===\n{}\n",
+        lines_b.join("\n")
     );
-    let pal_a = &a.shell.palette;
-    assert_eq!(buf_a.buffer()[(4, 0)].symbol(), "│");
-    assert_eq!(buf_a.buffer()[(2, 0)].symbol(), "»");
-    assert_eq!(buf_a.buffer()[(2, 1)].symbol(), "/");
-    assert_eq!(buf_a.buffer()[(2, 23)].symbol(), "≡");
-    assert_eq!(buf_a.buffer()[(2, 23)].fg, pal_a.accent);
-    assert!(lines_a.iter().any(|l| l.starts_with(" 2!")));
+    let pal_b = &b.shell.palette;
+    assert_eq!(buf_b.buffer()[(4, 0)].symbol(), "│");
+    assert_eq!(buf_b.buffer()[(2, 0)].symbol(), "»");
+    assert_eq!(buf_b.buffer()[(2, 1)].symbol(), "/");
+    assert_eq!(buf_b.buffer()[(2, 29)].symbol(), "≡");
+    assert_eq!(buf_b.buffer()[(2, 29)].fg, pal_b.accent);
+    assert!(lines_b.iter().any(|l| l.starts_with(" 2!")));
+    let idle_hdr = b
+        .hit_map
+        .extra
+        .agent_idle_header
+        .expect("collapsed idle group header visible inside 20x30 agent_body");
+    assert!(
+        b.hit_map
+            .agent_body
+            .contains(ratatui::layout::Position::new(idle_hdr.x, idle_hdr.y))
+    );
+    assert_eq!(buf_b.buffer()[(0, idle_hdr.y)].symbol(), "▸");
+    assert_eq!(buf_b.buffer()[(1, idle_hdr.y)].symbol(), "○");
+    assert_eq!(buf_b.buffer()[(2, idle_hdr.y)].symbol(), "1");
+    let lead_r = b
+        .hit_map
+        .agents
+        .iter()
+        .find(|(_, id)| id == "t1")
+        .unwrap()
+        .0;
+    let helper_r = b
+        .hit_map
+        .agents
+        .iter()
+        .find(|(_, id)| id == "h1")
+        .unwrap()
+        .0;
+    assert_eq!(buf_b.buffer()[(0, lead_r.y)].symbol(), "▏");
+    assert_eq!(buf_b.buffer()[(0, lead_r.y)].fg, pal_b.accent);
+    assert_ne!(buf_b.buffer()[(1, lead_r.y)].bg, pal_b.panel_bg);
+    assert_ne!(buf_b.buffer()[(1, lead_r.y)].bg, pal_b.active_row_bg);
+    assert_eq!(buf_b.buffer()[(2, lead_r.y)].symbol(), " ");
+    assert_eq!(buf_b.buffer()[(1, helper_r.y)].symbol(), "├");
+    assert_eq!(buf_b.buffer()[(2, helper_r.y)].symbol(), " ");
 
-    // (b) Single-endpoint desktop rail with compact_sidebar = true and space_identity_marks = "color", 32x24.
-    let mut b = capture_rail_app(
+    // (c) Single-endpoint rail with `space_identity_marks = "color"`, expanded idle, collapsed agent space `▸▪`, 20x30.
+    let mut c = capture_rail_app(
         true,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::Color,
         single_terms(),
         vec![],
     );
-    b.shell_state.sidebar_section_split = 0.40;
-    b.shell_state.pinned_agents.insert("p1".into());
-    b.shell_state
+    c.area = (20, 30);
+    c.shell_state.pinned_agents.insert("p1".into());
+    c.shell_state.agent_idle_group_expanded = Some(true);
+    c.shell_state
         .collapsed_agent_spaces
         .insert("space:9:docs-site".into());
-    b.navigate_target = crate::chrome::navigate::navigation_target(
-        &b.projection.endpoints,
+    c.navigate_target = crate::chrome::navigate::navigation_target(
+        &c.projection.endpoints,
         &ClientEndpointId::Local,
         "space:8:core-api",
     );
-    attach_worktree(&mut b, "acme-shop", "auth-flow");
-    let buf_b = draw_to(&mut b, 32, 24);
-    let lines_b = screen_lines(&buf_b);
+    attach_worktree(&mut c, "acme-shop", "auth-flow");
+    let buf_c = draw_to(&mut c, 20, 30);
+    let lines_c = screen_lines(&buf_c);
     println!(
-        "=== CAPTURE (b) Rail color marks compact=true (32x24) ===\n{}\n",
-        lines_b.join("\n")
+        "=== CAPTURE (c) Single-endpoint rail color marks (20x30) ===\n{}\n",
+        lines_c.join("\n")
     );
-    let core_ws = b
+    let pal_c = &c.shell.palette;
+    let core_ws = c
         .hit_map
         .workspaces
         .iter()
         .find(|w| w.workspace_id == "space:8:core-api")
         .unwrap()
         .rect;
-    assert_eq!(buf_b.buffer()[(1, core_ws.y)].symbol(), "▪");
+    assert_eq!(buf_c.buffer()[(1, core_ws.y)].symbol(), "▪");
     assert_eq!(
-        buf_b.buffer()[(1, core_ws.y)].bg,
-        workspace_selection_background(&b.shell.palette)
+        buf_c.buffer()[(1, core_ws.y)].bg,
+        workspace_selection_background(pal_c)
     );
+    assert_eq!(buf_c.buffer()[(2, core_ws.y)].symbol(), " ");
+    let c_idle_hdr = c.hit_map.extra.agent_idle_header.unwrap();
+    assert_eq!(buf_c.buffer()[(0, c_idle_hdr.y)].symbol(), "▾");
+    assert_eq!(buf_c.buffer()[(1, c_idle_hdr.y)].symbol(), "○");
+    let sp_hdr = c.hit_map.extra.agent_space_headers[0].0;
+    assert_eq!(buf_c.buffer()[(0, sp_hdr.y)].symbol(), "▸");
+    assert_eq!(buf_c.buffer()[(1, sp_hdr.y)].symbol(), "▪");
 
-    // (c) Multi-endpoint desktop rail with letter marks (Local + online host-a + unreachable host-b), 32x24.
+    // (d) Multi-endpoint rail with `"letter"` marks (Local + online `host-a` + unreachable `host-b !`), 20x30.
     let multi_terms = vec![
         cap_term("t1", Some("lead"), "acme-shop", "working", None, 0),
         cap_term("host-a/t2", Some("api-w"), "core-api", "blocked", None, 1),
         cap_term("host-b/t3", Some("ops-w"), "ops-kit", "working", None, 2),
     ];
-    let mut c = capture_rail_app(
+    let mut d = capture_rail_app(
         false,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::Letter,
@@ -203,61 +271,61 @@ async fn capture_phase5_rail_modes_a_to_e() {
             machine("host-b", "unreachable"),
         ],
     );
-    let buf_c = draw_to(&mut c, 32, 24);
-    let lines_c = screen_lines(&buf_c);
+    d.area = (20, 30);
+    let buf_d = draw_to(&mut d, 20, 30);
+    let lines_d = screen_lines(&buf_d);
     println!(
-        "=== CAPTURE (c) Multi-endpoint rail letter marks (32x24) ===\n{}\n",
-        lines_c.join("\n")
+        "=== CAPTURE (d) Multi-endpoint rail letter marks (20x30) ===\n{}\n",
+        lines_d.join("\n")
     );
+    let pal_d = &d.shell.palette;
     let host_b = ClientEndpointId::Remote("host-b".into());
-    let stale_row = c
+    let host_b_hdr = d
+        .hit_map
+        .machines
+        .iter()
+        .find(|m| m.endpoint_id == host_b)
+        .unwrap();
+    assert_eq!(buf_d.buffer()[(3, host_b_hdr.rect.y)].symbol(), "!");
+    let local_ws = d.hit_map.workspaces[0].rect;
+    let local_ag = d
+        .hit_map
+        .endpoint_agents
+        .iter()
+        .find(|(_, ep, _)| *ep == ClientEndpointId::Local)
+        .unwrap()
+        .0;
+    assert_eq!(buf_d.buffer()[(0, local_ag.y)].symbol(), "▏");
+    assert_eq!(buf_d.buffer()[(0, local_ag.y)].fg, pal_d.accent);
+    assert_eq!(buf_d.buffer()[(2, local_ag.y)].symbol(), " ");
+    assert_eq!(
+        (
+            buf_d.buffer()[(1, local_ws.y)].symbol(),
+            buf_d.buffer()[(1, local_ws.y)].fg,
+            buf_d.buffer()[(1, local_ws.y)].bg,
+        ),
+        (
+            buf_d.buffer()[(1, local_ag.y)].symbol(),
+            buf_d.buffer()[(1, local_ag.y)].fg,
+            buf_d.buffer()[(1, local_ag.y)].bg,
+        )
+    );
+    let stale_row = d
         .hit_map
         .endpoint_agents
         .iter()
         .find(|(_, ep, _)| *ep == host_b)
         .unwrap()
         .0;
-    assert_eq!(
-        buf_c.buffer()[(3, stale_row.y)].fg,
-        c.shell.palette.overlay0
-    );
+    assert_eq!(buf_d.buffer()[(3, stale_row.y)].fg, pal_d.overlay0);
     assert!(
-        buf_c.buffer()[(3, stale_row.y)]
+        buf_d.buffer()[(3, stale_row.y)]
             .modifier
             .contains(Modifier::DIM)
     );
+    assert_ne!(buf_d.buffer()[(1, stale_row.y)].bg, pal_d.panel_bg);
 
-    // (d) `"hidden"` vs `"compact"` collapsed comparison with compact_sidebar = true, 32x24.
-    let mut d_hidden = capture_rail_app(
-        true,
-        SidebarCollapsedModeConfig::Hidden,
-        SpaceIdentityMarkStyle::Letter,
-        single_terms(),
-        vec![],
-    );
-    let mut d_compact = capture_rail_app(
-        true,
-        SidebarCollapsedModeConfig::Compact,
-        SpaceIdentityMarkStyle::Letter,
-        single_terms(),
-        vec![],
-    );
-    let buf_dh = draw_to(&mut d_hidden, 32, 24);
-    let buf_dc = draw_to(&mut d_compact, 32, 24);
-    println!(
-        "=== CAPTURE (d1) Hidden collapsed (32x24) ===\n{}\n\n=== CAPTURE (d2) Compact collapsed (32x24) ===\n{}\n",
-        screen_lines(&buf_dh).join("\n"),
-        screen_lines(&buf_dc).join("\n")
-    );
-    assert!(d_hidden.hit_map.sidebar_toggle.is_empty());
-    assert_eq!(
-        d_compact.hit_map.sidebar_toggle,
-        ratatui::layout::Rect::new(1, 23, 1, 1)
-    );
-    assert_ne!(buf_dh.buffer()[(3, 0)].symbol(), "│");
-    assert_eq!(buf_dc.buffer()[(3, 0)].symbol(), "│");
-
-    // (e) Narrow clamped rail at 16x9 with mobile_width_threshold = 4.
+    // (e) Short terminal collapsed `"rail"` at 16x9.
     let mut e = capture_rail_app(
         false,
         SidebarCollapsedModeConfig::Rail,
@@ -269,10 +337,13 @@ async fn capture_phase5_rail_modes_a_to_e() {
     let buf_e = draw_to(&mut e, 16, 9);
     let lines_e = screen_lines(&buf_e);
     println!(
-        "=== CAPTURE (e) Narrow clamped rail (16x9) ===\n{}\n",
+        "=== CAPTURE (e) Short terminal rail (16x9) ===\n{}\n",
         lines_e.join("\n")
     );
-    assert_eq!(buf_e.buffer()[(4, 0)].symbol(), "│");
+    for y in 0..9 {
+        assert_eq!(buf_e.buffer()[(4, y)].symbol(), "│");
+    }
     assert_eq!(buf_e.buffer()[(2, 0)].symbol(), "»");
+    assert_eq!(buf_e.buffer()[(2, 1)].symbol(), "/");
     assert_eq!(buf_e.buffer()[(2, 8)].symbol(), "≡");
 }

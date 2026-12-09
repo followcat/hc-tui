@@ -64,6 +64,8 @@ mod sidebar_rail_agents;
 #[cfg(test)]
 mod sidebar_rail_boundary_tests;
 mod sidebar_rail_entries;
+#[cfg(test)]
+mod sidebar_rail_parity_tests;
 mod sidebar_rail_spaces;
 #[cfg(test)]
 mod sidebar_rail_tests;
