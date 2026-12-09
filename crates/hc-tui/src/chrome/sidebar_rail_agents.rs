@@ -27,6 +27,7 @@ pub(super) fn render_rail_agents(
     let palette = &config.palette;
     let (blocked, items) = collect_rail_agent_items(snapshot, config, state);
     if agent_area.is_empty() {
+        *state.reveal_focused_agent = false;
         hits.agent_max_scroll = 0;
         hits.agent_scroll_metrics = None;
         return;
@@ -52,6 +53,7 @@ pub(super) fn render_rail_agents(
         hits.agent_body = body;
     }
     if body.is_empty() {
+        *state.reveal_focused_agent = false;
         hits.agent_max_scroll = 0;
         hits.agent_scroll_metrics = None;
         return;
@@ -148,19 +150,16 @@ fn render_rail_agent_item(
             contains_focused,
             stale,
         } => {
-            let chev_color = if contains_focused {
-                palette.accent
+            let chev_style = if stale {
+                Style::default()
+                    .fg(palette.overlay0)
+                    .add_modifier(Modifier::DIM)
+            } else if contains_focused {
+                Style::default().fg(palette.accent)
             } else {
-                palette.overlay0
+                Style::default().fg(palette.overlay0)
             };
-            put_text(
-                buffer,
-                rect.x,
-                rect.y,
-                1,
-                "▸",
-                Style::default().fg(chev_color),
-            );
+            put_text(buffer, rect.x, rect.y, 1, "▸", chev_style);
             if rect.width >= 2
                 && let Some(mark) =
                     space_identity_mark(&workspace_label, &workspace_id, mark_style, palette)
