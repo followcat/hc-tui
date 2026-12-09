@@ -82,6 +82,8 @@ async fn start(local: &Local, hc: &OsStr) -> Option<Notice> {
         // would otherwise start the wrong (default) core.
         .env("HC_SESSION", &local.session)
         .env_remove("HC_SOCKET")
+        // Never leak a kept-pane token from the parent shell into a spawned core.
+        .env_remove("OSC7577_TOKEN")
         .stdin(Stdio::null())
         .stdout(Stdio::null()) // a child's chatter must never reach the TUI
         .stderr(Stdio::piped());

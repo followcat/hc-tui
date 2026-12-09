@@ -8,7 +8,7 @@ real `hc`.
 
 | Component | Pin |
 |---|---|
-| herdr-core | `7cb4de47164f1d65db84dfab294166994f143a15` (`herdrdev/herdr-core`, 0.1.22 plus `hc ls --format table`) |
+| herdr-core | `d21484342a1431b018f41e753b328ad049983649` (`herdrdev/herdr-core`, 0.1.23) |
 | Ghostty (`vendor/ghostty`) | `1e5cdb865807abc990181efb8ebfa9122955cce2` |
 | Zig | `0.16.0` (`zig-x86_64-linux`, sha256 `70e49664…52ba3d00`) |
 

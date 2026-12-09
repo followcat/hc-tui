@@ -81,3 +81,26 @@ impl Drop for TestDir {
         let _ = fs::remove_dir_all(&self.path);
     }
 }
+
+/// Creates `path` and any missing parents, tightening `path` to `0o700` on Unix.
+pub fn create_private_dir(path: &Path) -> io::Result<()> {
+    fs::create_dir_all(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// Ensures `state`, `state/herdr-core`, and `state/herdr-core/<session>` exist
+/// under `root` as private scratch directories.
+pub fn create_private_state_dir(root: &Path, session: &str) -> io::Result<PathBuf> {
+    let state_root = root.join("state");
+    let herdr_core = state_root.join("herdr-core");
+    let session_dir = herdr_core.join(session);
+    create_private_dir(&state_root)?;
+    create_private_dir(&herdr_core)?;
+    create_private_dir(&session_dir)?;
+    Ok(session_dir)
+}
