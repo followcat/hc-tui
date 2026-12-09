@@ -330,3 +330,11 @@ mobile switcher's new-workspace row) creates on the active machine. When the
 sidebar has a highlighted row — the Navigate or mobile picker's selected
 workspace — the action creates on that row's machine instead, so the picker
 can aim a new workspace at any connected machine without opening its menu.
+
+## Helper folding and collapsible idle group
+
+Both sidebar fold features are opt-in under `[ui]` and default to `false`, preserving the flat nested layout when unset or `false`.
+
+- **`fold_worker_helpers`** (requires `nest_worker_terminals = true`, `agent_panel_sort = "spaces"`, and no active view filter): parents with nested descendants start folded. Non-`Blocked` descendants collapse into a clickable `▸ +N helper` / `▸ +N helpers` summary row, while `Blocked` descendants peek through with coherent tree connectors. When all helpers are `Blocked`, the summary row is omitted and a right-aligned `▸` chevron appears on the parent's first row; expanded parents keep a `▾` chevron. Clicking the summary row or chevron toggles expansion without activating the parent row, clicking elsewhere on the parent row activates it normally, and per-endpoint overrides persist in chrome preferences (`expanded_agent_helpers` and `remote_expanded_agent_helpers`). Newly spawned non-`Blocked` helpers stay folded under an already folded parent.
+- **`fold_idle_agents`** (active when no view filter is set, in both `spaces` and `priority` modes): partitions `Idle` agents into a trailing `▸ idle N` / `▾ idle N` group, omitted when `N == 0`. When `nest_worker_terminals` is enabled, partitioning happens at the depth-0 subtree boundary so an idle parent with a non-`Idle` descendant stays in the active list; space headers with no remaining active entries are suppressed. Manual toggles persist in `agent_idle_group_expanded`.
+- **Reveal without render-time mutation:** rendering indicates focus inside a folded subtree or collapsed `idle` group without modifying saved preferences. Explicit keyboard navigation (`NextAgent`, `PreviousAgent`, `FocusAgent`) unfolds the `idle` group and non-`Blocked` helper ancestors as needed, while navigating to a peeking `Blocked` helper leaves non-`Blocked` siblings folded.

@@ -6,6 +6,9 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+- Opt-in `[ui] fold_worker_helpers` and `[ui] fold_idle_agents` sidebar folding (default off) with `Blocked` helper peek-through, clickable `▸ +N helper(s)` / parent chevron / `idle N` toggles, per-endpoint preference persistence, and `[keys] toggle_worker_helpers` / `[keys] toggle_idle_agents` actions.
+
 ## 0.1.29 — 2026-12-08
 
 ### Added

@@ -253,3 +253,10 @@ bytes, the same way as a drop.
 A paste that cannot work never fails silently. When the clipboard holds no image and no readable image file, `Ctrl+V`
 still reaches the program, and a notice says so. When nothing can read the clipboard at all (no display, no tool, or a
 clipboard owner that stopped answering), the notice says why.
+
+## Sidebar fold toggles
+
+Two optional `[keys]` actions are unbound by default:
+
+- **`toggle_worker_helpers`**: toggles helper expansion for the focused parent (or its enclosing parent when focused on a nested helper or while a worker popup is open) when `[ui] fold_worker_helpers` is active.
+- **`toggle_idle_agents`**: toggles the trailing `idle` group header when `[ui] fold_idle_agents` is enabled and no agent view filter is active.
