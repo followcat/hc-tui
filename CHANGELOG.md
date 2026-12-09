@@ -9,6 +9,7 @@ All notable changes to hc-tui are documented here. The format follows
 ### Added
 - Opt-in `[ui] fold_worker_helpers` and `[ui] fold_idle_agents` sidebar folding (default off) with `Blocked` helper peek-through, clickable `▸ +N helper(s)` / parent chevron / `idle N` toggles, per-endpoint preference persistence, and `[keys] toggle_worker_helpers` / `[keys] toggle_idle_agents` actions.
 - Opt-in `[ui] pinned_agents` collapsible `pinned` section (default off) at the top of expanded single- and multi-endpoint agent panels with per-endpoint persistence (`pinned_agents`, `remote_pinned_agents`, `agent_pinned_group_expanded`), subtree pinning with `fold_worker_helpers` and `fold_idle_agents` composability, header click / agent context menu / global menu controls, and default-unbound `[keys] toggle_pin_agent` / `[keys] toggle_pinned_agents` actions.
+- Opt-in `[ui] compact_sidebar` and `[ui] sidebar_search_bar` high-density desktop sidebar mode (default off) with single-line space and agent rows, optional `/ Search` jump bar wired to `[keys] goto`, dedicated bottom footer (`menu` and update dot), `agents N` / `M blocked` header counts, and client-observed monotonic elapsed status ages (`<1m`, `{m}m`, `{h}h`, `{d}d`).
 
 ## 0.1.29 — 2026-12-08
 

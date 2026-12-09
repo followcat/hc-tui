@@ -13,6 +13,7 @@ The defaults you'll use most:
 |---|---|
 | `Ctrl+B q` | Detach (`hc` keeps running) |
 | `Ctrl+B w` | Navigate workspaces |
+| `Ctrl+B g` | Jump to a space, tab, or agent (`goto`) |
 | `Ctrl+B b` | Show or hide the sidebar |
 | `Ctrl+B ?` | Search the key bindings |
 | `Ctrl+B s` | Settings |
@@ -27,7 +28,8 @@ The defaults you'll use most:
 `Ctrl+B Ctrl+B` sends a literal `Ctrl+B` to the program. Custom commands bound in your Herdr config work here too.
 
 Settings changed with `Ctrl+B s` (theme, status indicators, sound, toast delivery) are saved to your Herdr config.
-Nothing else in that file changes. [Runtime](runtime.md) covers the prefix, lock and navigation in more detail.
+Nothing else in that file changes. [Runtime](runtime.md) covers the prefix, lock and navigation in more detail,
+and `goto` under `[keys]` configures the jump shortcut shown by the [compact sidebar](sidebar.md#compact-sidebar) search bar.
 
 ## Scrolling a pane
 
