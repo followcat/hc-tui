@@ -6,6 +6,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Fixed
+
+- Target the outermost folded ancestor when toggling worker helpers from a deeply nested peeking `Blocked` descendant, and cover folded `agent_entry_index` offsets with unit tests.
+
 ## 0.1.30 — 2026-12-09
 
 ### Added

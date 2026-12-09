@@ -201,4 +201,179 @@ fn workers_nest_under_their_own_machines_parent_and_never_across_machines() {
             "host-a/t9 d0",]
     );
     shell.nest_worker_terminals = false;
-    assert!(depths(&shell).iter().all(|row| row.starts_with('~') || row.starts_with('[') || row.ends_with("d0"))); }
+    assert!(depths(&shell).iter().all(|row| row.starts_with('~') || row.starts_with('[') || row.ends_with("d0")));
+}
+
+#[test]
+fn agent_entry_index_handles_folded_and_expanded_worker_helpers_across_endpoints() {
+    use std::collections::{HashMap, HashSet};
+    let terms = vec![
+        spaced("t1", "working", "alpha"),
+        crate::test_workers::worker(("t2", "w1"), "t1", Some("working"), "codex", 1),
+        crate::test_workers::worker(("t3", "w2"), "t1", Some("working"), "codex", 2),
+        crate::test_workers::worker(("t4", "blk"), "t2", Some("blocked"), "codex", 3),
+        spaced("t5", "working", "beta"),
+        spaced("host-a/r1", "working", "alpha"),
+        crate::test_workers::worker(
+            ("host-a/r2", "rw1"),
+            "host-a/r1",
+            Some("working"),
+            "codex",
+            1,
+        ),
+        crate::test_workers::worker(
+            ("host-a/r3", "rblk"),
+            "host-a/r1",
+            Some("blocked"),
+            "codex",
+            2,
+        ),
+    ];
+    let endpoints = crate::project::project_with_options(
+        &view(terms, vec![machine("host-a", "connected")]),
+        Some("t1"),
+        crate::structure::ReadOptions { nest_workers: true },
+    )
+    .endpoints;
+    let mut cfg = shell(AgentPanelSortConfig::Spaces, true);
+    cfg.nest_worker_terminals = true;
+    cfg.fold_worker_helpers = true;
+    let host_a = ClientEndpointId::Remote("host-a".into());
+    let empty = HashSet::new();
+    let empty_remote = HashMap::new();
+    let idx = |folds: AgentFolds<'_>, ep: &ClientEndpointId, pane: &str| {
+        super::agent_entry_index(
+            &endpoints,
+            &ClientEndpointId::Local,
+            None,
+            &cfg,
+            folds,
+            ep,
+            pane,
+        )
+    };
+
+    // Folded: hidden helpers `t2`, `t3`, and remote `host-a/r2` return `None`; peeking Blocked stay indexed.
+    let folded_t4 = idx(no_folds(), &ClientEndpointId::Local, "t4");
+    let folded_t5 = idx(no_folds(), &ClientEndpointId::Local, "t5");
+    let folded_r1 = idx(no_folds(), &host_a, "host-a/r1");
+    let folded_r3 = idx(no_folds(), &host_a, "host-a/r3");
+    assert_eq!(idx(no_folds(), &ClientEndpointId::Local, "t1"), Some(1));
+    assert_eq!(idx(no_folds(), &ClientEndpointId::Local, "t2"), None);
+    assert_eq!(idx(no_folds(), &ClientEndpointId::Local, "t3"), None);
+    assert!(folded_t4.is_some());
+    assert!(folded_t5.is_some());
+    assert_eq!(idx(no_folds(), &host_a, "host-a/r2"), None);
+    assert!(folded_r1.is_some());
+    assert!(folded_r3.is_some());
+
+    // Expanding local `t1` reveals `t2`/`t3`, shifts downstream `t5` and remote entries by +1, leaves remote folded.
+    let local_expanded = HashSet::from(["t1".to_string()]);
+    let local_open = AgentFolds {
+        local: &empty,
+        remote: &empty_remote,
+        expanded_helpers_local: &local_expanded,
+        expanded_helpers_remote: &empty_remote,
+        idle_expanded: false,
+        pinned_local: &empty,
+        pinned_remote: &empty_remote,
+        pinned_expanded: true,
+    };
+    assert!(idx(local_open, &ClientEndpointId::Local, "t2").is_some());
+    assert!(idx(local_open, &ClientEndpointId::Local, "t3").is_some());
+    assert_eq!(
+        idx(local_open, &ClientEndpointId::Local, "t5"),
+        folded_t5.map(|i| i + 1)
+    );
+    assert_eq!(idx(local_open, &host_a, "host-a/r2"), None);
+    assert_eq!(
+        idx(local_open, &host_a, "host-a/r1"),
+        folded_r1.map(|i| i + 1)
+    );
+
+    // Expanding only remote `host-a/r1` leaves local folded while revealing `host-a/r2`.
+    let remote_expanded =
+        HashMap::from([(host_a.clone(), HashSet::from(["host-a/r1".to_string()]))]);
+    let remote_open = AgentFolds {
+        local: &empty,
+        remote: &empty_remote,
+        expanded_helpers_local: &empty,
+        expanded_helpers_remote: &remote_expanded,
+        idle_expanded: false,
+        pinned_local: &empty,
+        pinned_remote: &empty_remote,
+        pinned_expanded: true,
+    };
+    assert_eq!(idx(remote_open, &ClientEndpointId::Local, "t2"), None);
+    assert_eq!(idx(remote_open, &ClientEndpointId::Local, "t5"), folded_t5);
+    assert!(idx(remote_open, &host_a, "host-a/r2").is_some());
+}
+
+#[test]
+fn agent_entry_index_handles_folded_and_expanded_idle_group() {
+    use std::collections::{HashMap, HashSet};
+    let terms = vec![
+        spaced("t1", "working", "alpha"),
+        spaced("m1", "idle", "alpha"),
+        crate::test_workers::worker(("m2", "mw"), "m1", Some("working"), "codex", 1),
+        spaced("i1", "idle", "alpha"),
+        crate::test_workers::worker(("i2", "iw"), "i1", Some("idle"), "codex", 2),
+        spaced("host-a/r1", "working", "beta"),
+        spaced("host-a/ri1", "idle", "beta"),
+    ];
+    let endpoints = crate::project::project_with_options(
+        &view(terms, vec![machine("host-a", "connected")]),
+        Some("t1"),
+        crate::structure::ReadOptions { nest_workers: true },
+    )
+    .endpoints;
+    let mut cfg = shell(AgentPanelSortConfig::Spaces, true);
+    cfg.nest_worker_terminals = true;
+    cfg.fold_worker_helpers = true;
+    cfg.fold_idle_agents = true;
+    let host_a = ClientEndpointId::Remote("host-a".into());
+    let empty = HashSet::new();
+    let empty_remote = HashMap::new();
+    let idx = |idle_expanded: bool,
+               helpers_local: &HashSet<String>,
+               ep: &ClientEndpointId,
+               pane: &str| {
+        let folds = AgentFolds {
+            local: &empty,
+            remote: &empty_remote,
+            expanded_helpers_local: helpers_local,
+            expanded_helpers_remote: &empty_remote,
+            idle_expanded,
+            pinned_local: &empty,
+            pinned_remote: &empty_remote,
+            pinned_expanded: true,
+        };
+        super::agent_entry_index(
+            &endpoints,
+            &ClientEndpointId::Local,
+            None,
+            &cfg,
+            folds,
+            ep,
+            pane,
+        )
+    };
+
+    // Collapsed idle group hides all-idle subtrees (`i1`, `i2`, `host-a/ri1`) but keeps mixed `m1`.
+    assert!(idx(false, &empty, &ClientEndpointId::Local, "t1").is_some());
+    assert!(idx(false, &empty, &ClientEndpointId::Local, "m1").is_some());
+    assert_eq!(idx(false, &empty, &ClientEndpointId::Local, "m2"), None);
+    assert_eq!(idx(false, &empty, &ClientEndpointId::Local, "i1"), None);
+    assert_eq!(idx(false, &empty, &ClientEndpointId::Local, "i2"), None);
+    assert!(idx(false, &empty, &host_a, "host-a/r1").is_some());
+    assert_eq!(idx(false, &empty, &host_a, "host-a/ri1"), None);
+
+    // Expanded idle group restores idle roots on both endpoints; nested helper still respects helper folds.
+    assert!(idx(true, &empty, &ClientEndpointId::Local, "i1").is_some());
+    assert_eq!(idx(true, &empty, &ClientEndpointId::Local, "i2"), None);
+    assert!(idx(true, &empty, &host_a, "host-a/ri1").is_some());
+
+    let expand_i1 = HashSet::from(["i1".to_string()]);
+    assert!(idx(true, &expand_i1, &ClientEndpointId::Local, "i2").is_some());
+    assert_eq!(idx(true, &expand_i1, &ClientEndpointId::Local, "m2"), None);
+}

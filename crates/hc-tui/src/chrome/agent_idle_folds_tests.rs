@@ -166,16 +166,43 @@ fn reveal_plan_and_focus_enclosure_preserve_pure_render_and_expand_on_explicit_n
     assert!(plan_idle.in_idle_group);
 
     // Toggleable parent resolves parent for both child and parent itself, and None for standalone root.
+    let empty_folds = crate::chrome::agent_folds::AgentFolds::empty();
     assert_eq!(
-        toggleable_parent_for_pane(&snapshot, None, &cfg, &ordered, "p1").as_deref(),
+        toggleable_parent_for_pane(
+            &snapshot,
+            None,
+            &cfg,
+            &ordered,
+            &crate::chrome::snapshot::ClientEndpointId::Local,
+            &empty_folds,
+            "p1",
+        )
+        .as_deref(),
         Some("p1")
     );
     assert_eq!(
-        toggleable_parent_for_pane(&snapshot, None, &cfg, &ordered, "c1").as_deref(),
+        toggleable_parent_for_pane(
+            &snapshot,
+            None,
+            &cfg,
+            &ordered,
+            &crate::chrome::snapshot::ClientEndpointId::Local,
+            &empty_folds,
+            "c1",
+        )
+        .as_deref(),
         Some("p1")
     );
     assert_eq!(
-        toggleable_parent_for_pane(&snapshot, None, &cfg, &ordered, "idle1"),
+        toggleable_parent_for_pane(
+            &snapshot,
+            None,
+            &cfg,
+            &ordered,
+            &crate::chrome::snapshot::ClientEndpointId::Local,
+            &empty_folds,
+            "idle1",
+        ),
         None
     );
 }

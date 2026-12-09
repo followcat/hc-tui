@@ -81,7 +81,6 @@ fn reveal_plan_with_pin_context(
         return RevealPlan::default();
     };
 
-    let target_ws = ordered_agents[pos].workspace_id.as_str();
     let (sub_start, sub_end) = subtree_bounds(&ordered_agents, &raw_depths, nest, pos);
     let in_pinned_group = show_pinned
         && pin_context
@@ -92,25 +91,14 @@ fn reveal_plan_with_pin_context(
             .iter()
             .all(|agent| agent.agent_status == AgentStatus::Idle);
 
-    let mut ancestors_to_expand = Vec::new();
-    if fold_helpers
+    let ancestors_to_expand = if fold_helpers
         && raw_depths[pos] > 0
         && ordered_agents[pos].agent_status != AgentStatus::Blocked
     {
-        let mut want_depth = raw_depths[pos];
-        let mut cursor = pos;
-        while want_depth > 0 && cursor > 0 {
-            cursor -= 1;
-            if ordered_agents[cursor].workspace_id != target_ws {
-                break;
-            }
-            if raw_depths[cursor] < want_depth {
-                ancestors_to_expand.push(ordered_agents[cursor].pane_id.clone());
-                want_depth = raw_depths[cursor];
-            }
-        }
-        ancestors_to_expand.reverse();
-    }
+        enclosing_ancestors(&ordered_agents, &raw_depths, pos)
+    } else {
+        Vec::new()
+    };
 
     RevealPlan {
         ancestors_to_expand,
@@ -119,38 +107,58 @@ fn reveal_plan_with_pin_context(
     }
 }
 
+/// Strict same-workspace enclosing ancestors of `pos`, ordered outermost-first.
+fn enclosing_ancestors(
+    ordered_agents: &[&super::snapshot::ClientShellAgent],
+    depths: &[usize],
+    pos: usize,
+) -> Vec<String> {
+    let target_ws = ordered_agents[pos].workspace_id.as_str();
+    let mut ancestors = Vec::new();
+    let mut want_depth = depths[pos];
+    let mut cursor = pos;
+    while want_depth > 0 && cursor > 0 {
+        cursor -= 1;
+        if ordered_agents[cursor].workspace_id != target_ws {
+            break;
+        }
+        if depths[cursor] < want_depth {
+            ancestors.push(ordered_agents[cursor].pane_id.clone());
+            want_depth = depths[cursor];
+        }
+    }
+    ancestors.reverse();
+    ancestors
+}
+
 /// Resolve the parent pane id whose nested helpers should be toggled for the
-/// active/focused `target_pane_id` on `snapshot`: `target_pane_id` itself if it
-/// currently has >= 1 nested child in the rendered space order, else its
-/// nearest enclosing parent in `snapshot`.
+/// active/focused `target_pane_id` on `snapshot`: the outermost currently
+/// folded same-workspace ancestor if any enclosing ancestor is folded, else
+/// `target_pane_id` itself if it currently has >= 1 nested child in rendered
+/// space order, else its nearest enclosing parent.
 pub(crate) fn toggleable_parent_for_pane(
     snapshot: &ClientShellSnapshot,
     view_label: Option<&str>,
     config: &super::ClientShellConfig,
     ordered_pane_ids: &[String],
+    endpoint_id: &ClientEndpointId,
+    folds: &AgentFolds<'_>,
     target_pane_id: &str,
 ) -> Option<String> {
     if !config.fold_worker_helpers || !agent_panel_nests_workers(config, view_label) {
         return None;
     }
-    let ordered_agents = ordered_pane_ids
-        .iter()
-        .filter_map(|id| snapshot.agents.iter().find(|agent| agent.pane_id == *id))
-        .collect::<Vec<_>>();
+    let (ordered_agents, depths) = ordered_agents_and_depths(snapshot, ordered_pane_ids, true);
     let pos = ordered_agents
         .iter()
         .position(|agent| agent.pane_id == target_pane_id)?;
-    let keyed = ordered_agents
+    let ancestors = enclosing_ancestors(&ordered_agents, &depths, pos);
+    if let Some(folded_ancestor) = ancestors
         .iter()
-        .map(|agent| {
-            (
-                agent.workspace_id.as_str(),
-                agent.pane_id.as_str(),
-                agent.parent.as_deref(),
-            )
-        })
-        .collect::<Vec<_>>();
-    let depths = super::agent_nesting::depths_by_group(&keyed);
+        .find(|pane_id| !folds.is_helper_expanded(endpoint_id, pane_id))
+    {
+        return Some(folded_ancestor.clone());
+    }
     let target_ws = ordered_agents[pos].workspace_id.as_str();
     let has_child = ordered_agents
         .get(pos + 1)
@@ -158,15 +166,9 @@ pub(crate) fn toggleable_parent_for_pane(
     if has_child {
         return Some(ordered_agents[pos].pane_id.clone());
     }
-    let mut cursor = pos;
-    while cursor > 0 && depths[pos] > 0 {
-        cursor -= 1;
-        if ordered_agents[cursor].workspace_id != target_ws {
-            break;
-        }
-        if depths[cursor] < depths[pos] {
-            return Some(ordered_agents[cursor].pane_id.clone());
-        }
-    }
-    None
+    ancestors.into_iter().last()
 }
+
+#[cfg(test)]
+#[path = "agent_reveal_tests.rs"]
+mod tests;

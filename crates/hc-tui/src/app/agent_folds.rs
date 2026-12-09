@@ -113,8 +113,8 @@ impl App {
         self.persist_chrome_preferences();
     }
 
-    /// Toggle helper folding for the focused agent (or its parent if focused on a
-    /// nested child).
+    /// Toggle helper folding for the focused agent (or its outermost folded /
+    /// nearest enclosing parent if focused on a nested child).
     pub(in crate::app) fn toggle_focused_agent_helpers(&mut self) {
         let Some((endpoint_id, target_pane_id)) = self.focused_agent_endpoint_and_pane() else {
             return;
@@ -124,11 +124,14 @@ impl App {
         };
         let ordered =
             crate::chrome::agents::ordered_agent_pane_ids(snapshot, self.shell.agent_panel_sort);
+        let folds = self.agent_folds();
         let Some(parent_pane_id) = crate::chrome::agent_reveal::toggleable_parent_for_pane(
             snapshot,
             self.projection.snapshot.agent_view_label.as_deref(),
             &self.shell,
             &ordered,
+            &endpoint_id,
+            &folds,
             &target_pane_id,
         ) else {
             return;

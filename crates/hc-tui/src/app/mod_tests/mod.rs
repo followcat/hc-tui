@@ -54,6 +54,7 @@ mod shift_selection;
 mod sidebar_compact;
 mod sidebar_compact_captures;
 mod sidebar_compact_rows;
+mod sidebar_helper_fold_reveal;
 mod sidebar_helper_folds;
 mod sidebar_pinned_agents;
 mod sidebar_rail;
