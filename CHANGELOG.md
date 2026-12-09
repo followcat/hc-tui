@@ -6,8 +6,11 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+## 0.1.31 — 2026-12-09
+
 ### Fixed
 
+- A remote machine's workspace that is tagged only with an opaque 128-bit hex id now shows its terminal's folder name in the sidebar instead of the id, and is not marked as user-renamed.
 - Target the outermost folded ancestor when toggling worker helpers from a deeply nested peeking `Blocked` descendant, and cover folded `agent_entry_index` offsets with unit tests.
 
 ## 0.1.30 — 2026-12-09
@@ -18,9 +21,6 @@ All notable changes to hc-tui are documented here. The format follows
 - Opt-in `[ui] compact_sidebar` and `[ui] sidebar_search_bar` high-density desktop sidebar mode (default off) with single-line space and agent rows, optional `/ Search` jump bar wired to `[keys] goto`, dedicated bottom footer (`menu` and update dot), `agents N` / `M blocked` header counts, and client-observed monotonic elapsed status ages (`<1m`, `{m}m`, `{h}h`, `{d}d`).
 - Opt-in `[ui] space_identity_marks` (`"none"`, `"color"`, or `"letter"`, default `"none"`, active only when `compact_sidebar = true`) adding matching color squares or uppercase letter chips to compact top-level space rows and top-level or flat agent rows across `spaces`, `pinned`, `idle`, and multi-endpoint panels while keeping child rows and headers clean and preserving status dots, chevrons, highlights, stale dimming, and elapsed age clearance.
 - Opt-in `[ui] sidebar_collapsed_mode` (`"compact"` default, `"hidden"`, or `"rail"`) switching collapsed single- and multi-endpoint desktop sidebars (regardless of `compact_sidebar`) to a 5-column folded icon rail with centered `»` / `/` / `+` / `≡` chrome, space identity marks and tree connectors, blocked/pinned/idle/helper-fold affordances, multi-machine collapse/status badges, update-dot fallback on narrow heights, and worker-popup click-through.
-
-### Fixed
-- A remote machine's workspace that is tagged only with an opaque 128-bit hex id now shows its terminal's folder name in the sidebar instead of the id, and is not marked as user-renamed.
 
 ## 0.1.29 — 2026-12-08
 
