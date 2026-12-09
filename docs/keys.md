@@ -256,7 +256,9 @@ clipboard owner that stopped answering), the notice says why.
 
 ## Sidebar fold toggles
 
-Two optional `[keys]` actions are unbound by default:
+Four optional `[keys]` actions are unbound by default:
 
 - **`toggle_worker_helpers`**: toggles helper expansion for the focused parent (or its enclosing parent when focused on a nested helper or while a worker popup is open) when `[ui] fold_worker_helpers` is active.
 - **`toggle_idle_agents`**: toggles the trailing `idle` group header when `[ui] fold_idle_agents` is enabled and no agent view filter is active.
+- **`toggle_pin_agent`**: pins or unpins the focused agent (normalized to its depth-0 root when worker nesting is active, or the active worker popup target) when `[ui] pinned_agents` is enabled and no agent view filter is active.
+- **`toggle_pinned_agents`**: toggles the top `pinned` group header when `[ui] pinned_agents` is enabled and no agent view filter is active.
