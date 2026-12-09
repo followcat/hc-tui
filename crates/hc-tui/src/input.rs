@@ -74,6 +74,8 @@ pub enum KeybindAction {
     ToggleSidebar,
     ToggleWorkerHelpers,
     ToggleIdleAgents,
+    TogglePinAgent,
+    TogglePinnedAgents,
     CyclePaneNext,
     CyclePanePrevious,
     LastPane,
@@ -162,6 +164,11 @@ pub fn resolve_non_indexed_action(
         (
             &keybinds.toggle_idle_agents,
             KeybindAction::ToggleIdleAgents,
+        ),
+        (&keybinds.toggle_pin_agent, KeybindAction::TogglePinAgent),
+        (
+            &keybinds.toggle_pinned_agents,
+            KeybindAction::TogglePinnedAgents,
         ),
         (&keybinds.reload_config, KeybindAction::ReloadConfig),
         (

@@ -22,6 +22,8 @@ impl App {
             }
             A::ToggleWorkerHelpers => self.toggle_focused_agent_helpers(),
             A::ToggleIdleAgents => self.toggle_idle_agent_group(),
+            A::TogglePinAgent => self.toggle_focused_agent_pin(),
+            A::TogglePinnedAgents => self.toggle_pinned_agent_group(),
             A::OpenNotificationTarget => self.focus_visible_notification(),
             A::CopyMode => {
                 self.enter_copy_mode();

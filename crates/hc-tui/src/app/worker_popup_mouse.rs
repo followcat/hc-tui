@@ -45,6 +45,11 @@ impl App {
             || self
                 .hit_map
                 .extra
+                .agent_pinned_header
+                .is_some_and(|rect| contains(rect, point))
+            || self
+                .hit_map
+                .extra
                 .agent_idle_header
                 .is_some_and(|rect| contains(rect, point))
     }

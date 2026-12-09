@@ -161,6 +161,14 @@ pub(crate) fn keybind_help_groups(
                     binding_label(&keybinds.toggle_idle_agents),
                     "toggle idle agents",
                 ),
+                entry(
+                    binding_label(&keybinds.toggle_pin_agent),
+                    "toggle pin agent",
+                ),
+                entry(
+                    binding_label(&keybinds.toggle_pinned_agents),
+                    "toggle pinned agents",
+                ),
                 entry(binding_label(&keybinds.new_tab), "new tab"),
                 entry(binding_label(&keybinds.rename_tab), "rename tab"),
                 entry(binding_label(&keybinds.previous_tab), "previous tab"),

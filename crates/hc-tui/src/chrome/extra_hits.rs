@@ -27,6 +27,8 @@ pub(crate) struct ExtraHits {
     pub agent_helper_toggles: Vec<(Rect, ClientEndpointId, String)>,
     /// Clickable `▸ +N helper(s)` summary rows for folded parent agents.
     pub agent_helper_summaries: Vec<(Rect, ClientEndpointId, String)>,
+    /// Clickable `▾ pinned N` / `▸ pinned N` header row when `pinned_agents` shows pinned agents.
+    pub agent_pinned_header: Option<Rect>,
     /// Clickable `▸ idle N` / `▾ idle N` header row when `fold_idle_agents` shows an idle group.
     pub agent_idle_header: Option<Rect>,
 }

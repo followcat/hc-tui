@@ -19,6 +19,7 @@ fn panel(
             super::PanelRow::HelperSummary { hidden_count, .. } => {
                 format!("+helpers:{hidden_count}")
             }
+            super::PanelRow::PinnedHeader { count, .. } => format!("[pinned {count}]"),
             super::PanelRow::IdleHeader { count, .. } => format!("[idle {count}]"),
         })
         .collect()
@@ -141,6 +142,7 @@ fn folded_rows(
             super::PanelRow::HelperSummary { hidden_count, .. } => {
                 format!("+helpers:{hidden_count}")
             }
+            super::PanelRow::PinnedHeader { count, .. } => format!("[pinned {count}]"),
             super::PanelRow::IdleHeader { count, .. } => format!("[idle {count}]"),
         })
         .collect()

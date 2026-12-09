@@ -217,6 +217,9 @@ fn expanded_parent_keeps_toggle_and_spawning_helper_leaves_folded_parent_folded(
         expanded_helpers_local: &expanded_local,
         expanded_helpers_remote: &expanded_remote,
         idle_expanded: false,
+        pinned_local: &HashSet::new(),
+        pinned_remote: &empty_remote,
+        pinned_expanded: true,
     };
     let items = [
         item("w1", Some("shop"), "p_open", None, Working),
@@ -283,6 +286,9 @@ fn remote_helper_expansion_is_isolated_per_endpoint() {
         expanded_helpers_local: &HashSet::new(),
         expanded_helpers_remote: &expanded_remote,
         idle_expanded: false,
+        pinned_local: &HashSet::new(),
+        pinned_remote: &empty_remote,
+        pinned_expanded: true,
     };
     let entries = fold_panel_entries(&items, None, &cfg, &folds);
     assert!(entries.iter().any(|e| matches!(
@@ -349,3 +355,5 @@ fn helper_folding_and_idle_group_respect_guards_and_bad_parent_trees() {
 
 #[path = "agent_idle_folds_tests.rs"]
 mod idle_tests;
+#[path = "agent_pins_tests.rs"]
+mod pins_tests;

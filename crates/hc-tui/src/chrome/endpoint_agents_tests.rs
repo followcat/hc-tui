@@ -59,6 +59,9 @@ fn panel_with(endpoints: &[ClientShellEndpoint], agent_view_label: Option<&str>,
         super::PanelEntry::HelperSummary { parent_pane_id, hidden_count, .. } => {
             format!("+{hidden_count}:{parent_pane_id}")
         }
+        super::PanelEntry::PinnedHeader { count, expanded, gap, .. } => {
+            format!("{}pinned:{count}:{expanded}", if gap { "~" } else { "" })
+        }
         super::PanelEntry::IdleHeader { count, expanded, gap, .. } => {
             format!("{}idle:{count}:{expanded}", if gap { "~" } else { "" })
         }
@@ -185,6 +188,9 @@ fn workers_nest_under_their_own_machines_parent_and_never_across_machines() {
             }
             super::PanelEntry::HelperSummary { parent_pane_id, hidden_count, .. } => {
                 format!("+{hidden_count}:{parent_pane_id}")
+            }
+            super::PanelEntry::PinnedHeader { count, expanded, gap, .. } => {
+                format!("{}pinned:{count}:{expanded}", if gap { "~" } else { "" })
             }
             super::PanelEntry::IdleHeader { count, expanded, gap, .. } => {
                 format!("{}idle:{count}:{expanded}", if gap { "~" } else { "" })

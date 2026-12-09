@@ -123,6 +123,11 @@ fn reveal_plan_and_focus_enclosure_preserve_pure_render_and_expand_on_explicit_n
                 hidden_count,
                 ..
             } => format!("H:{parent_pane_id}+{hidden_count}"),
+            PanelRow::PinnedHeader {
+                count,
+                contains_focused,
+                ..
+            } => format!("P:{count}(foc={contains_focused})"),
             PanelRow::IdleHeader {
                 count,
                 contains_focused,

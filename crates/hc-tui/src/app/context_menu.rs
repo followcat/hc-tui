@@ -51,6 +51,17 @@ impl App {
         }
         // Agent rows — including the agent chips drawn inside workspace
         // rows — open the hc-tui extension agent menu (parity.md).
+        if self.shell.pinned_agents
+            && let Some((endpoint_id, pane_id)) = self
+                .hit_map
+                .endpoint_agents
+                .iter()
+                .find(|(rect, _, _)| contains(*rect, point))
+                .map(|(_, endpoint_id, pane_id)| (endpoint_id.clone(), pane_id.clone()))
+        {
+            self.open_agent_context_menu_on(endpoint_id, &pane_id, point);
+            return;
+        }
         if let Some(pane_id) = self
             .hit_map
             .agents
@@ -58,7 +69,8 @@ impl App {
             .find(|h| contains(h.0, point))
             .map(|h| h.1.clone())
         {
-            self.open_agent_context_menu(&pane_id, point);
+            let endpoint_id = self.projection.active_endpoint_id.clone();
+            self.open_agent_context_menu_on(endpoint_id, &pane_id, point);
             return;
         }
         if !self.shell_state.sidebar_collapsed {
@@ -358,7 +370,17 @@ impl App {
                 }
                 _ => {}
             },
-            ContextMenuTarget::Agent { pane_id } => self.agent_menu_action(pane_id, action),
+            ContextMenuTarget::Agent {
+                endpoint_id,
+                pane_id,
+                ..
+            } => {
+                if action == ContextMenuAction::TogglePinAgent {
+                    self.toggle_agent_pin(endpoint_id, pane_id);
+                } else {
+                    self.agent_menu_action(pane_id, action);
+                }
+            }
         }
     }
 }

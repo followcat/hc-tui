@@ -175,6 +175,23 @@ pub(crate) fn render_expanded(
                     ));
                 }
             }
+            PanelEntry::PinnedHeader {
+                count,
+                expanded,
+                gap,
+                ..
+            } => {
+                if let Some(line) = super::agents::render_space_header(
+                    buffer,
+                    rect,
+                    (&format!("pinned {count}"), !*expanded),
+                    *gap,
+                    config,
+                ) && config.mouse_capture
+                {
+                    hits.extra.agent_pinned_header = Some(line);
+                }
+            }
             PanelEntry::IdleHeader {
                 count,
                 expanded,
@@ -243,6 +260,12 @@ enum PanelEntry {
         levels: Vec<bool>,
         stale: bool,
     },
+    PinnedHeader {
+        count: usize,
+        expanded: bool,
+        gap: bool,
+        contains_focused: bool,
+    },
     IdleHeader {
         count: usize,
         expanded: bool,
@@ -254,9 +277,9 @@ enum PanelEntry {
 impl PanelEntry {
     fn lines(&self) -> usize {
         match self {
-            PanelEntry::Space { gap, .. } | PanelEntry::IdleHeader { gap, .. } => {
-                1 + usize::from(*gap)
-            }
+            PanelEntry::Space { gap, .. }
+            | PanelEntry::PinnedHeader { gap, .. }
+            | PanelEntry::IdleHeader { gap, .. } => 1 + usize::from(*gap),
             PanelEntry::Agent(row) => row.agent.rows.len(),
             PanelEntry::HelperSummary { .. } => 1,
         }
@@ -265,6 +288,9 @@ impl PanelEntry {
     fn encloses_focused(&self) -> bool {
         match self {
             PanelEntry::Space {
+                contains_focused, ..
+            }
+            | PanelEntry::PinnedHeader {
                 contains_focused, ..
             }
             | PanelEntry::IdleHeader {

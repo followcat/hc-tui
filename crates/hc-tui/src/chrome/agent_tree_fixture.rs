@@ -36,6 +36,7 @@ pub(crate) fn agent_rows(snapshot: &ClientShellSnapshot, shell: &ClientShellConf
             super::agents::PanelRow::Agent(row) => Some(row),
             super::agents::PanelRow::Space { .. }
             | super::agents::PanelRow::HelperSummary { .. }
+            | super::agents::PanelRow::PinnedHeader { .. }
             | super::agents::PanelRow::IdleHeader { .. } => None, })
         .collect()
 }
@@ -57,6 +58,7 @@ pub(crate) fn entries(snapshot: &ClientShellSnapshot, shell: &ClientShellConfig)
             super::agents::PanelRow::HelperSummary { hidden_count, .. } => {
                 format!("+helpers:{hidden_count}")
             }
+            super::agents::PanelRow::PinnedHeader { count, .. } => format!("[pinned {count}]"),
             super::agents::PanelRow::IdleHeader { count, .. } => format!("[idle {count}]"), }).collect()
 }
 

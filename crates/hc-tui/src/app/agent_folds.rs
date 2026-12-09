@@ -15,6 +15,9 @@ impl App {
             expanded_helpers_local: &self.shell_state.expanded_agent_helpers,
             expanded_helpers_remote: &self.shell_state.remote_expanded_agent_helpers,
             idle_expanded: self.shell_state.agent_idle_group_expanded.unwrap_or(false),
+            pinned_local: &self.shell_state.pinned_agents,
+            pinned_remote: &self.shell_state.remote_pinned_agents,
+            pinned_expanded: self.shell_state.agent_pinned_group_expanded.unwrap_or(true),
         }
     }
 
@@ -71,7 +74,10 @@ impl App {
         }
     }
 
-    fn endpoint_snapshot(&self, endpoint_id: &ClientEndpointId) -> Option<&ClientShellSnapshot> {
+    pub(super) fn endpoint_snapshot(
+        &self,
+        endpoint_id: &ClientEndpointId,
+    ) -> Option<&ClientShellSnapshot> {
         self.projection
             .endpoints
             .iter()
@@ -110,18 +116,7 @@ impl App {
     /// Toggle helper folding for the focused agent (or its parent if focused on a
     /// nested child).
     pub(in crate::app) fn toggle_focused_agent_helpers(&mut self) {
-        let (endpoint_id, target_pane_id) = match self.worker_popup_terminal() {
-            Some(worker) => (Self::endpoint_of(worker), Some(worker.to_owned())),
-            None => (
-                self.projection.active_endpoint_id.clone(),
-                self.projection
-                    .snapshot
-                    .focused_pane_id
-                    .clone()
-                    .or_else(|| self.focused.clone()),
-            ),
-        };
-        let Some(target_pane_id) = target_pane_id else {
+        let Some((endpoint_id, target_pane_id)) = self.focused_agent_endpoint_and_pane() else {
             return;
         };
         let Some(snapshot) = self.endpoint_snapshot(&endpoint_id) else {
@@ -141,28 +136,41 @@ impl App {
         self.toggle_expanded_agent_helpers(&endpoint_id, parent_pane_id);
     }
 
-    /// Agent navigation onto `pane_id` reveals it: unfold its space, any
-    /// folded helper ancestors, and the `idle` group if needed, so the
-    /// focused row is never invisible.
+    /// Agent navigation onto `pane_id` reveals it: unfold the `pinned` group,
+    /// `idle` group, its original space (when in the main section), and any
+    /// folded helper ancestors so the focused row is never invisible.
     pub(super) fn unfold_agent_space_of(&mut self, endpoint_id: &ClientEndpointId, pane_id: &str) {
         let mut changed = false;
-        if crate::chrome::agent_folds::space_headers_shown(&self.shell)
-            && let Some(workspace_id) = self.agent_workspace(endpoint_id, pane_id)
-        {
-            changed |= self.agent_folds_mut(endpoint_id).remove(&workspace_id);
-        }
-        if let Some(snapshot) = self.endpoint_snapshot(endpoint_id) {
+        let plan = self.endpoint_snapshot(endpoint_id).map(|snapshot| {
             let ordered = crate::chrome::agents::ordered_agent_pane_ids(
                 snapshot,
                 self.shell.agent_panel_sort,
             );
-            let plan = crate::chrome::agent_reveal::reveal_plan_for_agent(
+            let folds = self.agent_folds();
+            crate::chrome::agent_reveal::reveal_plan_for_agent_with_folds(
                 snapshot,
                 self.projection.snapshot.agent_view_label.as_deref(),
                 &self.shell,
                 &ordered,
+                endpoint_id,
+                &folds,
                 pane_id,
-            );
+            )
+        });
+        let in_pinned_group = plan.as_ref().is_some_and(|plan| plan.in_pinned_group);
+        let in_idle_group = plan.as_ref().is_some_and(|plan| plan.in_idle_group);
+        if !in_pinned_group
+            && !in_idle_group
+            && crate::chrome::agent_folds::space_headers_shown(&self.shell)
+            && let Some(workspace_id) = self.agent_workspace(endpoint_id, pane_id)
+        {
+            changed |= self.agent_folds_mut(endpoint_id).remove(&workspace_id);
+        }
+        if let Some(plan) = plan {
+            if plan.in_pinned_group && self.shell_state.agent_pinned_group_expanded == Some(false) {
+                self.shell_state.agent_pinned_group_expanded = Some(true);
+                changed = true;
+            }
             if plan.in_idle_group && self.shell_state.agent_idle_group_expanded != Some(true) {
                 self.shell_state.agent_idle_group_expanded = Some(true);
                 changed = true;

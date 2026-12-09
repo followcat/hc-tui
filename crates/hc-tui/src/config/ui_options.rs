@@ -87,6 +87,8 @@ pub struct UiConfig {
     pub fold_worker_helpers: bool,
     /// Move all-Idle agent rows and subtrees into a collapsible trailing `idle` group. Default: false.
     pub fold_idle_agents: bool,
+    /// Show a collapsible `pinned` section at the top of the expanded agents panel. Default: false.
+    pub pinned_agents: bool,
     /// Agent status indicator style. Saved values are "dots" or "symbols". Default: "dots".
     pub status_indicators: StatusIndicatorStyle,
     /// Backdrop treatment behind modal popups ("dim" or "none"). Default: "dim".
@@ -134,6 +136,7 @@ impl Default for UiConfig {
             nest_worker_terminals: true,
             fold_worker_helpers: false,
             fold_idle_agents: false,
+            pinned_agents: false,
             status_indicators: StatusIndicatorStyle::Dots,
             popup_backdrop: PopupBackdrop::Dim,
             popup_shadow: true,

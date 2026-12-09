@@ -220,25 +220,33 @@ fn ui_fold_options_and_keys_default_off_and_parse_cleanly() {
     let def = load_text("");
     assert!(!def.config.ui.fold_worker_helpers);
     assert!(!def.config.ui.fold_idle_agents);
+    assert!(!def.config.ui.pinned_agents);
     assert!(def.config.ui.nest_worker_terminals);
     assert!(def.diagnostics.is_empty(), "{:?}", def.diagnostics);
     let (def_keys, def_key_diags) = def.config.live_keybinds_with_diagnostics().unwrap();
     assert!(def_key_diags.is_empty(), "{def_key_diags:?}");
     assert!(def_keys.keybinds.toggle_worker_helpers.bindings.is_empty());
     assert!(def_keys.keybinds.toggle_idle_agents.bindings.is_empty());
+    assert!(def_keys.keybinds.toggle_pin_agent.bindings.is_empty());
+    assert!(def_keys.keybinds.toggle_pinned_agents.bindings.is_empty());
 
     let parsed = load_text(
-        "[ui]\nfold_worker_helpers = true\nfold_idle_agents = true\n\n[keys]\ntoggle_worker_helpers = \"prefix+h\"\ntoggle_idle_agents = \"prefix+i\"\n",
+        "[ui]\nfold_worker_helpers = true\nfold_idle_agents = true\npinned_agents = true\n\n[keys]\ntoggle_worker_helpers = \"prefix+h\"\ntoggle_idle_agents = \"prefix+i\"\ntoggle_pin_agent = \"prefix+p\"\ntoggle_pinned_agents = \"prefix+P\"\n",
     );
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
     assert!(parsed.config.ui.fold_worker_helpers);
     assert!(parsed.config.ui.fold_idle_agents);
+    assert!(parsed.config.ui.pinned_agents);
     let (live, key_diags) = parsed.config.live_keybinds_with_diagnostics().unwrap();
     assert!(key_diags.is_empty(), "{key_diags:?}");
     assert!(!live.keybinds.toggle_worker_helpers.bindings.is_empty());
     assert!(!live.keybinds.toggle_idle_agents.bindings.is_empty());
+    assert!(!live.keybinds.toggle_pin_agent.bindings.is_empty());
+    assert!(!live.keybinds.toggle_pinned_agents.bindings.is_empty());
 
-    let disabled = load_text("[ui]\nfold_worker_helpers = false\nfold_idle_agents = false\n");
+    let disabled = load_text(
+        "[ui]\nfold_worker_helpers = false\nfold_idle_agents = false\npinned_agents = false\n",
+    );
     assert!(
         disabled.diagnostics.is_empty(),
         "{:?}",
@@ -246,4 +254,5 @@ fn ui_fold_options_and_keys_default_off_and_parse_cleanly() {
     );
     assert!(!disabled.config.ui.fold_worker_helpers);
     assert!(!disabled.config.ui.fold_idle_agents);
+    assert!(!disabled.config.ui.pinned_agents);
 }

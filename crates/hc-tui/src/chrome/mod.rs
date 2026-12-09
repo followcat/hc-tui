@@ -6,6 +6,7 @@ pub(crate) mod agent_folds;
 pub(crate) mod agent_helper_folds;
 pub(crate) mod agent_idle_folds;
 pub(crate) mod agent_nesting;
+pub(crate) mod agent_pins;
 pub(crate) mod agent_reveal;
 pub(crate) mod agent_rows;
 #[cfg(test)]
@@ -97,6 +98,7 @@ pub struct ClientShellConfig {
     pub nest_worker_terminals: bool,
     pub fold_worker_helpers: bool,
     pub fold_idle_agents: bool,
+    pub pinned_agents: bool,
     pub status_indicators: StatusIndicatorStyle,
     pub popup_backdrop: PopupBackdrop,
     pub popup_shadow: bool,
@@ -191,6 +193,7 @@ impl ClientShellConfig {
             nest_worker_terminals: ui.nest_worker_terminals,
             fold_worker_helpers: ui.fold_worker_helpers,
             fold_idle_agents: ui.fold_idle_agents,
+            pinned_agents: ui.pinned_agents,
             status_indicators: ui.status_indicators,
             popup_backdrop: ui.popup_backdrop,
             popup_shadow: ui.popup_shadow,

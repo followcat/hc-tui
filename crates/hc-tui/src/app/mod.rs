@@ -8,6 +8,7 @@
 
 mod agent_folds;
 mod agent_ops;
+mod agent_pins;
 mod agent_presentation;
 mod branch_probe;
 mod branch_probe_wire;

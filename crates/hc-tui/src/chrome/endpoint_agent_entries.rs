@@ -77,6 +77,17 @@ pub(super) fn panel_entries(
                 hidden_count,
                 levels,
             }),
+            super::super::agent_helper_folds::FoldedEntry::PinnedHeader {
+                count,
+                expanded,
+                gap,
+                contains_focused,
+            } => Some(PanelEntry::PinnedHeader {
+                count,
+                expanded,
+                gap,
+                contains_focused,
+            }),
             super::super::agent_helper_folds::FoldedEntry::IdleHeader {
                 count,
                 expanded,

@@ -83,6 +83,8 @@ pub struct KeysConfigOverlay {
     pub toggle_sidebar: Option<BindingConfig>,
     pub toggle_worker_helpers: Option<BindingConfig>,
     pub toggle_idle_agents: Option<BindingConfig>,
+    pub toggle_pin_agent: Option<BindingConfig>,
+    pub toggle_pinned_agents: Option<BindingConfig>,
     pub indexed: Option<IndexedKeysConfig>,
     pub command: Option<Vec<CommandKeybindConfig>>,
 }
@@ -155,6 +157,8 @@ pub struct KeysConfig {
     pub toggle_sidebar: BindingConfig,
     pub toggle_worker_helpers: BindingConfig,
     pub toggle_idle_agents: BindingConfig,
+    pub toggle_pin_agent: BindingConfig,
+    pub toggle_pinned_agents: BindingConfig,
     pub indexed: IndexedKeysConfig,
     /// Prefix-mode custom command bindings.
     pub command: Vec<CommandKeybindConfig>,
@@ -227,6 +231,8 @@ impl Default for KeysConfig {
             toggle_sidebar: BindingConfig::one("prefix+b"),
             toggle_worker_helpers: BindingConfig::empty(),
             toggle_idle_agents: BindingConfig::empty(),
+            toggle_pin_agent: BindingConfig::empty(),
+            toggle_pinned_agents: BindingConfig::empty(),
             indexed: IndexedKeysConfig::default(),
             command: Vec::new(),
         }
@@ -339,6 +345,8 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(toggle_sidebar);
         apply_field!(toggle_worker_helpers);
         apply_field!(toggle_idle_agents);
+        apply_field!(toggle_pin_agent);
+        apply_field!(toggle_pinned_agents);
         apply_field!(indexed);
         apply_field!(command);
 

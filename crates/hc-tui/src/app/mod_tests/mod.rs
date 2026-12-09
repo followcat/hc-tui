@@ -52,6 +52,7 @@ mod review_regressions;
 mod shared_rpc;
 mod shift_selection;
 mod sidebar_helper_folds;
+mod sidebar_pinned_agents;
 mod sync_output;
 mod update_card;
 mod update_source;

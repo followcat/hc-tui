@@ -48,6 +48,8 @@ impl App {
         let remote_collapsed_agent_spaces = remote_saved(&state.remote_collapsed_agent_spaces);
         let expanded_agent_helpers = sorted(&state.expanded_agent_helpers);
         let remote_expanded_agent_helpers = remote_saved(&state.remote_expanded_agent_helpers);
+        let pinned_agents = sorted(&state.pinned_agents);
+        let remote_pinned_agents = remote_saved(&state.remote_pinned_agents);
         let preferences = ClientChromePreferences {
             sidebar_width: self.sidebar_width_manual.then_some(self.sidebar_width),
             sidebar_section_split: self
@@ -66,6 +68,9 @@ impl App {
             expanded_agent_helpers,
             remote_expanded_agent_helpers,
             agent_idle_group_expanded: state.agent_idle_group_expanded,
+            pinned_agents,
+            remote_pinned_agents,
+            agent_pinned_group_expanded: state.agent_pinned_group_expanded,
         };
         if let Err(error) = crate::preferences::store(&path, &preferences) {
             self.show_notice("Client shell state", &error);

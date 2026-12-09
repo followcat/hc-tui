@@ -14,7 +14,10 @@
 //!   guarantees coherent `│` / `├─` / `└─` tree connectors at arbitrary depth.
 
 use super::agent_folds::{AgentFolds, agent_panel_grouped, agent_panel_nests_workers};
-use super::agent_idle_folds::{emit_main_section, emit_runs, partition_idle_subtrees};
+use super::agent_idle_folds::{
+    emit_collapsible_section, emit_main_section, partition_idle_subtrees,
+};
+use super::agent_pins::partition_pinned_subtrees;
 use super::snapshot::ClientEndpointId;
 use super::status::AgentStatus;
 
@@ -59,6 +62,12 @@ pub(crate) enum FoldedEntry {
         hidden_count: usize,
         levels: Vec<bool>,
     },
+    PinnedHeader {
+        count: usize,
+        expanded: bool,
+        gap: bool,
+        contains_focused: bool,
+    },
     IdleHeader {
         count: usize,
         expanded: bool,
@@ -67,9 +76,9 @@ pub(crate) enum FoldedEntry {
     },
 }
 
-/// Partition into main vs trailing `idle` group, emit space headers without
-/// orphaned empties, apply helper folding with `Blocked` peek-through, and
-/// compute tree connectors.
+/// Partition into top `pinned` group, main section, and trailing `idle` group,
+/// emit space headers without orphaned empties, apply helper folding with
+/// `Blocked` peek-through, and compute tree connectors.
 pub(crate) fn fold_panel_entries(
     items: &[FoldInput<'_>],
     view_label: Option<&str>,
@@ -82,16 +91,40 @@ pub(crate) fn fold_panel_entries(
     let grouped = agent_panel_grouped(config, view_label);
     let nest = agent_panel_nests_workers(config, view_label);
     let fold_helpers = config.fold_worker_helpers && nest;
+    let show_pinned = config.pinned_agents && view_label.is_none();
     let fold_idle = config.fold_idle_agents && view_label.is_none();
 
     let raw_depths = compute_raw_depths(items, nest);
-    let (main_indices, idle_indices) = if fold_idle {
-        partition_idle_subtrees(items, &raw_depths, nest)
+    let (pinned_indices, unpinned_indices) = if show_pinned {
+        partition_pinned_subtrees(items, &raw_depths, nest, folds)
     } else {
-        ((0..items.len()).collect(), Vec::new())
+        (Vec::new(), (0..items.len()).collect())
+    };
+    let (main_indices, idle_indices) = if fold_idle {
+        partition_idle_subtrees(items, &unpinned_indices, &raw_depths, nest)
+    } else {
+        (unpinned_indices, Vec::new())
     };
 
     let mut entries = Vec::new();
+    let pinned_expanded = folds.pinned_expanded;
+    emit_collapsible_section(
+        items,
+        &pinned_indices,
+        &raw_depths,
+        nest,
+        fold_helpers,
+        folds,
+        pinned_expanded,
+        |count, contains_focused| FoldedEntry::PinnedHeader {
+            count,
+            expanded: pinned_expanded,
+            gap: false,
+            contains_focused,
+        },
+        &mut entries,
+    );
+    let leading_gap = !entries.is_empty();
     emit_main_section(
         items,
         &main_indices,
@@ -100,30 +133,27 @@ pub(crate) fn fold_panel_entries(
         nest,
         fold_helpers,
         folds,
+        leading_gap,
         &mut entries,
     );
-
-    if !idle_indices.is_empty() {
-        let expanded = folds.idle_expanded;
-        let contains_focused = !expanded && idle_indices.iter().any(|&idx| items[idx].focused);
-        entries.push(FoldedEntry::IdleHeader {
-            count: idle_indices.len(),
-            expanded,
-            gap: !entries.is_empty(),
+    let idle_gap = !entries.is_empty();
+    let idle_expanded = folds.idle_expanded;
+    emit_collapsible_section(
+        items,
+        &idle_indices,
+        &raw_depths,
+        nest,
+        fold_helpers,
+        folds,
+        idle_expanded,
+        |count, contains_focused| FoldedEntry::IdleHeader {
+            count,
+            expanded: idle_expanded,
+            gap: idle_gap,
             contains_focused,
-        });
-        if expanded {
-            emit_runs(
-                items,
-                &idle_indices,
-                &raw_depths,
-                nest,
-                fold_helpers,
-                folds,
-                &mut entries,
-            );
-        }
-    }
+        },
+        &mut entries,
+    );
 
     entries
 }

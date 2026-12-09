@@ -22,6 +22,11 @@ pub(crate) struct ShellState {
         std::collections::HashMap<ClientEndpointId, std::collections::HashSet<String>>,
     /// Manual expansion toggle for the trailing `idle` group (`None` = collapsed default).
     pub agent_idle_group_expanded: Option<bool>,
+    pub pinned_agents: std::collections::HashSet<String>,
+    pub remote_pinned_agents:
+        std::collections::HashMap<ClientEndpointId, std::collections::HashSet<String>>,
+    /// Manual expansion toggle for the `pinned` group (`None` = expanded default).
+    pub agent_pinned_group_expanded: Option<bool>,
     pub workspace_scroll: usize,
     pub agent_scroll: usize,
     pub tab_scroll: usize,

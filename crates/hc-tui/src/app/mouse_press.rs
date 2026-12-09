@@ -221,6 +221,12 @@ impl App {
             self.toggle_expanded_agent_helpers(&endpoint_id, parent_pane_id);
             return;
         }
+        if let Some(rect) = hits.extra.agent_pinned_header
+            && contains(rect, point)
+        {
+            self.toggle_pinned_agent_group();
+            return;
+        }
         if let Some(rect) = hits.extra.agent_idle_header
             && contains(rect, point)
         {

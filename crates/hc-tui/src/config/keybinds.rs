@@ -293,6 +293,8 @@ pub struct Keybinds {
     pub toggle_sidebar: ActionKeybinds,
     pub toggle_worker_helpers: ActionKeybinds,
     pub toggle_idle_agents: ActionKeybinds,
+    pub toggle_pin_agent: ActionKeybinds,
+    pub toggle_pinned_agents: ActionKeybinds,
     pub custom_commands: Vec<CustomCommandKeybind>,
 }
 

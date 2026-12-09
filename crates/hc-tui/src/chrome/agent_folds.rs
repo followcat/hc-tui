@@ -21,6 +21,9 @@ pub(crate) struct AgentFolds<'a> {
     pub expanded_helpers_local: &'a HashSet<String>,
     pub expanded_helpers_remote: &'a HashMap<ClientEndpointId, HashSet<String>>,
     pub idle_expanded: bool,
+    pub pinned_local: &'a HashSet<String>,
+    pub pinned_remote: &'a HashMap<ClientEndpointId, HashSet<String>>,
+    pub pinned_expanded: bool,
 }
 
 impl<'a> AgentFolds<'a> {
@@ -32,6 +35,9 @@ impl<'a> AgentFolds<'a> {
             expanded_helpers_local: &EMPTY_STRINGS,
             expanded_helpers_remote: &EMPTY_REMOTE_STRINGS,
             idle_expanded: false,
+            pinned_local: &EMPTY_STRINGS,
+            pinned_remote: &EMPTY_REMOTE_STRINGS,
+            pinned_expanded: true,
         }
     }
 
@@ -45,13 +51,7 @@ impl<'a> AgentFolds<'a> {
 
     /// Whether `workspace_id` of `endpoint` is folded.
     pub(crate) fn is_folded(&self, endpoint: &ClientEndpointId, workspace_id: &str) -> bool {
-        if endpoint.is_local() {
-            self.local.contains(workspace_id)
-        } else {
-            self.remote
-                .get(endpoint)
-                .is_some_and(|folded| folded.contains(workspace_id))
-        }
+        has_entry(self.local, self.remote, endpoint, workspace_id)
     }
 
     /// Whether nested helpers under `parent_pane_id` on `endpoint` are explicitly expanded.
@@ -60,13 +60,30 @@ impl<'a> AgentFolds<'a> {
         endpoint: &ClientEndpointId,
         parent_pane_id: &str,
     ) -> bool {
-        if endpoint.is_local() {
-            self.expanded_helpers_local.contains(parent_pane_id)
-        } else {
-            self.expanded_helpers_remote
-                .get(endpoint)
-                .is_some_and(|expanded| expanded.contains(parent_pane_id))
-        }
+        has_entry(
+            self.expanded_helpers_local,
+            self.expanded_helpers_remote,
+            endpoint,
+            parent_pane_id,
+        )
+    }
+
+    /// Whether `pane_id` on `endpoint` is pinned.
+    pub(crate) fn is_pinned(&self, endpoint: &ClientEndpointId, pane_id: &str) -> bool {
+        has_entry(self.pinned_local, self.pinned_remote, endpoint, pane_id)
+    }
+}
+
+fn has_entry(
+    local: &HashSet<String>,
+    remote: &HashMap<ClientEndpointId, HashSet<String>>,
+    endpoint: &ClientEndpointId,
+    key: &str,
+) -> bool {
+    if endpoint.is_local() {
+        local.contains(key)
+    } else {
+        remote.get(endpoint).is_some_and(|set| set.contains(key))
     }
 }
 

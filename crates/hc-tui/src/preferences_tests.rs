@@ -81,6 +81,9 @@ fn legacy_preferences_default_remote_collapses() {
     assert!(preferences.expanded_agent_helpers.is_empty());
     assert!(preferences.remote_expanded_agent_helpers.is_empty());
     assert_eq!(preferences.agent_idle_group_expanded, None);
+    assert!(preferences.pinned_agents.is_empty());
+    assert!(preferences.remote_pinned_agents.is_empty());
+    assert_eq!(preferences.agent_pinned_group_expanded, None);
 }
 
 #[test]
@@ -101,6 +104,12 @@ fn the_fold_lists_round_trip_through_the_file_beside_the_other_fields() {
             collapsed_groups: vec!["pane-r1".into()],
         }],
         agent_idle_group_expanded: Some(true),
+        pinned_agents: vec!["pane-pin-1".into()],
+        remote_pinned_agents: vec![ClientRemoteCollapsedGroups {
+            profile_id: "host-a".into(),
+            collapsed_groups: vec!["host-a/p2".into()],
+        }],
+        agent_pinned_group_expanded: Some(false),
         ..ClientChromePreferences::default()
     };
     store(&path, &saved).expect("store");
@@ -120,6 +129,14 @@ fn the_fold_lists_round_trip_through_the_file_beside_the_other_fields() {
         ["pane-r1"]
     );
     assert_eq!(loaded.agent_idle_group_expanded, Some(true));
+    assert_eq!(loaded.pinned_agents, ["pane-pin-1"]);
+    assert_eq!(loaded.remote_pinned_agents.len(), 1);
+    assert_eq!(loaded.remote_pinned_agents[0].profile_id, "host-a");
+    assert_eq!(
+        loaded.remote_pinned_agents[0].collapsed_groups,
+        ["host-a/p2"]
+    );
+    assert_eq!(loaded.agent_pinned_group_expanded, Some(false));
     assert_eq!(loaded.sidebar_width, Some(30));
     assert_eq!(loaded.collapsed_groups, ["/repo"]);
     // The key a hand-written or older file uses is the field's name.
@@ -154,6 +171,14 @@ fn a_file_without_the_fold_fields_loads_with_no_folds() {
     assert!(
         !written.contains("agent_idle_group_expanded"),
         "unset idle toggle is not written"
+    );
+    assert!(
+        !written.contains("pinned_agents"),
+        "empty pinned agents are not written"
+    );
+    assert!(
+        !written.contains("agent_pinned_group_expanded"),
+        "unset pinned toggle is not written"
     );
 }
 

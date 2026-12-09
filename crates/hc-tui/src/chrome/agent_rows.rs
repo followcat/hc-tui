@@ -66,6 +66,12 @@ pub(crate) enum PanelRow {
         hidden_count: usize,
         levels: Vec<bool>,
     },
+    PinnedHeader {
+        count: usize,
+        expanded: bool,
+        gap: bool,
+        contains_focused: bool,
+    },
     IdleHeader {
         count: usize,
         expanded: bool,
@@ -77,15 +83,20 @@ pub(crate) enum PanelRow {
 impl PanelRow {
     pub(super) fn lines(&self) -> usize {
         match self {
-            PanelRow::Space { gap, .. } | PanelRow::IdleHeader { gap, .. } => 1 + usize::from(*gap),
+            PanelRow::Space { gap, .. }
+            | PanelRow::PinnedHeader { gap, .. }
+            | PanelRow::IdleHeader { gap, .. } => 1 + usize::from(*gap),
             PanelRow::Agent(row) => row.rows.len(),
             PanelRow::HelperSummary { .. } => 1,
         }
     }
 
-    pub(super) fn encloses_focused(&self) -> bool {
+    pub(crate) fn encloses_focused(&self) -> bool {
         match self {
             PanelRow::Space {
+                contains_focused, ..
+            }
+            | PanelRow::PinnedHeader {
                 contains_focused, ..
             }
             | PanelRow::IdleHeader {
@@ -196,6 +207,17 @@ pub(crate) fn panel_rows_with_folds(
                 parent_pane_id,
                 hidden_count,
                 levels,
+            }),
+            FoldedEntry::PinnedHeader {
+                count,
+                expanded,
+                gap,
+                contains_focused,
+            } => Some(PanelRow::PinnedHeader {
+                count,
+                expanded,
+                gap,
+                contains_focused,
             }),
             FoldedEntry::IdleHeader {
                 count,

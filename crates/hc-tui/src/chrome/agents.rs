@@ -165,6 +165,23 @@ pub(crate) fn render_agent_panel_with_folds(
                     ));
                 }
             }
+            PanelRow::PinnedHeader {
+                count,
+                expanded,
+                gap,
+                ..
+            } => {
+                if let Some(line) = render_space_header(
+                    buffer,
+                    rect,
+                    (&format!("pinned {count}"), !*expanded),
+                    *gap,
+                    config,
+                ) && config.mouse_capture
+                {
+                    hits.extra.agent_pinned_header = Some(line);
+                }
+            }
             PanelRow::IdleHeader {
                 count,
                 expanded,

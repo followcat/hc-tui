@@ -5,37 +5,42 @@ use super::agent_folds::AgentFolds;
 use super::agent_helper_folds::{FoldInput, FoldedEntry, emit_group};
 use super::status::AgentStatus;
 
-/// Split ordered panel items into main-section indices and trailing `idle`
+/// Split ordered panel indices into main-section indices and trailing `idle`
 /// group indices, preserving depth-0 subtree boundaries when `nest` is true.
 pub(super) fn partition_idle_subtrees(
     items: &[FoldInput<'_>],
+    indices: &[usize],
     raw_depths: &[usize],
     nest: bool,
 ) -> (Vec<usize>, Vec<usize>) {
     let mut main_indices = Vec::new();
     let mut idle_indices = Vec::new();
     let mut cursor = 0;
-    while cursor < items.len() {
+    while cursor < indices.len() {
         let start = cursor;
-        let ep = &items[start].endpoint_id;
-        let ws = items[start].workspace_id;
+        let first = &items[indices[start]];
+        let ep = &first.endpoint_id;
+        let ws = first.workspace_id;
         cursor += 1;
         if nest {
-            while cursor < items.len()
-                && items[cursor].endpoint_id == *ep
-                && items[cursor].workspace_id == ws
-                && raw_depths[cursor] > 0
-            {
+            while cursor < indices.len() {
+                let candidate = &items[indices[cursor]];
+                if candidate.endpoint_id != *ep
+                    || candidate.workspace_id != ws
+                    || raw_depths[indices[cursor]] == 0
+                {
+                    break;
+                }
                 cursor += 1;
             }
         }
-        if items[start..cursor]
+        if indices[start..cursor]
             .iter()
-            .all(|item| item.status == AgentStatus::Idle)
+            .all(|&idx| items[idx].status == AgentStatus::Idle)
         {
-            idle_indices.extend(start..cursor);
+            idle_indices.extend_from_slice(&indices[start..cursor]);
         } else {
-            main_indices.extend(start..cursor);
+            main_indices.extend_from_slice(&indices[start..cursor]);
         }
     }
     (main_indices, idle_indices)
@@ -50,9 +55,10 @@ pub(super) fn emit_main_section(
     nest: bool,
     fold_helpers: bool,
     folds: &AgentFolds<'_>,
+    leading_gap: bool,
     out: &mut Vec<FoldedEntry>,
 ) {
-    let mut seen_space = false;
+    let mut seen_space = leading_gap;
     let mut cursor = 0;
     while cursor < indices.len() {
         let first = &items[indices[cursor]];
@@ -101,6 +107,28 @@ pub(super) fn emit_runs(
             out,
         );
         cursor = run_end;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn emit_collapsible_section(
+    items: &[FoldInput<'_>],
+    indices: &[usize],
+    raw_depths: &[usize],
+    nest: bool,
+    fold_helpers: bool,
+    folds: &AgentFolds<'_>,
+    expanded: bool,
+    make_header: impl FnOnce(usize, bool) -> FoldedEntry,
+    out: &mut Vec<FoldedEntry>,
+) {
+    if indices.is_empty() {
+        return;
+    }
+    let contains_focused = !expanded && indices.iter().any(|&idx| items[idx].focused);
+    out.push(make_header(indices.len(), contains_focused));
+    if expanded {
+        emit_runs(items, indices, raw_depths, nest, fold_helpers, folds, out);
     }
 }
 

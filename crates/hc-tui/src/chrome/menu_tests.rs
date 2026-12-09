@@ -1,4 +1,4 @@
-use super::{ContextMenu, ContextMenuTarget};
+use super::{ContextMenu, ContextMenuAction, ContextMenuTarget};
 
 fn labels(menu: &ContextMenu) -> Vec<&'static str> {
     menu.items().iter().map(|item| item.label).collect()
@@ -173,4 +173,38 @@ fn context_menu_uses_rounded_frame_and_toggleable_shadow() {
     assert!(render_context_menu_with_shadow(&mut no_shadow, &m, &palette, false).is_some());
     assert_eq!(no_shadow[(m.x, m.y)].symbol(), "╭");
     assert_eq!(no_shadow[(m.x + 1, m.y + 5)].bg, palette.panel_bg);
+}
+
+#[test]
+fn agent_menu_pin_item_respects_pin_state() {
+    use super::super::snapshot::ClientEndpointId;
+    let base = menu(ContextMenuTarget::Agent {
+        endpoint_id: ClientEndpointId::Local,
+        pane_id: "t1".into(),
+        pin_state: None,
+    });
+    assert!(!labels(&base).contains(&"Pin agent"));
+    assert!(!labels(&base).contains(&"Unpin agent"));
+
+    let unpinned = menu(ContextMenuTarget::Agent {
+        endpoint_id: ClientEndpointId::Local,
+        pane_id: "t1".into(),
+        pin_state: Some(false),
+    });
+    assert_eq!(labels(&unpinned).last().copied(), Some("Pin agent"));
+    assert_eq!(
+        unpinned.items().last().unwrap().action,
+        ContextMenuAction::TogglePinAgent
+    );
+
+    let pinned = menu(ContextMenuTarget::Agent {
+        endpoint_id: ClientEndpointId::Local,
+        pane_id: "t1".into(),
+        pin_state: Some(true),
+    });
+    assert_eq!(labels(&pinned).last().copied(), Some("Unpin agent"));
+    assert_eq!(
+        pinned.items().last().unwrap().action,
+        ContextMenuAction::TogglePinAgent
+    );
 }

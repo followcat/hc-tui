@@ -85,6 +85,8 @@ impl Config {
             toggle_sidebar: ActionKeybinds::default(),
             toggle_worker_helpers: ActionKeybinds::default(),
             toggle_idle_agents: ActionKeybinds::default(),
+            toggle_pin_agent: ActionKeybinds::default(),
+            toggle_pinned_agents: ActionKeybinds::default(),
             custom_commands: Vec::new(),
         };
 
@@ -235,6 +237,8 @@ impl Config {
                 source
             );
             apply_action!(keybinds.toggle_idle_agents, toggle_idle_agents, source);
+            apply_action!(keybinds.toggle_pin_agent, toggle_pin_agent, source);
+            apply_action!(keybinds.toggle_pinned_agents, toggle_pinned_agents, source);
 
             if source == field_source!(indexed) {
                 append_legacy_indexed_bindings(

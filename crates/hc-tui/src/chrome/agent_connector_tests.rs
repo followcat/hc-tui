@@ -17,6 +17,7 @@ fn drawn(terms: Vec<Terminal>) -> Vec<(String, Vec<String>)> {
             PanelRow::Agent(row) => Some((row.pane_id.clone(), lines(&row, &shell, 40))),
             PanelRow::Space { .. }
             | PanelRow::HelperSummary { .. }
+            | PanelRow::PinnedHeader { .. }
             | PanelRow::IdleHeader { .. } => None, }).collect()
 }
 
@@ -78,6 +79,7 @@ fn indent_cells_carry_no_style_and_connectors_keep_the_secondary_style() {
             PanelRow::Agent(row) => Some(row),
             PanelRow::Space { .. }
             | PanelRow::HelperSummary { .. }
+            | PanelRow::PinnedHeader { .. }
             | PanelRow::IdleHeader { .. } => None, }).collect::<Vec<_>>();
     let plain = rows.iter().find(|row| row.pane_id == "t1").unwrap();
     let rendered = buffer(plain, &shell, 40);

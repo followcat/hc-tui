@@ -68,6 +68,15 @@ pub struct ClientChromePreferences {
     /// Manual toggle state for the collapsible trailing `idle` group (`None` = collapsed default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_idle_group_expanded: Option<bool>,
+    /// Pinned agent pane IDs on the local endpoint.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pinned_agents: Vec<String>,
+    /// Pinned agent pane IDs keyed by remote profile id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remote_pinned_agents: Vec<ClientRemoteCollapsedGroups>,
+    /// Manual toggle state for the collapsible `pinned` group (`None` = expanded default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_pinned_group_expanded: Option<bool>,
 }
 
 /// The resolved state root: `$XDG_STATE_HOME`, else `~/.local/state` —

@@ -14,6 +14,7 @@ use super::popup_frame::{
     PopupChrome, contrast, overlay_bg, paint_frame_clipped, wrap_border_in_host,
 };
 use super::render::{display_width, put_text};
+use super::snapshot::ClientEndpointId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ContextMenuAction {
@@ -45,6 +46,7 @@ pub(crate) enum ContextMenuAction {
     Keep,
     Park,
     Kill,
+    TogglePinAgent,
 }
 
 #[derive(Debug)]
@@ -76,7 +78,12 @@ pub(crate) enum ContextMenuTarget {
         connected: bool,
     },
     /// hc-tui extension: the agent row menu (parity.md).
-    Agent { pane_id: String },
+    Agent {
+        endpoint_id: ClientEndpointId,
+        pane_id: String,
+        /// `None` omits the pin item; `Some(true)` shows `"Unpin agent"`; `Some(false)` shows `"Pin agent"`.
+        pin_state: Option<bool>,
+    },
 }
 
 #[derive(Debug)]
@@ -197,16 +204,25 @@ impl ContextMenu {
                 item("Remove machine", Action::MachineRemove),
             ],
             // hc-tui extension: the reference TUI has no agent menu.
-            ContextMenuTarget::Agent { .. } => vec![
-                item("Send a line...", Action::SendLine),
-                item("Interrupt", Action::Interrupt),
-                item("Mark read", Action::MarkRead),
-                item("Mark unread", Action::MarkUnread),
-                item("Keep", Action::Keep),
-                item("Park", Action::Park),
-                item("Kill", Action::Kill),
-                item("Peek", Action::Peek),
-            ],
+            ContextMenuTarget::Agent { pin_state, .. } => {
+                let mut items = vec![
+                    item("Send a line...", Action::SendLine),
+                    item("Interrupt", Action::Interrupt),
+                    item("Mark read", Action::MarkRead),
+                    item("Mark unread", Action::MarkUnread),
+                    item("Keep", Action::Keep),
+                    item("Park", Action::Park),
+                    item("Kill", Action::Kill),
+                    item("Peek", Action::Peek),
+                ];
+                if let Some(pinned) = pin_state {
+                    items.push(item(
+                        if *pinned { "Unpin agent" } else { "Pin agent" },
+                        Action::TogglePinAgent,
+                    ));
+                }
+                items
+            }
         }
     }
 }
