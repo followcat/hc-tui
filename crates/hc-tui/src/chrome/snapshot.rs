@@ -224,6 +224,7 @@ impl ClientShellLayoutConfig {
             match self.sidebar_collapsed_mode {
                 SidebarCollapsedModeConfig::Compact => 4,
                 SidebarCollapsedModeConfig::Hidden => 0,
+                SidebarCollapsedModeConfig::Rail => 5,
             }
         } else {
             let (min, max) = crate::config::validated_sidebar_bounds(

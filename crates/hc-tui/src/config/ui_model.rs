@@ -62,6 +62,7 @@ pub enum SidebarCollapsedModeConfig {
     #[default]
     Compact,
     Hidden,
+    Rail,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]

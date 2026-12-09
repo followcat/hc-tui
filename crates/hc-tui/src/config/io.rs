@@ -16,6 +16,10 @@ pub use live::load_live;
 #[path = "io_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "rail_tests.rs"]
+mod rail_tests;
+
 /// Top-level sections the reference config model recognizes. Sections
 /// hc-tui does not consume still count as known — they are ignored
 /// silently like the reference ignores sections this client skips, never
