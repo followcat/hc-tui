@@ -359,7 +359,9 @@ fn space_label<'a>(
     if space.custom_name && (space.from_app || !automatic_adoption) {
         return &space.name;
     }
-    (space.from_app || automatic_adoption)
+    // A space named only by an opaque id has no chosen name to keep.
+    let nameless = !space.from_app && crate::structure::is_opaque_id(&space.name);
+    (space.from_app || automatic_adoption || nameless)
         .then(|| live_space_folder(members, term_by_id))
         .flatten()
         .or_else(|| facts.and_then(|facts| facts.auto_label.as_deref()))

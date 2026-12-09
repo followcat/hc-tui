@@ -5,6 +5,7 @@ mod reader;
 mod tree;
 pub(crate) mod workers;
 
+pub use reader::is_opaque_id;
 pub use reader::read;
 pub use reader::read_with;
 pub use tree::Tree;

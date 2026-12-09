@@ -217,7 +217,10 @@ pub fn read_with(
                 from_app: false,
                 id: key.clone(),
                 name: label,
-                custom_name: terminal.labels.contains_key("herdr.space"),
+                custom_name: terminal
+                    .labels
+                    .get("herdr.space")
+                    .is_some_and(|id| !is_opaque_id(id)),
                 folder: crate::project::repository::folder(terminal).to_owned(),
                 tabs: Vec::new(),
                 workers: Vec::new(),
@@ -313,7 +316,14 @@ fn is_opaque_tab_id(label: &str) -> bool {
         .strip_prefix("tb")
         .filter(|rest| rest.len() == 32)
         .unwrap_or(label);
-    hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit())
+    is_opaque_id(hex)
+}
+
+/// A 128-bit hex id (creation.rs `opaque_id`): an identity, never a name.
+/// A remote terminal keeps one in `herdr.space` after its adoption record
+/// stays on the machine that made it.
+pub fn is_opaque_id(label: &str) -> bool {
+    label.len() == 32 && label.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn basename(path: &str) -> &str {
