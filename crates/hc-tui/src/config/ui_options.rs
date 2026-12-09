@@ -89,6 +89,10 @@ pub struct UiConfig {
     pub fold_idle_agents: bool,
     /// Show a collapsible `pinned` section at the top of the expanded agents panel. Default: false.
     pub pinned_agents: bool,
+    /// Opt-in compact single-line sidebar density (spaces, agents, and chrome). Default: false.
+    pub compact_sidebar: bool,
+    /// Opt-in top search/jump trigger cue inside `compact_sidebar`. Inert when `compact_sidebar` is false. Default: false.
+    pub sidebar_search_bar: bool,
     /// Agent status indicator style. Saved values are "dots" or "symbols". Default: "dots".
     pub status_indicators: StatusIndicatorStyle,
     /// Backdrop treatment behind modal popups ("dim" or "none"). Default: "dim".
@@ -137,6 +141,8 @@ impl Default for UiConfig {
             fold_worker_helpers: false,
             fold_idle_agents: false,
             pinned_agents: false,
+            compact_sidebar: false,
+            sidebar_search_bar: false,
             status_indicators: StatusIndicatorStyle::Dots,
             popup_backdrop: PopupBackdrop::Dim,
             popup_shadow: true,

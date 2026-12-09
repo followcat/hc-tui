@@ -256,3 +256,64 @@ fn ui_fold_options_and_keys_default_off_and_parse_cleanly() {
     assert!(!disabled.config.ui.fold_idle_agents);
     assert!(!disabled.config.ui.pinned_agents);
 }
+
+#[test]
+fn compact_sidebar_flags_default_off_and_search_bar_requires_compact() {
+    let defaults = load_text("");
+    assert!(
+        defaults.diagnostics.is_empty(),
+        "{:?}",
+        defaults.diagnostics
+    );
+    assert!(!defaults.config.ui.compact_sidebar);
+    assert!(!defaults.config.ui.sidebar_search_bar);
+    let shell_default = crate::chrome::ClientShellConfig::from_config(
+        &defaults.config,
+        None,
+        None,
+        std::path::PathBuf::new(),
+    );
+    assert!(!shell_default.compact_sidebar);
+    assert!(!shell_default.sidebar_search_bar);
+    assert!(!shell_default.compact_search_bar_enabled());
+
+    let inert_search = load_text("[ui]\nsidebar_search_bar = true\n");
+    assert!(
+        inert_search.diagnostics.is_empty(),
+        "{:?}",
+        inert_search.diagnostics
+    );
+    assert!(!inert_search.config.ui.compact_sidebar);
+    assert!(inert_search.config.ui.sidebar_search_bar);
+    let shell_inert = crate::chrome::ClientShellConfig::from_config(
+        &inert_search.config,
+        None,
+        None,
+        std::path::PathBuf::new(),
+    );
+    assert!(!shell_inert.compact_search_bar_enabled());
+
+    let compact_only = load_text("[ui]\ncompact_sidebar = true\n");
+    assert!(compact_only.config.ui.compact_sidebar);
+    assert!(!compact_only.config.ui.sidebar_search_bar);
+    let shell_compact = crate::chrome::ClientShellConfig::from_config(
+        &compact_only.config,
+        None,
+        None,
+        std::path::PathBuf::new(),
+    );
+    assert!(shell_compact.compact_sidebar);
+    assert!(!shell_compact.compact_search_bar_enabled());
+
+    let both = load_text("[ui]\ncompact_sidebar = true\nsidebar_search_bar = true\n");
+    assert!(both.diagnostics.is_empty(), "{:?}", both.diagnostics);
+    assert!(both.config.ui.compact_sidebar);
+    assert!(both.config.ui.sidebar_search_bar);
+    let shell_both = crate::chrome::ClientShellConfig::from_config(
+        &both.config,
+        None,
+        None,
+        std::path::PathBuf::new(),
+    );
+    assert!(shell_both.compact_search_bar_enabled());
+}

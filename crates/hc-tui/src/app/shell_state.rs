@@ -2,6 +2,9 @@
 //! offsets, collapse sets, reveal flags and the sidebar split. Split
 //! out of `mod.rs` to keep it under the file-size cap.
 
+#[path = "agent_status_clock.rs"]
+pub(crate) mod agent_status_clock;
+
 use crate::chrome::snapshot::ClientEndpointId;
 
 /// Per-frame mutable chrome state.
@@ -45,6 +48,8 @@ pub(crate) struct ShellState {
     /// Scrolls the switcher to the pending workspace highlight on move.
     pub reveal_mobile_workspace: bool,
     pub machine_diagnostics: crate::chrome::render::MachineDiagnostics,
+    /// Client-observed status transition clock for compact agent elapsed age.
+    pub agent_status_clock: agent_status_clock::AgentStatusClock,
     /// Split/pane border cells keyed by the last frame's layout.
     pub border_cache: crate::chrome::panes_draw::PaneBorderCache,
 }

@@ -115,21 +115,6 @@ pub(crate) fn render_agent_panel_with_folds(
         target,
         PanelRow::lines,
         |buffer, rect, row, hits| match row {
-            PanelRow::Space {
-                label,
-                workspace_id,
-                gap,
-                collapsed,
-                ..
-            } => {
-                if let Some(line) =
-                    render_space_header(buffer, rect, (label, *collapsed), *gap, config)
-                {
-                    hits.extra
-                        .agent_space_headers
-                        .push((line, workspace_id.clone()));
-                }
-            }
             PanelRow::Agent(row) => {
                 if config.mouse_capture
                     && row.parent_toggle.is_some()
@@ -144,60 +129,10 @@ pub(crate) fn render_agent_panel_with_folds(
                 hits.agents.push((rect, row.pane_id.clone()));
                 render_agent_row(buffer, rect, row, config);
             }
-            PanelRow::HelperSummary {
-                endpoint_id,
-                parent_pane_id,
-                hidden_count,
-                levels,
-            } => {
-                super::agent_rows::render_helper_summary(
-                    buffer,
-                    rect,
-                    *hidden_count,
-                    levels,
-                    config,
+            other => {
+                super::sidebar_compact_chrome::render_panel_row_chrome(
+                    buffer, rect, other, config, hits,
                 );
-                if config.mouse_capture {
-                    hits.extra.agent_helper_summaries.push((
-                        rect,
-                        endpoint_id.clone(),
-                        parent_pane_id.clone(),
-                    ));
-                }
-            }
-            PanelRow::PinnedHeader {
-                count,
-                expanded,
-                gap,
-                ..
-            } => {
-                if let Some(line) = render_space_header(
-                    buffer,
-                    rect,
-                    (&format!("pinned {count}"), !*expanded),
-                    *gap,
-                    config,
-                ) && config.mouse_capture
-                {
-                    hits.extra.agent_pinned_header = Some(line);
-                }
-            }
-            PanelRow::IdleHeader {
-                count,
-                expanded,
-                gap,
-                ..
-            } => {
-                if let Some(line) = render_space_header(
-                    buffer,
-                    rect,
-                    (&format!("idle {count}"), !*expanded),
-                    *gap,
-                    config,
-                ) && config.mouse_capture
-                {
-                    hits.extra.agent_idle_header = Some(line);
-                }
             }
         },
     );
@@ -279,13 +214,44 @@ pub(crate) fn render_agent_list<T>(
     hits: &mut ShellHitMap,
     reveal: Option<usize>,
     row_lines: impl Fn(&T) -> usize,
+    render_row: impl FnMut(&mut Buffer, Rect, &T, &mut ShellHitMap),
+) {
+    render_agent_list_with_layout(
+        buffer,
+        area,
+        3,
+        config.agents.row_gap,
+        rows,
+        empty_message,
+        config,
+        agent_scroll,
+        hits,
+        reveal,
+        row_lines,
+        render_row,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_agent_list_with_layout<T>(
+    buffer: &mut Buffer,
+    area: Rect,
+    header_rows: u16,
+    row_gap: u16,
+    rows: &[T],
+    empty_message: Option<&str>,
+    config: &super::ClientShellConfig,
+    agent_scroll: &mut usize,
+    hits: &mut ShellHitMap,
+    reveal: Option<usize>,
+    row_lines: impl Fn(&T) -> usize,
     mut render_row: impl FnMut(&mut Buffer, Rect, &T, &mut ShellHitMap),
 ) {
     let body = Rect::new(
         area.x,
-        area.y.saturating_add(3),
+        area.y.saturating_add(header_rows),
         area.width,
-        area.height.saturating_sub(3),
+        area.height.saturating_sub(header_rows),
     );
     hits.agent_body = body;
     if body.is_empty() || rows.is_empty() {
@@ -312,13 +278,7 @@ pub(crate) fn render_agent_list<T>(
     let gaps = rows
         .iter()
         .enumerate()
-        .map(|(index, _)| {
-            if index + 1 < rows.len() {
-                config.agents.row_gap
-            } else {
-                0
-            }
-        })
+        .map(|(index, _)| if index + 1 < rows.len() { row_gap } else { 0 })
         .collect::<Vec<_>>();
     if let Some(target) = reveal {
         *agent_scroll = super::scroll::list_scroll_start_to_reveal(
@@ -348,11 +308,7 @@ pub(crate) fn render_agent_list<T>(
         render_row(buffer, rect, row, hits);
         y = y
             .saturating_add(height)
-            .saturating_add(if index + 1 < rows.len() {
-                config.agents.row_gap
-            } else {
-                0
-            });
+            .saturating_add(if index + 1 < rows.len() { row_gap } else { 0 });
     }
 
     if show_scrollbar {

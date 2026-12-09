@@ -152,6 +152,7 @@ pub(crate) struct ShellRenderState<'a> {
     /// The badge's update hint: a newer release's ` ↑v…` or a
     /// verified install's ` ↻v…` while it awaits its restart.
     pub update_badge: UpdateBadge<'a>,
+    pub compact: super::sidebar_compact::CompactRenderContext<'a>,
 }
 
 pub(crate) fn render_sidebar_background(buffer: &mut Buffer, area: Rect, palette: &Palette) {
@@ -253,6 +254,7 @@ pub(crate) fn render_shell(
         hits.tab_scroll_right = Rect::default();
         hits.new_tab = Rect::default();
         hits.update_badge = Rect::default();
+        hits.extra.sidebar_search = None;
     }
     // The reveal belongs to the frame that armed it: whichever agents list
     // drew consumed it, and a sidebar that scrolls no agent list at all

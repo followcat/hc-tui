@@ -54,7 +54,7 @@ pub(crate) struct CursorWish {
 /// `render_shell`; the attached pane's VT grid fills `pane_surface`'s
 /// inner rect under the reference pane-chrome rules; the mode bar
 /// overlays the pane surface's last row outside Terminal mode.
-pub fn draw(app: &mut App, frame: &mut ratatui::Frame, _now: Instant) {
+pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
     let area = frame.area();
     let buf = frame.buffer_mut();
     // Source acknowledges a current visible surface during composition, so an
@@ -78,6 +78,7 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, _now: Instant) {
             &app.waiting,
         );
     }
+    app.sync_agent_status_clock(now);
     let collapsed = app.shell_state.sidebar_collapsed;
     let layout = app.shell.layout_config().layout(
         area.width,
@@ -121,6 +122,10 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, _now: Instant) {
         dragged_workspace_id: None,
         workspace_drop_indicator_row: None,
         update_badge,
+        compact: app
+            .shell_state
+            .agent_status_clock
+            .compact_context(app.shell.compact_sidebar, now),
     };
     app.hit_map = crate::chrome::render::render_shell(
         buf,
@@ -240,7 +245,7 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, _now: Instant) {
             continue;
         };
         let (wish, cells_read, used_cache) =
-            draw_terminal_counted(pane, content, buf, _now, suppressed);
+            draw_terminal_counted(pane, content, buf, now, suppressed);
         probe.cells_painted.fetch_add(cells_read, Ordering::Relaxed);
         if used_cache {
             cached_rects.push(content);
@@ -317,7 +322,7 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, _now: Instant) {
         area,
         &layout,
         inner,
-        _now,
+        now,
         cursor,
         pane_overlay_flatten,
     );

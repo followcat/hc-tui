@@ -83,9 +83,15 @@ impl App {
             .popup
             .as_ref()
             .is_some_and(|hit| !contains(hit.rect, point));
+        let sidebar_search = !contains(self.hit_map.sidebar_toggle, point)
+            && self
+                .hit_map
+                .extra
+                .sidebar_search
+                .is_some_and(|rect| contains(rect, point));
         let through = mouse.kind == MouseEventKind::Down(MouseButton::Left)
             && outside
-            && self.press_goes_through(mouse);
+            && (sidebar_search || self.press_goes_through(mouse));
         if through {
             self.dismiss_popup();
         }

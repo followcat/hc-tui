@@ -31,4 +31,6 @@ pub(crate) struct ExtraHits {
     pub agent_pinned_header: Option<Rect>,
     /// Clickable `▸ idle N` / `▾ idle N` header row when `fold_idle_agents` shows an idle group.
     pub agent_idle_header: Option<Rect>,
+    /// Clickable top search/jump trigger bar in compact mode when `sidebar_search_bar` is enabled.
+    pub sidebar_search: Option<Rect>,
 }

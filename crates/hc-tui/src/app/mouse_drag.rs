@@ -146,7 +146,12 @@ impl App {
         if divider.height == 0 {
             return;
         }
-        let ratio = (row.saturating_sub(divider.y) as f32 / divider.height as f32).clamp(0.1, 0.9);
+        let ratio = crate::chrome::sidebar_compact::sidebar_section_ratio_from_row(
+            (divider.y, divider.height),
+            self.shell.compact_sidebar,
+            self.shell.compact_search_bar_enabled(),
+            row,
+        );
         self.shell_state.sidebar_section_split = ratio;
         self.sidebar_section_split_manual = true;
     }

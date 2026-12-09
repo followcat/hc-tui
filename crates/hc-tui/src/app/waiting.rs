@@ -318,6 +318,7 @@ impl App {
         }
         if changed {
             self.presentation.refresh_active(&mut self.projection);
+            self.sync_agent_status_clock(Instant::now());
         }
         changed
     }

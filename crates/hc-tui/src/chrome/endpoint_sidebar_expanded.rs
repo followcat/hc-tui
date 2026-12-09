@@ -37,6 +37,17 @@ pub(crate) fn render_expanded(
     state: &mut ShellRenderState<'_>,
     hits: &mut ShellHitMap,
 ) {
+    if config.compact_sidebar {
+        super::sidebar_compact_expanded::render_compact_expanded_sidebar(
+            buffer,
+            area,
+            active_snapshot,
+            config,
+            state,
+            hits,
+        );
+        return;
+    }
     let palette = &config.palette;
     super::render::render_sidebar_background(buffer, area, palette);
     hits.sidebar_divider = if area.is_empty() {

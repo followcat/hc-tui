@@ -35,6 +35,7 @@ pub(crate) struct AgentRow {
     pub parent_toggle: Option<bool>,
     /// `true` when this folded parent hides the focused agent.
     pub hides_focused: bool,
+    pub compact: bool,
 }
 
 #[cfg(test)]
@@ -86,7 +87,13 @@ impl PanelRow {
             PanelRow::Space { gap, .. }
             | PanelRow::PinnedHeader { gap, .. }
             | PanelRow::IdleHeader { gap, .. } => 1 + usize::from(*gap),
-            PanelRow::Agent(row) => row.rows.len(),
+            PanelRow::Agent(row) => {
+                if row.compact {
+                    1
+                } else {
+                    row.rows.len()
+                }
+            }
             PanelRow::HelperSummary { .. } => 1,
         }
     }
@@ -359,6 +366,7 @@ pub(crate) fn agent_row(
         levels: Vec::new(),
         parent_toggle: None,
         hides_focused: false,
+        compact: config.compact_sidebar,
     })
 }
 

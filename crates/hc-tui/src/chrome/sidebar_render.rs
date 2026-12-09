@@ -32,6 +32,12 @@ pub(crate) fn render_sidebar(
     state: &mut ShellRenderState<'_>,
     hits: &mut ShellHitMap,
 ) {
+    if config.compact_sidebar {
+        super::sidebar_compact_panels::render_compact_sidebar(
+            buffer, area, snapshot, config, state, hits,
+        );
+        return;
+    }
     let palette = &config.palette;
     super::render::render_sidebar_background(buffer, area, palette);
     hits.sidebar_divider = if area.is_empty() {

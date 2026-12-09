@@ -53,6 +53,12 @@ pub mod scroll;
 pub(crate) mod selection_highlight;
 pub(crate) mod settings;
 pub(crate) mod settings_render;
+pub mod sidebar_compact;
+mod sidebar_compact_agent_row;
+mod sidebar_compact_chrome;
+mod sidebar_compact_expanded;
+mod sidebar_compact_panels;
+mod sidebar_compact_workspace_row;
 pub mod sidebar_render;
 pub mod snapshot;
 pub mod spans;
@@ -99,6 +105,8 @@ pub struct ClientShellConfig {
     pub fold_worker_helpers: bool,
     pub fold_idle_agents: bool,
     pub pinned_agents: bool,
+    pub compact_sidebar: bool,
+    pub sidebar_search_bar: bool,
     pub status_indicators: StatusIndicatorStyle,
     pub popup_backdrop: PopupBackdrop,
     pub popup_shadow: bool,
@@ -194,6 +202,8 @@ impl ClientShellConfig {
             fold_worker_helpers: ui.fold_worker_helpers,
             fold_idle_agents: ui.fold_idle_agents,
             pinned_agents: ui.pinned_agents,
+            compact_sidebar: ui.compact_sidebar,
+            sidebar_search_bar: ui.sidebar_search_bar,
             status_indicators: ui.status_indicators,
             popup_backdrop: ui.popup_backdrop,
             popup_shadow: ui.popup_shadow,
@@ -284,6 +294,10 @@ impl ClientShellConfig {
         self.preferences = crate::preferences::load(&path).unwrap_or_default();
         self.preferences_path = Some(path);
         self
+    }
+
+    pub(crate) fn compact_search_bar_enabled(&self) -> bool {
+        self.compact_sidebar && self.sidebar_search_bar
     }
 }
 

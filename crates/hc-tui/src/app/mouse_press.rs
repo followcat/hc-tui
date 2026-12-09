@@ -27,6 +27,14 @@ impl App {
             self.persist_chrome_preferences();
             return;
         }
+        if hits
+            .extra
+            .sidebar_search
+            .is_some_and(|rect| contains(rect, point))
+        {
+            self.open_navigator_overlay();
+            return;
+        }
         if contains(hits.sidebar_divider, point) {
             let now = Instant::now();
             let double = self

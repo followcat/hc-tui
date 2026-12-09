@@ -67,7 +67,49 @@ pub(crate) fn render_expanded(
     reveal_focused_agent: &mut bool,
     hits: &mut ShellHitMap,
 ) {
-    if !super::agents::render_agent_panel_header(buffer, area, agent_view_label, config, hits) {
+    render_expanded_with_compact(
+        buffer,
+        area,
+        agent_view_label,
+        endpoints,
+        active_endpoint_id,
+        config,
+        folds,
+        agent_scroll,
+        reveal_focused_agent,
+        None,
+        hits,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn render_expanded_with_compact(
+    buffer: &mut Buffer,
+    area: Rect,
+    agent_view_label: Option<&str>,
+    endpoints: &[ClientShellEndpoint],
+    active_endpoint_id: &ClientEndpointId,
+    config: &super::ClientShellConfig,
+    folds: AgentFolds<'_>,
+    agent_scroll: &mut usize,
+    reveal_focused_agent: &mut bool,
+    compact: Option<super::sidebar_compact::CompactRenderContext<'_>>,
+    hits: &mut ShellHitMap,
+) {
+    let header_ok = if compact.is_some() {
+        let counts = super::sidebar_compact::compact_endpoint_agent_counts(endpoints);
+        super::sidebar_compact_chrome::render_compact_agent_panel_header(
+            buffer,
+            area,
+            agent_view_label,
+            counts,
+            config,
+            hits,
+        )
+    } else {
+        super::agents::render_agent_panel_header(buffer, area, agent_view_label, config, hits)
+    };
+    if !header_ok {
         return;
     }
     let entries = panel_entries(
@@ -86,9 +128,17 @@ pub(crate) fn render_expanded(
                 .or_else(|| entries.iter().position(PanelEntry::encloses_focused))
         })
         .flatten();
-    super::agents::render_agent_list(
+    let grouped = super::agent_folds::agent_panel_grouped(config, agent_view_label);
+    let (header_rows, row_gap) = if compact.is_some() {
+        (2, 0)
+    } else {
+        (3, config.agents.row_gap)
+    };
+    super::agents::render_agent_list_with_layout(
         buffer,
         area,
+        header_rows,
+        row_gap,
         &entries,
         agent_view_label.map(|_| " no matching agents"),
         config,
@@ -120,30 +170,46 @@ pub(crate) fn render_expanded(
                 }
             }
             PanelEntry::Agent(row) => {
-                super::agents::render_agent_row(buffer, rect, &row.agent, config);
-                if config.mouse_capture
-                    && row.agent.parent_toggle.is_some()
-                    && let Some(toggle) = super::agent_rows::helper_toggle_rect(rect)
-                {
-                    hits.extra.agent_helper_toggles.push((
-                        toggle,
+                if let Some(ctx) = compact {
+                    let machine = (!grouped).then_some(row.machine_label.as_str());
+                    super::sidebar_compact_expanded::render_compact_endpoint_agent_entry(
+                        buffer,
+                        rect,
+                        &row.endpoint_id,
+                        &row.agent,
+                        machine,
+                        row.stale,
+                        endpoints,
+                        config,
+                        ctx,
+                        hits,
+                    );
+                } else {
+                    super::agents::render_agent_row(buffer, rect, &row.agent, config);
+                    if config.mouse_capture
+                        && row.agent.parent_toggle.is_some()
+                        && let Some(toggle) = super::agent_rows::helper_toggle_rect(rect)
+                    {
+                        hits.extra.agent_helper_toggles.push((
+                            toggle,
+                            row.endpoint_id.clone(),
+                            row.agent.pane_id.clone(),
+                        ));
+                    }
+                    if row.stale {
+                        buffer.set_style(
+                            rect,
+                            Style::default()
+                                .fg(config.palette.overlay0)
+                                .add_modifier(Modifier::DIM),
+                        );
+                    }
+                    hits.endpoint_agents.push((
+                        rect,
                         row.endpoint_id.clone(),
                         row.agent.pane_id.clone(),
                     ));
                 }
-                if row.stale {
-                    buffer.set_style(
-                        rect,
-                        Style::default()
-                            .fg(config.palette.overlay0)
-                            .add_modifier(Modifier::DIM),
-                    );
-                }
-                hits.endpoint_agents.push((
-                    rect,
-                    row.endpoint_id.clone(),
-                    row.agent.pane_id.clone(),
-                ));
             }
             PanelEntry::HelperSummary {
                 endpoint_id,
@@ -280,7 +346,13 @@ impl PanelEntry {
             PanelEntry::Space { gap, .. }
             | PanelEntry::PinnedHeader { gap, .. }
             | PanelEntry::IdleHeader { gap, .. } => 1 + usize::from(*gap),
-            PanelEntry::Agent(row) => row.agent.rows.len(),
+            PanelEntry::Agent(row) => {
+                if row.agent.compact {
+                    1
+                } else {
+                    row.agent.rows.len()
+                }
+            }
             PanelEntry::HelperSummary { .. } => 1,
         }
     }
