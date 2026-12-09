@@ -4,23 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-site-verification" content="VMh0BKvKyFv7e93j7x_5_znAgOtc02duDVnZamyynHg">
-  <title>hc-tui — Terminal UI for herdr-core (hc)</title>
-  <meta name="description" content="An unofficial terminal UI for herdr-core (hc): sidebar of spaces and agents, tabs, splits, zoom, OSC 52 selection, persistent floating terminals, and SSH support with image paste.">
+  <title>hc-tui — Unofficial Terminal UI for Claude Code, Codex &amp; Coding Agents on herdr-core (hc)</title>
+  <meta name="description" content="An unofficial terminal UI for herdr-core (hc) and coding agents like Claude Code, Codex, Gemini, Cursor, Devin, and OpenCode: sidebar status from hc, tabs, splits, OSC 52, floats, and SSH.">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#181825" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#eff1f5" media="(prefers-color-scheme: light)">
   <link rel="canonical" href="https://followcat.github.io/hc-tui/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://followcat.github.io/hc-tui/">
-  <meta property="og:title" content="hc-tui — Terminal UI for herdr-core (hc)">
-  <meta property="og:description" content="An unofficial terminal UI for herdr-core (hc). Manage spaces, agents, splits, floating shells, and persistent SSH sessions from your terminal.">
+  <meta property="og:title" content="hc-tui — Unofficial Terminal UI for Claude Code, Codex &amp; Coding Agents on herdr-core (hc)">
+  <meta property="og:description" content="An unofficial terminal UI for herdr-core (hc) built for coding agents like Claude Code, Codex, Gemini, Cursor, Devin, and OpenCode. Manage spaces, hc status, splits, floats, and SSH.">
   <meta property="og:image" content="https://followcat.github.io/hc-tui/images/hc-tui.png">
   <meta property="og:image:width" content="1600">
   <meta property="og:image:height" content="900">
   <meta property="og:image:alt" content="hc-tui showing a sidebar of spaces and agents alongside three terminal panes">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="hc-tui — Terminal UI for herdr-core (hc)">
-  <meta name="twitter:description" content="An unofficial terminal UI for herdr-core (hc).">
+  <meta name="twitter:title" content="hc-tui — Unofficial Terminal UI for Claude Code, Codex &amp; Coding Agents on herdr-core (hc)">
+  <meta name="twitter:description" content="An unofficial terminal UI for herdr-core (hc) for coding agents like Claude Code, Codex, Gemini, Cursor, Devin, and OpenCode — sidebar status, splits, and SSH.">
   <meta name="twitter:image" content="https://followcat.github.io/hc-tui/images/hc-tui.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23181825'/%3E%3Crect x='1' y='1' width='30' height='30' fill='none' stroke='%2345475a' stroke-width='2'/%3E%3Crect x='4' y='6' width='4' height='4' fill='%23f9e2af'/%3E%3Crect x='4' y='13' width='4' height='4' fill='%23f38ba8'/%3E%3Crect x='4' y='20' width='4' height='4' fill='none' stroke='%23a6e3a1' stroke-width='1.5'/%3E%3Crect x='11' y='4' width='9' height='3' fill='%2389b4fa'/%3E%3Crect x='11' y='9' width='17' height='19' fill='%231e1e2e' stroke='%2389b4fa' stroke-width='1.5'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
@@ -57,12 +57,16 @@
               <span class="sq sq--waiting"></span>
               <span class="sq sq--idle"></span>
             </span>
-            <span>terminal client for herdr-core (hc)</span>
+            <span>unofficial terminal UI for coding agents · herdr-core (hc)</span>
           </div>
-          <h1>An unofficial terminal UI for herdr-core (<code>hc</code>).</h1>
+          <h1>An unofficial terminal UI for coding agents on <span class="nowrap">herdr-core (<code>hc</code>)</span>.</h1>
           <p class="hero-lead">
-            Use it when you work in a terminal or on a machine with no desktop, and want the Herdr TUI on top of
-            <a href="https://github.com/herdrdev/herdr-core">herdr-core</a> — locally or over plain SSH.
+            Work in a terminal, headless box, or over plain SSH with the Herdr TUI on top of
+            <a href="https://github.com/herdrdev/herdr-core">herdr-core</a> <span class="nowrap">(<code>hc</code>)</span> for coding agents like
+            Claude Code, Codex, Gemini, Cursor, Devin, OpenCode, GitHub Copilot, Cline, and Antigravity. <code>hc</code>
+            is the status authority (any OSC 7501 reporter on official <code>hc</code>, plus screen-read status on the
+            <a href="https://github.com/followcat/herdr-core">followcat/herdr-core</a> fork), while <code>hc-tui</code>
+            never scrapes screens itself.
           </p>
 
           <div class="hero-install">
@@ -108,11 +112,22 @@
             <div class="feature-copy">
               <h3 class="feature-title"><span class="sq sq--accent" aria-hidden="true"></span><span>Sidebar and agent states</span></h3>
               <p>
-                A live sidebar lists your spaces and running agents across local and remote machines. Each agent
-                reports whether it is blocked, done, working, waiting, or idle, and spaces and tabs come from the same
-                read-only <code>herdr-app</code> document the desktop app uses.
+                A live sidebar lists your spaces and running agents across local and remote machines, reading spaces and
+                tabs from the same read-only <code>herdr-app</code> document the desktop app uses.
+                <code>herdr-core</code> (<code>hc</code>) is the status authority — <code>hc-tui</code> never scrapes
+                terminal screens itself: on official <code>hc</code>, any agent or program reporting via OSC 7501 appears
+                in the sidebar; the <a href="https://github.com/followcat/herdr-core">followcat/herdr-core</a> fork adds
+                screen-read status detection; and <code>hc-tui</code> adds a client-side <code>◌ waiting</code> overlay
+                on top of a shown <code>idle</code> state.
               </p>
               <ul class="feature-meta-list">
+                <li>
+                  <strong>24 canonical agent labels (<code>config/agent.rs</code>):</strong> used for sidebar
+                  display/layout and sound overrides (per-agent sound fields cover 22; Omp and Mastracode use the
+                  default) — Pi, Claude Code, Codex, Gemini, Cursor, Devin, Antigravity, Cline, Omp, Mastracode,
+                  OpenCode, GitHub Copilot, Kimi, Kiro, Droid, Amp, Grok, Hermes, Kilo, Qodercli, Qwen, Letta, Maki,
+                  and Muse. Any other program emitting OSC 7501 appears too.
+                </li>
                 <li>Machines added with <code>hc machine add</code> appear grouped in the same sidebar.</li>
                 <li>Default agent sort orders by priority; set <code>agent_panel_sort = "spaces"</code> for space order.</li>
                 <li>Sidebar width, split, sort toggle, and collapses persist per endpoint.</li>
@@ -320,11 +335,11 @@
               <dl class="mini-kv">
                 <div>
                   <dt>Process tree check (<code>machine.exec</code>)</dt>
-                  <dd>Detects live <code>-c</code> shells (<code>sh</code>, <code>bash</code>, <code>zsh</code>, <code>dash</code>, <code>fish</code>, <code>ksh</code>) across two consecutive listings to ignore transient hooks.</dd>
+                  <dd>For reporting agents, detects live <code>-c</code> shells (<code>sh</code>, <code>bash</code>, <code>zsh</code>, <code>dash</code>, <code>fish</code>, <code>ksh</code>) across two consecutive listings to ignore transient hooks.</dd>
                 </div>
                 <div>
                   <dt>Session file check (<code>file.read</code>)</dt>
-                  <dd>For Claude Code, reads only <code>pid</code> and <code>status = "shell"</code> from its session file to confirm running background tasks.</dd>
+                  <dd>For Claude Code, reads only <code>pid</code> and <code>status = "shell"</code> from <code>~/.claude/sessions/&lt;pid&gt;.json</code> to confirm running background tasks.</dd>
                 </div>
               </dl>
             </article>
@@ -677,6 +692,7 @@ hc-tui --remote host-a --session work   # attach over SSH</code></pre>
             <li><a href="https://github.com/followcat/hc-tui/releases">Releases &amp; checksums</a></li>
             <li><a href="https://github.com/followcat/hc-tui#build-from-source">Build from source</a></li>
             <li><a href="https://github.com/followcat/hc-tui/blob/main/LICENSE">Apache License 2.0</a></li>
+            <li><a href="https://followcat.github.io/backlot/">backlot (agent-studio fork)</a></li>
           </ul>
         </div>
 
@@ -702,6 +718,16 @@ hc-tui --remote host-a --session work   # attach over SSH</code></pre>
             <li><a href="https://github.com/followcat/herdr-core/blob/v0.1.22-followcat.1/docs/fork-features.md">Fork client contract</a></li>
           </ul>
         </div>
+      </div>
+
+      <div class="related-callout">
+        <p>
+          <strong>Related project:</strong> <code>hc-tui</code> stays a plain, general-purpose terminal client for
+          <code>herdr-core</code> (<code>hc</code>). <a href="https://followcat.github.io/backlot/">backlot</a> is a
+          separate work-in-progress project forked from <code>hc-tui</code> that also runs on <code>hc</code>, adding a
+          film-studio layer to coordinate a cast of coding agents with separate git worktrees, a ledger, and gated
+          actions (its plain multiplexer lives behind <code>backlot --plain</code>).
+        </p>
       </div>
 
       <div class="disclaimer">

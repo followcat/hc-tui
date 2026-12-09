@@ -358,6 +358,10 @@ p {
   font-weight: 700;
 }
 
+.nowrap {
+  white-space: nowrap;
+}
+
 .hero-lead {
   font-size: clamp(0.98rem, 1.8vw, 1.08rem);
   color: var(--text-muted);
@@ -929,6 +933,21 @@ td:first-child {
 
 .link-col a:hover {
   text-decoration: underline;
+}
+
+.related-callout {
+  margin-bottom: 1.5rem;
+  padding: 0.9rem 1.05rem;
+  background: var(--surface-elev);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.related-callout strong {
+  color: var(--text);
 }
 
 .disclaimer {
