@@ -113,43 +113,65 @@ fn geometry_handles_tiny_heights_and_partitions_without_overlap() {
 
 #[test]
 fn section_ratio_mapping_excludes_compact_chrome_rows() {
-    assert_eq!(sidebar_section_ratio_from_row((0, 0), true, true, 5), 0.5);
+    assert_eq!(sidebar_section_ratio_from_row((0, 0), true, true, 5), None);
+    assert_eq!(sidebar_section_ratio_from_row((0, 1), true, false, 0), None);
+    assert_eq!(sidebar_section_ratio_from_row((0, 2), true, true, 0), None);
+    assert_eq!(
+        sidebar_section_ratio_from_row((0, 0), false, false, 0),
+        None
+    );
     // Baseline span is full 0..30: row 15 => 0.5.
-    let base = sidebar_section_ratio_from_row((0, 30), false, false, 15);
+    let base = sidebar_section_ratio_from_row((0, 30), false, false, 15).unwrap();
     assert!((base - 0.5).abs() < 1e-4);
 
     // Compact with search bar on 30-row divider: top_bar takes row 0, footer takes row 29,
     // leaving 28 rows starting at row 1. Row 15 maps to 14 / 28 = 0.5.
-    let compact_search = sidebar_section_ratio_from_row((0, 30), true, true, 15);
+    let compact_search = sidebar_section_ratio_from_row((0, 30), true, true, 15).unwrap();
     assert!((compact_search - 0.5).abs() < 1e-4);
 
     // Compact without search bar: top_bar absent, footer takes row 29 => 29 rows from row 0.
-    let compact_plain = sidebar_section_ratio_from_row((0, 30), true, false, 15);
+    let compact_plain = sidebar_section_ratio_from_row((0, 30), true, false, 15).unwrap();
     assert!((compact_plain - (15.0 / 29.0)).abs() < 1e-4);
 
-    assert_eq!(sidebar_section_ratio_from_row((0, 30), true, true, 0), 0.1);
-    assert_eq!(sidebar_section_ratio_from_row((0, 30), true, true, 29), 0.9);
+    assert_eq!(
+        sidebar_section_ratio_from_row((0, 30), true, true, 0),
+        Some(0.1)
+    );
+    assert_eq!(
+        sidebar_section_ratio_from_row((0, 30), true, true, 29),
+        Some(0.9)
+    );
 }
 
 #[test]
 fn format_elapsed_age_covers_boundaries_and_missing_context() {
     let t0 = Instant::now();
-    assert_eq!(format_elapsed_age(t0, t0), "<1m");
-    assert_eq!(format_elapsed_age(t0, t0 + Duration::from_secs(59)), "<1m");
-    assert_eq!(format_elapsed_age(t0, t0 + Duration::from_secs(60)), "1m");
+    assert_eq!(format_elapsed_age(t0, t0).as_deref(), Some("<1m"));
     assert_eq!(
-        format_elapsed_age(t0, t0 + Duration::from_secs(3599)),
-        "59m"
-    );
-    assert_eq!(format_elapsed_age(t0, t0 + Duration::from_secs(3600)), "1h");
-    assert_eq!(
-        format_elapsed_age(t0, t0 + Duration::from_secs(86_399)),
-        "23h"
+        format_elapsed_age(t0, t0 + Duration::from_secs(59)).as_deref(),
+        Some("<1m")
     );
     assert_eq!(
-        format_elapsed_age(t0, t0 + Duration::from_secs(86_400)),
-        "1d"
+        format_elapsed_age(t0, t0 + Duration::from_secs(60)).as_deref(),
+        Some("1m")
     );
+    assert_eq!(
+        format_elapsed_age(t0, t0 + Duration::from_secs(3599)).as_deref(),
+        Some("59m")
+    );
+    assert_eq!(
+        format_elapsed_age(t0, t0 + Duration::from_secs(3600)).as_deref(),
+        Some("1h")
+    );
+    assert_eq!(
+        format_elapsed_age(t0, t0 + Duration::from_secs(86_399)).as_deref(),
+        Some("23h")
+    );
+    assert_eq!(
+        format_elapsed_age(t0, t0 + Duration::from_secs(86_400)).as_deref(),
+        Some("1d")
+    );
+    assert_eq!(format_elapsed_age(t0 + Duration::from_secs(1), t0), None);
 
     let mut since = HashMap::new();
     since.insert((ClientEndpointId::Local, "t1".into()), t0);
@@ -162,6 +184,32 @@ fn format_elapsed_age_covers_boundaries_and_missing_context() {
         Some("5m")
     );
     assert_eq!(agent_elapsed_age(ctx, &ClientEndpointId::Local, "t2"), None);
+    let reversed_ctx = CompactRenderContext {
+        status_since: Some(&since),
+        now: t0.checked_sub(Duration::from_secs(1)),
+    };
+    if reversed_ctx.now.is_some() {
+        assert_eq!(
+            agent_elapsed_age(reversed_ctx, &ClientEndpointId::Local, "t1"),
+            None
+        );
+    }
+    let mut future_since = HashMap::new();
+    future_since.insert(
+        (ClientEndpointId::Local, "t1".into()),
+        t0 + Duration::from_secs(5),
+    );
+    assert_eq!(
+        agent_elapsed_age(
+            CompactRenderContext {
+                status_since: Some(&future_since),
+                now: Some(t0),
+            },
+            &ClientEndpointId::Local,
+            "t1"
+        ),
+        None
+    );
     assert_eq!(
         agent_elapsed_age(
             CompactRenderContext::empty(),

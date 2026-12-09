@@ -87,13 +87,8 @@ impl PanelRow {
             PanelRow::Space { gap, .. }
             | PanelRow::PinnedHeader { gap, .. }
             | PanelRow::IdleHeader { gap, .. } => 1 + usize::from(*gap),
-            PanelRow::Agent(row) => {
-                if row.compact {
-                    1
-                } else {
-                    row.rows.len()
-                }
-            }
+            PanelRow::Agent(row) if row.compact => 1,
+            PanelRow::Agent(row) => row.rows.len(),
             PanelRow::HelperSummary { .. } => 1,
         }
     }

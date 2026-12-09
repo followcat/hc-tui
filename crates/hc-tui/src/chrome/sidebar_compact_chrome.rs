@@ -11,13 +11,19 @@ use super::render::{ShellHitMap, ShellRenderState, display_width, put_segment, p
 use super::status::{AgentStatus, status_color};
 use super::text::truncate_end;
 
-/// Render the top-right `«` sidebar collapse toggle on compact row 0.
+/// Render the top-right `«` sidebar collapse toggle when a top bar or spaces
+/// section row exists, leaving footer-only heights untouched.
 pub(super) fn render_compact_sidebar_toggle(
     buffer: &mut Buffer,
     area: Rect,
+    geom: &super::sidebar_compact::CompactSidebarGeometry,
     config: &super::ClientShellConfig,
     hits: &mut ShellHitMap,
 ) -> Rect {
+    if geom.top_bar.is_none() && geom.workspace_area.is_empty() {
+        hits.sidebar_toggle = Rect::default();
+        return hits.sidebar_toggle;
+    }
     hits.sidebar_toggle = Rect::new(
         area.right().saturating_sub(2),
         area.y,

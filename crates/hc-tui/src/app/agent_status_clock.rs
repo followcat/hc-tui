@@ -109,3 +109,102 @@ impl App {
             .sync(&self.view, &self.projection.endpoints, now);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::chrome::snapshot::{ClientEndpointStatus, ClientShellAgent, ClientShellSnapshot};
+
+    fn endpoint_with(agents: &[(&str, AgentStatus)]) -> Vec<ClientShellEndpoint> {
+        let snap = ClientShellSnapshot {
+            boot_id: "boot-1".into(),
+            revision: 1,
+            focused_workspace_id: None,
+            focused_tab_id: None,
+            focused_pane_id: None,
+            tab_bar_right: Vec::new(),
+            tab_bar_right_separator: String::new(),
+            agent_order: Vec::new(),
+            agent_view_label: None,
+            workspaces: Vec::new(),
+            tabs: Vec::new(),
+            panes: Vec::new(),
+            agents: agents
+                .iter()
+                .map(|(pane_id, status)| ClientShellAgent {
+                    pane_id: (*pane_id).into(),
+                    workspace_id: "w1".into(),
+                    tab_id: "tab-1".into(),
+                    name: None,
+                    parent: None,
+                    display_agent: None,
+                    agent: None,
+                    title: None,
+                    terminal_title: None,
+                    terminal_title_stripped: None,
+                    agent_status: *status,
+                    state_change_seq: 0,
+                    state_labels: Vec::new(),
+                    tokens: Vec::new(),
+                    focused: false,
+                    worker_popup: false,
+                })
+                .collect(),
+            commands: Vec::new(),
+        };
+        vec![ClientShellEndpoint {
+            endpoint_id: ClientEndpointId::Local,
+            label: "Local".into(),
+            status: ClientEndpointStatus::Online,
+            snapshot: Some(Box::new(snap)),
+            snapshot_generation: Some(1),
+            agent_recency: HashMap::new(),
+        }]
+    }
+
+    #[test]
+    fn agent_status_clock_prunes_entries_removed_from_snapshot() {
+        let view = View {
+            generation: 1,
+            core: Some(hc_proto::hello::CoreInfo {
+                id: "id-local".into(),
+                name: "local".into(),
+                hostname: None,
+            }),
+            ..Default::default()
+        };
+        let mut clock = AgentStatusClock::default();
+        let t0 = Instant::now();
+        let t1 = t0 + Duration::from_secs(10);
+        let t2 = t1 + Duration::from_secs(10);
+
+        clock.sync(
+            &view,
+            &endpoint_with(&[("p1", AgentStatus::Working), ("p2", AgentStatus::Working)]),
+            t0,
+        );
+        clock.sync(
+            &view,
+            &endpoint_with(&[("p1", AgentStatus::Blocked), ("p2", AgentStatus::Idle)]),
+            t1,
+        );
+        assert_eq!(clock.len(), 2);
+        assert_eq!(clock.since_map().len(), 2);
+
+        clock.sync(&view, &endpoint_with(&[("p1", AgentStatus::Blocked)]), t2);
+        assert_eq!(clock.len(), 1);
+        assert_eq!(clock.since_map().len(), 1);
+        assert_eq!(clock.status_since(&ClientEndpointId::Local, "p2"), None);
+        assert!(
+            !clock
+                .since_map()
+                .contains_key(&(ClientEndpointId::Local, "p2".into()))
+        );
+        assert_eq!(
+            clock.status_since(&ClientEndpointId::Local, "p1"),
+            Some((AgentStatus::Blocked, Some(t1)))
+        );
+    }
+}

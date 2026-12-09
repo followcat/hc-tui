@@ -161,6 +161,7 @@ async fn search_bar_hints_clicks_plus_collapse_and_popup_click_through() {
     draw_to(&mut no_mouse, 80, 30);
     assert!(no_mouse.hit_map.extra.sidebar_search.is_none());
     assert!(no_mouse.hit_map.new_workspace.is_empty());
+    assert!(no_mouse.hit_map.global_launcher.is_empty());
 
     // 3. Compact without search bar pairs `+ «` cleanly on spaces heading.
     let mut plain = build_compact_app(true, false, None, vec![spaced("t1", "alpha", 0)], vec![]);
@@ -208,6 +209,41 @@ async fn search_bar_hints_clicks_plus_collapse_and_popup_click_through() {
     assert!(pop_app.navigator.is_some());
 }
 
+fn fold_compact_app(terms: Vec<hc_proto::terminal::Terminal>, pinned: bool) -> App {
+    let mut app = build_compact_app(true, true, None, terms, vec![]);
+    app.shell.nest_worker_terminals = true;
+    app.shell.fold_worker_helpers = true;
+    app.shell.fold_idle_agents = true;
+    app.shell.pinned_agents = pinned;
+    app.refresh_projection();
+    app
+}
+
+fn child_term(
+    id: &str,
+    status: &str,
+    parent: &str,
+    name: Option<&str>,
+    ms: u64,
+) -> hc_proto::terminal::Terminal {
+    let mut t = agent(id, status);
+    t.parent = Some(parent.into());
+    t.name = name.map(str::to_owned);
+    t.created_ms = ms;
+    t
+}
+
+fn mouse_at(app: &mut App, kind: MouseEventKind, col: u16, row: u16) {
+    let ev = input::MouseInput {
+        kind,
+        col,
+        row,
+        mods: Mods::NONE,
+        sgr_position: None,
+    };
+    app.on_input(input::UiEvent::Mouse(ev), 80);
+}
+
 #[tokio::test]
 async fn compact_footer_update_dot_menu_and_divider_drag() {
     // 1. Single-endpoint footer: ` Local` + `menu`, `● ` in accent only when update/restart ready.
@@ -234,7 +270,7 @@ async fn compact_footer_update_dot_menu_and_divider_drag() {
         app.hit_map
             .global_menu_rows
             .iter()
-            .all(|(row, _)| row.y < launcher.y)
+            .all(|(r, _)| r.y < launcher.y)
     );
 
     // 2. Multi-endpoint footer renders active endpoint label instead of `Local`.
@@ -256,25 +292,17 @@ async fn compact_footer_update_dot_menu_and_divider_drag() {
     draw_to(&mut drag_app, 80, 30);
     let sec_div = drag_app.hit_map.sidebar_section_divider;
     assert!(!sec_div.is_empty());
-    drag_app.on_input(
-        input::UiEvent::Mouse(input::MouseInput {
-            kind: MouseEventKind::Down(MouseButton::Left),
-            col: sec_div.x,
-            row: sec_div.y,
-            mods: Mods::NONE,
-            sgr_position: None,
-        }),
-        120,
+    mouse_at(
+        &mut drag_app,
+        MouseEventKind::Down(MouseButton::Left),
+        sec_div.x,
+        sec_div.y,
     );
-    drag_app.on_input(
-        input::UiEvent::Mouse(input::MouseInput {
-            kind: MouseEventKind::Drag(MouseButton::Left),
-            col: sec_div.x,
-            row: 8,
-            mods: Mods::NONE,
-            sgr_position: None,
-        }),
-        120,
+    mouse_at(
+        &mut drag_app,
+        MouseEventKind::Drag(MouseButton::Left),
+        sec_div.x,
+        8,
     );
     // Sections span rows 1..=28 (28 rows): dragging to row 8 yields 7 / 28 = 0.25.
     assert!((drag_app.shell_state.sidebar_section_split - 0.25).abs() < 1e-4);
@@ -285,4 +313,84 @@ async fn compact_footer_update_dot_menu_and_divider_drag() {
     plain_drag.set_sidebar_section_from_row(10);
     // Without search bar, sections span rows 0..=28 (29 rows): row 10 yields 10 / 29.
     assert!((plain_drag.shell_state.sidebar_section_split - (10.0 / 29.0)).abs() < 1e-4);
+
+    // 4. Height-1 sidebars omit `«`, keep toggle/launcher disjoint, and ignore 0-span drag.
+    drag_app.shell_state.sidebar_section_split = 0.37;
+    drag_app.sidebar_section_split_manual = false;
+    let (h1_s, h1_m) = (draw_to(&mut drag_app, 80, 1), draw_to(&mut multi, 80, 1));
+    for (a, line) in [
+        (&drag_app, &screen_lines(&h1_s)[0]),
+        (&multi, &screen_lines(&h1_m)[0]),
+    ] {
+        let (tog, lch) = (a.hit_map.sidebar_toggle, a.hit_map.global_launcher);
+        assert!(tog.is_empty() && !lch.is_empty() && !tog.intersects(lch));
+        assert!(line.contains("menu") && !line.contains('«'));
+    }
+    drag_app.set_sidebar_section_from_row(0);
+    assert!((drag_app.shell_state.sidebar_section_split - 0.37).abs() < 1e-4);
+    assert!(!drag_app.sidebar_section_split_manual);
+}
+
+#[tokio::test]
+async fn agents_header_fold_invariant_zero_blocked_sort_and_viewport_bounds() {
+    use crate::config::AgentPanelSortConfig::Priority;
+
+    // 1. Fold/unfold keeps `agents N` stable, and sort toggle works when M == 0.
+    let worker_h = child_term("h1", "working", "w1", Some("worker-h"), 1);
+    let mut idle_leaf = agent("i1", "idle");
+    idle_leaf
+        .labels
+        .insert("herdr.space".into(), "ops-idle".into());
+    let mut app = fold_compact_app(vec![spaced("w1", "alpha", 0), worker_h, idle_leaf], false);
+    let folded = draw_to(&mut app, 80, 30);
+    let head_folded = &screen_lines(&folded)[app.hit_map.agent_sort_toggle.y as usize];
+    assert!(head_folded.starts_with(" agents 3") && !head_folded.contains("blocked"));
+
+    let (sum_r, idle_r) = (
+        app.hit_map.extra.agent_helper_summaries[0].0,
+        app.hit_map.extra.agent_idle_header.unwrap(),
+    );
+    press(&mut app, sum_r);
+    press(&mut app, idle_r);
+    let unfolded = draw_to(&mut app, 80, 30);
+    let head_unfolded = &screen_lines(&unfolded)[app.hit_map.agent_sort_toggle.y as usize];
+    assert!(head_unfolded.starts_with(" agents 3") && !head_unfolded.contains("blocked"));
+    let screen = screen_lines(&unfolded).join("\n");
+    assert!(screen.contains("worker-h") && screen.contains("ops-idle"));
+
+    let sort_toggle = app.hit_map.agent_sort_toggle;
+    press(&mut app, sort_toggle);
+    assert_eq!(app.shell.agent_panel_sort, Priority);
+
+    // 2. Constrained height with pinned + helper/idle folds stays above footer before & after scroll.
+    let mut vp = fold_compact_app(
+        vec![
+            spaced("p1", "pin-s", 0),
+            spaced("w1", "alpha", 1),
+            child_term("h1", "idle", "w1", None, 2),
+            agent("w2", "blocked"),
+            spaced("w3", "gamma", 3),
+            spaced("w4", "delta", 4),
+            agent("i1", "idle"),
+            agent("i2", "idle"),
+        ],
+        true,
+    );
+    vp.focused = Some("p1".into());
+    vp.shell_state.pinned_agents.insert("p1".into());
+    vp.refresh_projection();
+
+    let footer_y = 13u16;
+    for step in 0..2 {
+        if step == 1 {
+            let body = vp.hit_map.agent_body;
+            mouse_at(&mut vp, MouseEventKind::ScrollDown, body.x, body.y);
+        }
+        draw_to(&mut vp, 80, 14);
+        assert!(step == 0 || vp.shell_state.agent_scroll > 0);
+        let hits = &vp.hit_map;
+        assert!(!hits.agent_scrollbar.is_empty() && hits.agent_scrollbar.bottom() <= footer_y);
+        assert!(hits.agent_body.bottom() <= footer_y);
+        assert!(!hits.agents.is_empty() && hits.agents.iter().all(|(r, _)| r.bottom() <= footer_y));
+    }
 }

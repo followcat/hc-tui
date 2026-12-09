@@ -143,15 +143,14 @@ impl App {
     /// rect's height, clamped `0.1..=0.9`.
     pub(in crate::app) fn set_sidebar_section_from_row(&mut self, row: u16) {
         let divider = self.hit_map.sidebar_divider;
-        if divider.height == 0 {
-            return;
-        }
-        let ratio = crate::chrome::sidebar_compact::sidebar_section_ratio_from_row(
+        let Some(ratio) = crate::chrome::sidebar_compact::sidebar_section_ratio_from_row(
             (divider.y, divider.height),
             self.shell.compact_sidebar,
             self.shell.compact_search_bar_enabled(),
             row,
-        );
+        ) else {
+            return;
+        };
         self.shell_state.sidebar_section_split = ratio;
         self.sidebar_section_split_manual = true;
     }

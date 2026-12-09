@@ -159,7 +159,7 @@ pub(super) fn render_compact_sidebar(
         state.compact,
         hits,
     );
-    render_compact_sidebar_toggle(buffer, area, config, hits);
+    render_compact_sidebar_toggle(buffer, area, &geom, config, hits);
 }
 
 /// Render the single-endpoint compact agents panel.

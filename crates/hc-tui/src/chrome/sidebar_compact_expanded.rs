@@ -234,7 +234,7 @@ pub(super) fn render_compact_expanded_sidebar(
         Some(state.compact),
         hits,
     );
-    render_compact_sidebar_toggle(buffer, area, config, hits);
+    render_compact_sidebar_toggle(buffer, area, &geom, config, hits);
 }
 
 /// Render a single multi-endpoint agent row in compact mode and record helper toggle hits.
