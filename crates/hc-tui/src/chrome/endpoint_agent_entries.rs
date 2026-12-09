@@ -1,7 +1,7 @@
 //! Multi-machine agent panel entry construction and fold projection.
 use super::*;
 
-pub(super) fn panel_entries(
+pub(in crate::chrome) fn panel_entries(
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
     agent_view_label: Option<&str>,
@@ -103,16 +103,16 @@ pub(super) fn panel_entries(
         .collect()
 }
 
-pub(super) struct EndpointAgentRow {
-    pub(super) endpoint_id: ClientEndpointId,
-    pub(super) machine_label: String,
-    pub(super) stale: bool,
-    pub(super) workspace_id: String,
-    pub(super) parent: Option<String>,
+pub(in crate::chrome) struct EndpointAgentRow {
+    pub(in crate::chrome) endpoint_id: ClientEndpointId,
+    pub(in crate::chrome) machine_label: String,
+    pub(in crate::chrome) stale: bool,
+    pub(in crate::chrome) workspace_id: String,
+    pub(in crate::chrome) parent: Option<String>,
     /// The label of the agent's space on its machine, when the machine's
     /// snapshot lists that space.
-    pub(super) space_label: Option<String>,
-    pub(super) agent: super::super::agents::AgentRow,
+    pub(in crate::chrome) space_label: Option<String>,
+    pub(in crate::chrome) agent: super::super::agents::AgentRow,
 }
 
 /// Every agent row across machines in panel order, without nesting levels.

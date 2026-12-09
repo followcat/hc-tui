@@ -307,7 +307,7 @@ pub(crate) fn agent_entry_index(
 
 /// One entry of the multi-machine agents panel: an agent, or (grouped by
 /// space) the name of the space whose agents follow.
-enum PanelEntry {
+pub(super) enum PanelEntry {
     /// A space header; `gap` puts a blank line above every group but the first.
     Space {
         label: String,
@@ -357,7 +357,7 @@ impl PanelEntry {
         }
     }
 
-    fn encloses_focused(&self) -> bool {
+    pub(super) fn encloses_focused(&self) -> bool {
         match self {
             PanelEntry::Space {
                 contains_focused, ..
@@ -382,7 +382,8 @@ impl PanelEntry {
 /// `folds` keeps only its header.
 #[path = "endpoint_agent_entries.rs"]
 mod entries;
-use entries::{EndpointAgentRow, flat_agent_rows, panel_entries};
+use entries::flat_agent_rows;
+pub(super) use entries::{EndpointAgentRow, panel_entries};
 
 #[cfg(test)]
 #[path = "endpoint_agents_tests.rs"]

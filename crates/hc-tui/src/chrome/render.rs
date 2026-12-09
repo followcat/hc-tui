@@ -188,7 +188,18 @@ pub(crate) fn render_shell(
         );
     }
     if layout.sidebar.width > 0 {
-        if state.endpoints.len() > 1 {
+        if state.sidebar_collapsed
+            && config.sidebar_collapsed_mode == crate::config::SidebarCollapsedModeConfig::Rail
+        {
+            super::sidebar_rail::render_rail(
+                buffer,
+                layout.sidebar,
+                snapshot,
+                config,
+                &mut state,
+                &mut hits,
+            );
+        } else if state.endpoints.len() > 1 {
             if state.sidebar_collapsed {
                 super::endpoint_sidebar::render_collapsed(
                     buffer,
