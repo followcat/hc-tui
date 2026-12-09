@@ -12,6 +12,9 @@ impl App {
         AgentFolds {
             local: &self.shell_state.collapsed_agent_spaces,
             remote: &self.shell_state.remote_collapsed_agent_spaces,
+            expanded_helpers_local: &self.shell_state.expanded_agent_helpers,
+            expanded_helpers_remote: &self.shell_state.remote_expanded_agent_helpers,
+            idle_expanded: self.shell_state.agent_idle_group_expanded.unwrap_or(false),
         }
     }
 
@@ -57,30 +60,134 @@ impl App {
             .and_then(find)
     }
 
-    /// Agent navigation onto `pane_id` reveals it: unfold its space, so the
-    /// focused row is never invisible. A panel that shows no space headers
-    /// has no folds to undo, so a saved fold is left alone; an agent view
-    /// filter does not count, so clearing it never leaves the agent hidden.
-    pub(super) fn unfold_agent_space_of(&mut self, endpoint_id: &ClientEndpointId, pane_id: &str) {
-        if !crate::chrome::agent_folds::space_headers_shown(&self.shell) {
+    fn expanded_helpers_mut(&mut self, endpoint_id: &ClientEndpointId) -> &mut HashSet<String> {
+        if endpoint_id.is_local() {
+            &mut self.shell_state.expanded_agent_helpers
+        } else {
+            self.shell_state
+                .remote_expanded_agent_helpers
+                .entry(endpoint_id.clone())
+                .or_default()
+        }
+    }
+
+    fn endpoint_snapshot(&self, endpoint_id: &ClientEndpointId) -> Option<&ClientShellSnapshot> {
+        self.projection
+            .endpoints
+            .iter()
+            .find(|endpoint| &endpoint.endpoint_id == endpoint_id)
+            .and_then(|endpoint| endpoint.snapshot.as_deref())
+            .or_else(|| {
+                (endpoint_id == &self.projection.active_endpoint_id)
+                    .then_some(&self.projection.snapshot)
+            })
+    }
+
+    /// A header or summary click: fold or unfold nested helpers of
+    /// `parent_pane_id` on `endpoint_id`, and remember it.
+    pub(in crate::app) fn toggle_expanded_agent_helpers(
+        &mut self,
+        endpoint_id: &ClientEndpointId,
+        parent_pane_id: String,
+    ) {
+        let expanded = self.expanded_helpers_mut(endpoint_id);
+        if !expanded.remove(&parent_pane_id) {
+            expanded.insert(parent_pane_id);
+        }
+        self.persist_chrome_preferences();
+    }
+
+    /// Toggle expansion of the sidebar `idle` group and remember it.
+    pub(in crate::app) fn toggle_idle_agent_group(&mut self) {
+        if !self.shell.fold_idle_agents || self.projection.snapshot.agent_view_label.is_some() {
             return;
         }
-        let Some(workspace_id) = self.agent_workspace(endpoint_id, pane_id) else {
+        let next = !self.shell_state.agent_idle_group_expanded.unwrap_or(false);
+        self.shell_state.agent_idle_group_expanded = Some(next);
+        self.persist_chrome_preferences();
+    }
+
+    /// Toggle helper folding for the focused agent (or its parent if focused on a
+    /// nested child).
+    pub(in crate::app) fn toggle_focused_agent_helpers(&mut self) {
+        let (endpoint_id, target_pane_id) = match self.worker_popup_terminal() {
+            Some(worker) => (Self::endpoint_of(worker), Some(worker.to_owned())),
+            None => (
+                self.projection.active_endpoint_id.clone(),
+                self.projection
+                    .snapshot
+                    .focused_pane_id
+                    .clone()
+                    .or_else(|| self.focused.clone()),
+            ),
+        };
+        let Some(target_pane_id) = target_pane_id else {
             return;
         };
-        if self.agent_folds_mut(endpoint_id).remove(&workspace_id) {
+        let Some(snapshot) = self.endpoint_snapshot(&endpoint_id) else {
+            return;
+        };
+        let ordered =
+            crate::chrome::agents::ordered_agent_pane_ids(snapshot, self.shell.agent_panel_sort);
+        let Some(parent_pane_id) = crate::chrome::agent_reveal::toggleable_parent_for_pane(
+            snapshot,
+            self.projection.snapshot.agent_view_label.as_deref(),
+            &self.shell,
+            &ordered,
+            &target_pane_id,
+        ) else {
+            return;
+        };
+        self.toggle_expanded_agent_helpers(&endpoint_id, parent_pane_id);
+    }
+
+    /// Agent navigation onto `pane_id` reveals it: unfold its space, any
+    /// folded helper ancestors, and the `idle` group if needed, so the
+    /// focused row is never invisible.
+    pub(super) fn unfold_agent_space_of(&mut self, endpoint_id: &ClientEndpointId, pane_id: &str) {
+        let mut changed = false;
+        if crate::chrome::agent_folds::space_headers_shown(&self.shell)
+            && let Some(workspace_id) = self.agent_workspace(endpoint_id, pane_id)
+        {
+            changed |= self.agent_folds_mut(endpoint_id).remove(&workspace_id);
+        }
+        if let Some(snapshot) = self.endpoint_snapshot(endpoint_id) {
+            let ordered = crate::chrome::agents::ordered_agent_pane_ids(
+                snapshot,
+                self.shell.agent_panel_sort,
+            );
+            let plan = crate::chrome::agent_reveal::reveal_plan_for_agent(
+                snapshot,
+                self.projection.snapshot.agent_view_label.as_deref(),
+                &self.shell,
+                &ordered,
+                pane_id,
+            );
+            if plan.in_idle_group && self.shell_state.agent_idle_group_expanded != Some(true) {
+                self.shell_state.agent_idle_group_expanded = Some(true);
+                changed = true;
+            }
+            if !plan.ancestors_to_expand.is_empty() {
+                let expanded = self.expanded_helpers_mut(endpoint_id);
+                for ancestor in plan.ancestors_to_expand {
+                    changed |= expanded.insert(ancestor);
+                }
+            }
+        }
+        if changed {
             self.persist_chrome_preferences();
         }
     }
 
     /// Scroll the single-machine agents list to `pane_id`'s row, counted in
-    /// the rows as rendered now (folded spaces included); `fallback` stands
-    /// in when the panel does not render it.
+    /// the rows as rendered now (folded spaces, helpers, and `idle` included);
+    /// `fallback` stands in when the panel does not render it.
     pub(super) fn scroll_to_agent_row(&mut self, pane_id: &str, fallback: usize) {
-        let row = crate::chrome::agents::panel_rows(
+        let folds = self.agent_folds();
+        let row = crate::chrome::agent_rows::panel_rows_with_folds(
             &self.projection.snapshot,
             &self.shell,
-            &self.shell_state.collapsed_agent_spaces,
+            &folds,
         )
         .iter()
         .position(|row| matches!(row, crate::chrome::agents::PanelRow::Agent(agent) if agent.pane_id == pane_id))

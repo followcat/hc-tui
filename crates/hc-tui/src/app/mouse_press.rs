@@ -201,6 +201,32 @@ impl App {
             self.toggle_collapsed_agent_space(endpoint_id, workspace_id.clone());
             return;
         }
+        if let Some((_, endpoint_id, parent_pane_id)) = hits
+            .extra
+            .agent_helper_toggles
+            .iter()
+            .find(|(rect, _, _)| contains(*rect, point))
+            .map(|(rect, ep, id)| (*rect, ep.clone(), id.clone()))
+        {
+            self.toggle_expanded_agent_helpers(&endpoint_id, parent_pane_id);
+            return;
+        }
+        if let Some((_, endpoint_id, parent_pane_id)) = hits
+            .extra
+            .agent_helper_summaries
+            .iter()
+            .find(|(rect, _, _)| contains(*rect, point))
+            .map(|(rect, ep, id)| (*rect, ep.clone(), id.clone()))
+        {
+            self.toggle_expanded_agent_helpers(&endpoint_id, parent_pane_id);
+            return;
+        }
+        if let Some(rect) = hits.extra.agent_idle_header
+            && contains(rect, point)
+        {
+            self.toggle_idle_agent_group();
+            return;
+        }
         if let Some((_, endpoint_id, pane_id)) = hits
             .endpoint_agents
             .iter()

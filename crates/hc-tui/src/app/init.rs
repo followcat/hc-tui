@@ -68,6 +68,7 @@ impl App {
         }
         let remote_collapsed_groups = remote_sets(preferences.remote_collapsed_groups);
         let remote_collapsed_agent_spaces = remote_sets(preferences.remote_collapsed_agent_spaces);
+        let remote_expanded_agent_helpers = remote_sets(preferences.remote_expanded_agent_helpers);
         let collapsed_groups = preferences
             .collapsed_groups
             .into_iter()
@@ -76,6 +77,11 @@ impl App {
             .collapsed_agent_spaces
             .into_iter()
             .collect::<std::collections::HashSet<_>>();
+        let expanded_agent_helpers = preferences
+            .expanded_agent_helpers
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>();
+        let agent_idle_group_expanded = preferences.agent_idle_group_expanded;
         let sidebar_collapsed_manual = preferences.sidebar_collapsed.is_some();
         let sidebar_width_manual = preferences.sidebar_width.is_some();
         let sidebar_section_split_manual = preferences.sidebar_section_split.is_some();
@@ -155,6 +161,9 @@ impl App {
                 remote_collapsed_groups,
                 collapsed_agent_spaces,
                 remote_collapsed_agent_spaces,
+                expanded_agent_helpers,
+                remote_expanded_agent_helpers,
+                agent_idle_group_expanded,
                 sidebar_collapsed,
                 sidebar_section_split,
                 ..ShellState::default()

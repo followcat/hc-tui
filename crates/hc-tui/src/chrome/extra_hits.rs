@@ -23,4 +23,10 @@ pub(crate) struct ExtraHits {
     pub agent_space_headers: Vec<(Rect, String)>,
     /// The same in the multi-machine panel, with the machine.
     pub endpoint_agent_space_headers: Vec<(Rect, ClientEndpointId, String)>,
+    /// Explicit collapse/expand toggles on parent agent rows, matched before row activation.
+    pub agent_helper_toggles: Vec<(Rect, ClientEndpointId, String)>,
+    /// Clickable `▸ +N helper(s)` summary rows for folded parent agents.
+    pub agent_helper_summaries: Vec<(Rect, ClientEndpointId, String)>,
+    /// Clickable `▸ idle N` / `▾ idle N` header row when `fold_idle_agents` shows an idle group.
+    pub agent_idle_header: Option<Rect>,
 }

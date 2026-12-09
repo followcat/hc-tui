@@ -16,6 +16,12 @@ pub(crate) struct ShellState {
     pub collapsed_agent_spaces: std::collections::HashSet<String>,
     pub remote_collapsed_agent_spaces:
         std::collections::HashMap<ClientEndpointId, std::collections::HashSet<String>>,
+    /// Explicitly expanded nested-helper parent pane ids, local and per remote machine.
+    pub expanded_agent_helpers: std::collections::HashSet<String>,
+    pub remote_expanded_agent_helpers:
+        std::collections::HashMap<ClientEndpointId, std::collections::HashSet<String>>,
+    /// Manual expansion toggle for the trailing `idle` group (`None` = collapsed default).
+    pub agent_idle_group_expanded: Option<bool>,
     pub workspace_scroll: usize,
     pub agent_scroll: usize,
     pub tab_scroll: usize,

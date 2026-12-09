@@ -51,6 +51,7 @@ mod reveal_focus;
 mod review_regressions;
 mod shared_rpc;
 mod shift_selection;
+mod sidebar_helper_folds;
 mod sync_output;
 mod update_card;
 mod update_source;

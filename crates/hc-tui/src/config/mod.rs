@@ -201,6 +201,9 @@ impl Default for UpdateConfig {
 mod ui_model;
 pub use ui_model::*;
 
+mod command_keybind;
+pub use command_keybind::*;
+
 mod keys_model;
 pub use keys_model::*;
 

@@ -261,12 +261,12 @@ pub(crate) fn render_sidebar(
         }
     }
 
-    super::agents::render_agent_panel(
+    super::agents::render_agent_panel_with_folds(
         buffer,
         detail_area,
         snapshot,
         config,
-        state.agent_folds.local,
+        &state.agent_folds,
         state.agent_scroll,
         state.reveal_focused_agent,
         hits,

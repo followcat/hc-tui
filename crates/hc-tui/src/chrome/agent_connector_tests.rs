@@ -15,7 +15,9 @@ fn drawn(terms: Vec<Terminal>) -> Vec<(String, Vec<String>)> {
     let shell = config(Spaces, true);
     panel_rows(&snapshot, &shell, &Default::default()).into_iter().filter_map(|row| match row {
             PanelRow::Agent(row) => Some((row.pane_id.clone(), lines(&row, &shell, 40))),
-            PanelRow::Space { .. } => None, }).collect()
+            PanelRow::Space { .. }
+            | PanelRow::HelperSummary { .. }
+            | PanelRow::IdleHeader { .. } => None, }).collect()
 }
 
 #[rustfmt::skip]
@@ -73,7 +75,10 @@ fn indent_cells_carry_no_style_and_connectors_keep_the_secondary_style() {
     let snapshot = project_with_options(&view(plan_terminals(), vec![]), Some("t1"), NEST).snapshot;
     let shell = config(Spaces, true);
     let rows = super::panel_rows(&snapshot, &shell, &Default::default()).into_iter().filter_map(|row| match row {
-            PanelRow::Agent(row) => Some(row), PanelRow::Space { .. } => None, }).collect::<Vec<_>>();
+            PanelRow::Agent(row) => Some(row),
+            PanelRow::Space { .. }
+            | PanelRow::HelperSummary { .. }
+            | PanelRow::IdleHeader { .. } => None, }).collect::<Vec<_>>();
     let plain = rows.iter().find(|row| row.pane_id == "t1").unwrap();
     let rendered = buffer(plain, &shell, 40);
     for (x, y) in [(0, 0), (0, 1), (1, 1), (2, 1)] {

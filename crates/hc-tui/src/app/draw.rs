@@ -100,6 +100,9 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, _now: Instant) {
         agent_folds: crate::chrome::agent_folds::AgentFolds {
             local: &app.shell_state.collapsed_agent_spaces,
             remote: &app.shell_state.remote_collapsed_agent_spaces,
+            expanded_helpers_local: &app.shell_state.expanded_agent_helpers,
+            expanded_helpers_remote: &app.shell_state.remote_expanded_agent_helpers,
+            idle_expanded: app.shell_state.agent_idle_group_expanded.unwrap_or(false),
         },
         workspace_scroll: &mut app.shell_state.workspace_scroll,
         agent_scroll: &mut app.shell_state.agent_scroll,

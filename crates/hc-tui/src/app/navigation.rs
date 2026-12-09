@@ -20,6 +20,8 @@ impl App {
                 self.sidebar_collapsed_manual = true;
                 self.persist_chrome_preferences();
             }
+            A::ToggleWorkerHelpers => self.toggle_focused_agent_helpers(),
+            A::ToggleIdleAgents => self.toggle_idle_agent_group(),
             A::OpenNotificationTarget => self.focus_visible_notification(),
             A::CopyMode => {
                 self.enter_copy_mode();

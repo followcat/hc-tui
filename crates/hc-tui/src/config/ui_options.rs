@@ -83,6 +83,10 @@ pub struct UiConfig {
     /// is hidden once finished, as the herdr app does. Default: false (the
     /// flat herdr TUI behaviour).
     pub nest_worker_terminals: bool,
+    /// Collapse nested worker descendants behind a summary row when grouped by space. Default: false.
+    pub fold_worker_helpers: bool,
+    /// Move all-Idle agent rows and subtrees into a collapsible trailing `idle` group. Default: false.
+    pub fold_idle_agents: bool,
     /// Agent status indicator style. Saved values are "dots" or "symbols". Default: "dots".
     pub status_indicators: StatusIndicatorStyle,
     /// Backdrop treatment behind modal popups ("dim" or "none"). Default: "dim".
@@ -128,6 +132,8 @@ impl Default for UiConfig {
             agent_panel_sort: AgentPanelSortConfig::Priority,
             agent_panel_space_headers: false,
             nest_worker_terminals: true,
+            fold_worker_helpers: false,
+            fold_idle_agents: false,
             status_indicators: StatusIndicatorStyle::Dots,
             popup_backdrop: PopupBackdrop::Dim,
             popup_shadow: true,

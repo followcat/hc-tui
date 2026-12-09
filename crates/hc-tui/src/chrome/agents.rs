@@ -6,8 +6,10 @@ use ratatui::{
     style::{Modifier, Style},
 };
 
+#[cfg(test)]
+pub(crate) use super::agent_rows::panel_rows;
 pub(super) use super::agent_rows::render_space_header;
-pub(crate) use super::agent_rows::{AgentRow, PanelRow, agent_row, panel_rows, render_agent_row};
+pub(crate) use super::agent_rows::{AgentRow, PanelRow, agent_row, render_agent_row};
 use super::agent_urgency::urgency_by_pane;
 use super::render::{ShellHitMap, display_width, put_text};
 use super::snapshot::ClientShellSnapshot;
@@ -47,12 +49,36 @@ pub(crate) fn ordered_agent_pane_ids(
 
 // One argument over the lint's limit: the fold set joins the source's list.
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 pub(crate) fn render_agent_panel(
     buffer: &mut Buffer,
     area: Rect,
     snapshot: &ClientShellSnapshot,
     config: &super::ClientShellConfig,
     folded: &std::collections::HashSet<String>,
+    agent_scroll: &mut usize,
+    reveal_focused_agent: &mut bool,
+    hits: &mut ShellHitMap,
+) {
+    render_agent_panel_with_folds(
+        buffer,
+        area,
+        snapshot,
+        config,
+        &super::agent_folds::AgentFolds::from_local(folded),
+        agent_scroll,
+        reveal_focused_agent,
+        hits,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_agent_panel_with_folds(
+    buffer: &mut Buffer,
+    area: Rect,
+    snapshot: &ClientShellSnapshot,
+    config: &super::ClientShellConfig,
+    folds: &super::agent_folds::AgentFolds<'_>,
     agent_scroll: &mut usize,
     reveal_focused_agent: &mut bool,
     hits: &mut ShellHitMap,
@@ -67,11 +93,12 @@ pub(crate) fn render_agent_panel(
         return;
     }
 
-    let rows = panel_rows(snapshot, config, folded);
+    let rows = super::agent_rows::panel_rows_with_folds(snapshot, config, folds);
     let target = std::mem::take(reveal_focused_agent)
         .then(|| {
             rows.iter()
                 .position(|row| matches!(row, PanelRow::Agent(agent) if agent.focused))
+                .or_else(|| rows.iter().position(PanelRow::encloses_focused))
         })
         .flatten();
     render_agent_list(
@@ -93,6 +120,7 @@ pub(crate) fn render_agent_panel(
                 workspace_id,
                 gap,
                 collapsed,
+                ..
             } => {
                 if let Some(line) =
                     render_space_header(buffer, rect, (label, *collapsed), *gap, config)
@@ -103,8 +131,56 @@ pub(crate) fn render_agent_panel(
                 }
             }
             PanelRow::Agent(row) => {
+                if config.mouse_capture
+                    && row.parent_toggle.is_some()
+                    && let Some(toggle) = super::agent_rows::helper_toggle_rect(rect)
+                {
+                    hits.extra.agent_helper_toggles.push((
+                        toggle,
+                        super::snapshot::ClientEndpointId::Local,
+                        row.pane_id.clone(),
+                    ));
+                }
                 hits.agents.push((rect, row.pane_id.clone()));
                 render_agent_row(buffer, rect, row, config);
+            }
+            PanelRow::HelperSummary {
+                endpoint_id,
+                parent_pane_id,
+                hidden_count,
+                levels,
+            } => {
+                super::agent_rows::render_helper_summary(
+                    buffer,
+                    rect,
+                    *hidden_count,
+                    levels,
+                    config,
+                );
+                if config.mouse_capture {
+                    hits.extra.agent_helper_summaries.push((
+                        rect,
+                        endpoint_id.clone(),
+                        parent_pane_id.clone(),
+                    ));
+                }
+            }
+            PanelRow::IdleHeader {
+                count,
+                expanded,
+                gap,
+                ..
+            } => {
+                if let Some(line) = render_space_header(
+                    buffer,
+                    rect,
+                    (&format!("idle {count}"), !*expanded),
+                    *gap,
+                    config,
+                ) && config.mouse_capture
+                {
+                    hits.extra.agent_idle_header = Some(line);
+                }
             }
         },
     );

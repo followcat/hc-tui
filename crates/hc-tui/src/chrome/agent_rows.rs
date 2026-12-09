@@ -10,10 +10,12 @@ use ratatui::{
     widgets::{Paragraph, Widget},
 };
 
+use super::agent_folds::AgentFolds;
+use super::agent_helper_folds::{FoldInput, FoldedEntry, fold_panel_entries};
 use super::agent_worker_names::{WorkerNaming, worker_naming};
 use super::agents::ordered_agent_pane_ids;
 use super::render::put_text;
-use super::snapshot::ClientShellSnapshot;
+use super::snapshot::{ClientEndpointId, ClientShellSnapshot};
 use super::spans::resolved_token_spans;
 use super::status::{AgentStatus, status_color, status_icon, status_text};
 use super::tokens::{self, ResolvedToken, ResolvedTokenKind};
@@ -28,6 +30,11 @@ pub(crate) struct AgentRow {
     /// started from, `true` when a later sibling follows at that level.
     /// Empty for an ordinary row. See `agent_nesting::levels_by_group`.
     pub levels: Vec<bool>,
+    /// `Some(true)` on an expanded parent (`▾`), `Some(false)` on a folded
+    /// parent whose helpers are all `Blocked` (`▸`).
+    pub parent_toggle: Option<bool>,
+    /// `true` when this folded parent hides the focused agent.
+    pub hides_focused: bool,
 }
 
 #[cfg(test)]
@@ -49,15 +56,43 @@ pub(crate) enum PanelRow {
         gap: bool,
         /// The space's agents are folded away.
         collapsed: bool,
+        /// The space is collapsed and holds the focused agent.
+        contains_focused: bool,
     },
     Agent(AgentRow),
+    HelperSummary {
+        endpoint_id: ClientEndpointId,
+        parent_pane_id: String,
+        hidden_count: usize,
+        levels: Vec<bool>,
+    },
+    IdleHeader {
+        count: usize,
+        expanded: bool,
+        gap: bool,
+        contains_focused: bool,
+    },
 }
 
 impl PanelRow {
     pub(super) fn lines(&self) -> usize {
         match self {
-            PanelRow::Space { gap, .. } => 1 + usize::from(*gap),
+            PanelRow::Space { gap, .. } | PanelRow::IdleHeader { gap, .. } => 1 + usize::from(*gap),
             PanelRow::Agent(row) => row.rows.len(),
+            PanelRow::HelperSummary { .. } => 1,
+        }
+    }
+
+    pub(super) fn encloses_focused(&self) -> bool {
+        match self {
+            PanelRow::Space {
+                contains_focused, ..
+            }
+            | PanelRow::IdleHeader {
+                contains_focused, ..
+            } => *contains_focused,
+            PanelRow::Agent(row) => row.hides_focused,
+            PanelRow::HelperSummary { .. } => false,
         }
     }
 }
@@ -71,78 +106,110 @@ impl PanelRow {
 /// With worker nesting on, a panel sorted by space and not filtered also
 /// nests a worker's row under its parent's, headers or not
 /// (`agent_panel_nests_workers`).
+#[cfg(test)]
 pub(crate) fn panel_rows(
     snapshot: &ClientShellSnapshot,
     config: &super::ClientShellConfig,
     folded: &std::collections::HashSet<String>,
 ) -> Vec<PanelRow> {
-    let view_label = snapshot.agent_view_label.as_deref();
-    let grouped = super::agent_folds::agent_panel_grouped(config, view_label);
-    let mut rows = Vec::new();
-    let mut current: Option<&str> = None;
-    let ordered = ordered_agent_pane_ids(snapshot, config.agent_panel_sort);
-    let levels = if super::agent_folds::agent_panel_nests_workers(config, view_label) {
-        grouped_levels(snapshot, &ordered)
-    } else {
-        vec![Vec::new(); ordered.len()]
-    };
-    for (pane_id, levels) in ordered.into_iter().zip(levels) {
-        let Some(mut row) = agent_row(snapshot, &pane_id, config, None) else {
-            continue;
-        };
-        row.levels = levels;
-        let mut hidden = false;
-        if grouped {
-            let workspace = snapshot
-                .agents
-                .iter()
-                .find(|agent| agent.pane_id == pane_id)
-                .and_then(|agent| {
-                    snapshot
-                        .workspaces
-                        .iter()
-                        .find(|workspace| workspace.workspace_id == agent.workspace_id)
-                });
-            if let Some(workspace) = workspace {
-                let collapsed = folded.contains(&workspace.workspace_id);
-                if current != Some(workspace.workspace_id.as_str()) {
-                    rows.push(PanelRow::Space {
-                        label: workspace.label.clone(),
-                        workspace_id: workspace.workspace_id.clone(),
-                        gap: current.is_some(),
-                        collapsed,
-                    });
-                    current = Some(workspace.workspace_id.as_str());
-                }
-                hidden = collapsed;
-            }
-        }
-        if !hidden {
-            rows.push(PanelRow::Agent(row));
-        }
-    }
-    rows
+    panel_rows_with_folds(snapshot, config, &AgentFolds::from_local(folded))
 }
 
-/// The tree lines of each of `ordered` (pane ids in display order) under
-/// the space it belongs to. A pane without an agent row or space would be
-/// skipped by the panel, so it also breaks any nesting around it.
-fn grouped_levels(snapshot: &ClientShellSnapshot, ordered: &[String]) -> Vec<Vec<bool>> {
-    let rows = ordered
+pub(crate) fn panel_rows_with_folds(
+    snapshot: &ClientShellSnapshot,
+    config: &super::ClientShellConfig,
+    folds: &AgentFolds<'_>,
+) -> Vec<PanelRow> {
+    let ordered = ordered_agent_pane_ids(snapshot, config.agent_panel_sort);
+    let mut items = Vec::with_capacity(ordered.len());
+    for pane_id in &ordered {
+        let Some(agent) = snapshot
+            .agents
+            .iter()
+            .find(|agent| agent.pane_id == *pane_id)
+        else {
+            continue;
+        };
+        let Some(row) = agent_row(snapshot, pane_id, config, None) else {
+            continue;
+        };
+        let space_label = snapshot
+            .workspaces
+            .iter()
+            .find(|workspace| workspace.workspace_id == agent.workspace_id)
+            .map(|workspace| workspace.label.as_str());
+        items.push((
+            FoldInput {
+                endpoint_id: ClientEndpointId::Local,
+                workspace_id: agent.workspace_id.as_str(),
+                space_label,
+                pane_id: agent.pane_id.as_str(),
+                parent: agent.parent.as_deref(),
+                status: agent.agent_status,
+                focused: agent.focused,
+            },
+            Some(row),
+        ));
+    }
+    let inputs = items
         .iter()
-        .map(|pane_id| {
-            let agent = snapshot
-                .agents
-                .iter()
-                .find(|agent| agent.pane_id == *pane_id);
-            (
-                agent.map(|agent| agent.workspace_id.as_str()),
-                pane_id.as_str(),
-                agent.and_then(|agent| agent.parent.as_deref()),
-            )
-        })
+        .map(|(input, _)| input.clone())
         .collect::<Vec<_>>();
-    super::agent_nesting::levels_by_group(&rows)
+    let folded = fold_panel_entries(&inputs, snapshot.agent_view_label.as_deref(), config, folds);
+    let mut rows_by_idx = items.into_iter().map(|(_, row)| row).collect::<Vec<_>>();
+    folded
+        .into_iter()
+        .filter_map(|entry| match entry {
+            FoldedEntry::Space {
+                workspace_id,
+                label,
+                gap,
+                collapsed,
+                contains_focused,
+                ..
+            } => Some(PanelRow::Space {
+                label,
+                workspace_id,
+                gap,
+                collapsed,
+                contains_focused,
+            }),
+            FoldedEntry::Agent {
+                input_index,
+                levels,
+                parent_toggle,
+                hides_focused,
+            } => {
+                let mut row = rows_by_idx[input_index].take()?;
+                row.levels = levels;
+                row.parent_toggle = parent_toggle;
+                row.hides_focused = hides_focused;
+                Some(PanelRow::Agent(row))
+            }
+            FoldedEntry::HelperSummary {
+                endpoint_id,
+                parent_pane_id,
+                hidden_count,
+                levels,
+            } => Some(PanelRow::HelperSummary {
+                endpoint_id,
+                parent_pane_id,
+                hidden_count,
+                levels,
+            }),
+            FoldedEntry::IdleHeader {
+                count,
+                expanded,
+                gap,
+                contains_focused,
+            } => Some(PanelRow::IdleHeader {
+                count,
+                expanded,
+                gap,
+                contains_focused,
+            }),
+        })
+        .collect()
 }
 
 /// A space header: a fold chevron and the space's name, dim, on the
@@ -268,79 +335,38 @@ pub(crate) fn agent_row(
         focused: agent.focused,
         rows,
         levels: Vec::new(),
+        parent_toggle: None,
+        hides_focused: false,
     })
 }
 
-pub(crate) fn render_agent_row(
-    buffer: &mut Buffer,
-    rect: Rect,
-    row: &AgentRow,
-    config: &super::ClientShellConfig,
-) {
-    let palette = &config.palette;
-    let row_style = if row.focused {
-        Style::default().bg(palette.active_row_bg)
-    } else {
-        Style::default()
-    };
-    let name_style = if row.focused {
-        Style::default()
-            .fg(palette.text)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default()
-            .fg(palette.subtext0)
-            .add_modifier(Modifier::BOLD)
-    };
-    let status_style = Style::default().fg(status_color(row.status, palette));
-    let secondary = Style::default().fg(palette.overlay0);
-    let icon = (
-        status_icon(row.status, config.status_indicators),
-        Style::default().fg(status_color(row.status, palette)),
-    );
-    let rows = if row.rows.is_empty() {
-        vec![vec![ResolvedToken {
-            kind: ResolvedTokenKind::StateIcon,
-            style: Default::default(),
-        }]]
-    } else {
-        row.rows.clone()
-    };
-    for (index, tokens) in rows.iter().take(rect.height as usize).enumerate() {
-        // A nested row hangs under its parent's: the tree lines of its
-        // levels come first, and the text starts where it would without them.
-        let lines = super::agent_nesting::tree_lines(&row.levels, index == 0);
-        let indent = 1 + lines.chars().count();
-        let mut spans = vec![ratatui::text::Span::raw(" ")];
-        if row.levels.is_empty() {
-            // An ordinary row's indent stays unstyled, as before nesting.
-            spans.push(ratatui::text::Span::raw(lines));
-        } else {
-            spans.push(ratatui::text::Span::styled(lines, secondary));
-        }
-        spans.extend(resolved_token_spans(
-            tokens,
-            icon,
-            status_style,
-            name_style,
-            secondary,
-            secondary,
-            palette,
-            rect.width.saturating_sub(indent as u16) as usize,
-        ));
-        Paragraph::new(Line::from(spans)).style(row_style).render(
-            Rect::new(rect.x, rect.y + index as u16, rect.width, 1),
-            buffer,
-        );
-    }
+pub(super) fn helper_toggle_rect(rect: Rect) -> Option<Rect> {
+    (rect.height > 0 && rect.width >= 3).then(|| Rect::new(rect.right() - 2, rect.y, 2, 1))
 }
 
-fn sidebar_status_text(status: AgentStatus) -> &'static str {
-    match status {
-        AgentStatus::Blocked => "blocked",
-        AgentStatus::Done => "done",
-        AgentStatus::Working => "working",
-        AgentStatus::Waiting => "waiting",
-        AgentStatus::Idle | AgentStatus::Unknown => "idle",
-    }
+pub(super) fn render_helper_summary(
+    buffer: &mut Buffer,
+    rect: Rect,
+    hidden_count: usize,
+    levels: &[bool],
+    config: &super::ClientShellConfig,
+) {
+    let secondary = Style::default().fg(config.palette.overlay0);
+    let tree = super::agent_nesting::tree_lines(levels, true);
+    let noun = if hidden_count == 1 {
+        "helper"
+    } else {
+        "helpers"
+    };
+    let spans = vec![
+        ratatui::text::Span::raw(" "),
+        ratatui::text::Span::styled(tree, secondary),
+        ratatui::text::Span::styled(format!("▸ +{hidden_count} {noun}"), secondary),
+    ];
+    Paragraph::new(Line::from(spans)).render(Rect::new(rect.x, rect.y, rect.width, 1), buffer);
 }
+
+#[path = "agent_row_render.rs"]
+mod row_render;
+pub(crate) use row_render::render_agent_row;
+use row_render::sidebar_status_text;

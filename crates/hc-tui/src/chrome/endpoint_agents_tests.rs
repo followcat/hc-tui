@@ -1,7 +1,6 @@
 //! Space headers in the grouped agents panel across machines.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::LazyLock;
 
 use crate::chrome::agent_folds::AgentFolds;
 use crate::chrome::snapshot::{ClientEndpointId, ClientShellEndpoint};
@@ -12,10 +11,7 @@ use crate::sidebar::fixture::{agent, machine, view};
 /// No space is folded.
 #[rustfmt::skip]
 fn no_folds() -> AgentFolds<'static> {
-    static LOCAL: LazyLock<HashSet<String>> = LazyLock::new(HashSet::new);
-    static REMOTE: LazyLock<HashMap<ClientEndpointId, HashSet<String>>> = LazyLock::new(HashMap::new);
-    AgentFolds {
-        local: &LOCAL, remote: &REMOTE, }
+    AgentFolds::empty()
 }
 
 #[rustfmt::skip]
@@ -59,7 +55,14 @@ fn panel_with(endpoints: &[ClientShellEndpoint], agent_view_label: Option<&str>,
     .map(|entry| match entry { super::PanelEntry::Space { label, gap, .. } => {
             format!("{}[{label}]", if gap { "~" } else { "" })
         }
-        super::PanelEntry::Agent(row) => row.agent.pane_id, }).collect()
+        super::PanelEntry::Agent(row) => row.agent.pane_id,
+        super::PanelEntry::HelperSummary { parent_pane_id, hidden_count, .. } => {
+            format!("+{hidden_count}:{parent_pane_id}")
+        }
+        super::PanelEntry::IdleHeader { count, expanded, gap, .. } => {
+            format!("{}idle:{count}:{expanded}", if gap { "~" } else { "" })
+        }
+    }).collect()
 }
 
 #[rustfmt::skip]
@@ -132,7 +135,7 @@ fn a_folded_remote_space_keeps_its_header_and_leaves_the_same_named_local_space_
     let local = HashSet::new();
     let remote = HashMap::from([(host_a.clone(), HashSet::from([space_of(&endpoints, &host_a, "dotfiles")]))]);
     let folds = AgentFolds {
-        local: &local, remote: &remote, };
+        local: &local, remote: &remote, ..AgentFolds::empty() };
     assert_eq!(panel_with(&endpoints, None, &shell, folds), ["[dotfiles]", "t1", "t2", "~[dotfiles]", "~[proj]",
             "host-a/t4", "~[proj]", "host-b/t5",],
         "host-a's dotfiles keeps only its header; the local dotfiles and host-b's proj stay open"
@@ -148,7 +151,7 @@ fn a_fold_on_one_machine_never_folds_the_same_space_id_on_another() {
     let local = HashSet::new();
     let remote = HashMap::from([(host_b.clone(), HashSet::from([space_of(&endpoints, &host_b, "proj")]))]);
     let folds = AgentFolds {
-        local: &local, remote: &remote, };
+        local: &local, remote: &remote, ..AgentFolds::empty() };
     let rows = panel_with(&endpoints, None, &shell, folds);
     assert!(rows.contains(&"host-a/t4".to_owned()), "{rows:?}");
     assert!(!rows.contains(&"host-b/t5".to_owned()), "{rows:?}");
@@ -179,6 +182,12 @@ fn workers_nest_under_their_own_machines_parent_and_never_across_machines() {
             }
             super::PanelEntry::Agent(row) => {
                 format!("{} d{}", row.agent.pane_id, row.agent.depth())
+            }
+            super::PanelEntry::HelperSummary { parent_pane_id, hidden_count, .. } => {
+                format!("+{hidden_count}:{parent_pane_id}")
+            }
+            super::PanelEntry::IdleHeader { count, expanded, gap, .. } => {
+                format!("{}idle:{count}:{expanded}", if gap { "~" } else { "" })
             }
         }).collect::<Vec<_>>()
     };

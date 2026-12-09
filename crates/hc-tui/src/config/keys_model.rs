@@ -1,60 +1,6 @@
 // Derived from herdr src/config/model.rs (Apache-2.0).
 use super::*;
 
-/// Sidebar row composition (`ui.sidebar.agents` / `ui.sidebar.spaces`).
-/// Re-exported from the `sidebar` module.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(default)]
-pub struct CommandKeybindConfig {
-    /// Key that runs a command. `prefix+g` for prefix mode or a modified chord for direct mode.
-    pub key: BindingConfig,
-    /// Command executed either in the background shell or inside a pane.
-    pub command: String,
-    /// Command execution mode. Default: "shell".
-    #[serde(rename = "type")]
-    pub action_type: CommandKeybindType,
-    /// Optional user-defined description for this custom command.
-    pub description: Option<String>,
-    /// Popup geometry when type = "popup" (cells or percentage strings).
-    pub width: Option<toml::Value>,
-    pub height: Option<toml::Value>,
-    /// Per-tab persistent float when type = "popup". Unset resolves to
-    /// `popup_command_is_shell` at registration.
-    pub persistent: Option<bool>,
-    /// hc-tui only, shell and non-persistent popup: `"focused"` (default)
-    /// runs on the focused pane's machine, `"local"` on the machine running
-    /// the connected core. Under `--remote`, that is the SSH/core host, not
-    /// the computer running the hc-tui client.
-    pub machine: Option<String>,
-}
-
-impl CommandKeybindConfig {}
-
-impl Default for CommandKeybindConfig {
-    fn default() -> Self {
-        Self {
-            key: BindingConfig::empty(),
-            command: String::new(),
-            action_type: CommandKeybindType::Shell,
-            description: None,
-            width: None,
-            height: None,
-            persistent: None,
-            machine: None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum CommandKeybindType {
-    #[default]
-    Shell,
-    Pane,
-    Popup,
-    PluginAction,
-}
-
 /// Optional indexed shortcuts expanded over number keys 1-9.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -135,6 +81,8 @@ pub struct KeysConfigOverlay {
     pub resize_pane_up: Option<BindingConfig>,
     pub resize_pane_right: Option<BindingConfig>,
     pub toggle_sidebar: Option<BindingConfig>,
+    pub toggle_worker_helpers: Option<BindingConfig>,
+    pub toggle_idle_agents: Option<BindingConfig>,
     pub indexed: Option<IndexedKeysConfig>,
     pub command: Option<Vec<CommandKeybindConfig>>,
 }
@@ -205,6 +153,8 @@ pub struct KeysConfig {
     pub resize_pane_up: BindingConfig,
     pub resize_pane_right: BindingConfig,
     pub toggle_sidebar: BindingConfig,
+    pub toggle_worker_helpers: BindingConfig,
+    pub toggle_idle_agents: BindingConfig,
     pub indexed: IndexedKeysConfig,
     /// Prefix-mode custom command bindings.
     pub command: Vec<CommandKeybindConfig>,
@@ -275,6 +225,8 @@ impl Default for KeysConfig {
             resize_pane_up: BindingConfig::empty(),
             resize_pane_right: BindingConfig::empty(),
             toggle_sidebar: BindingConfig::one("prefix+b"),
+            toggle_worker_helpers: BindingConfig::empty(),
+            toggle_idle_agents: BindingConfig::empty(),
             indexed: IndexedKeysConfig::default(),
             command: Vec::new(),
         }
@@ -385,6 +337,8 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(resize_pane_up);
         apply_field!(resize_pane_right);
         apply_field!(toggle_sidebar);
+        apply_field!(toggle_worker_helpers);
+        apply_field!(toggle_idle_agents);
         apply_field!(indexed);
         apply_field!(command);
 

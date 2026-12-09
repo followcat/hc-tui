@@ -72,6 +72,8 @@ pub enum KeybindAction {
     ResizePaneUp,
     ResizePaneRight,
     ToggleSidebar,
+    ToggleWorkerHelpers,
+    ToggleIdleAgents,
     CyclePaneNext,
     CyclePanePrevious,
     LastPane,
@@ -153,6 +155,14 @@ pub fn resolve_non_indexed_action(
         (&keybinds.resize_pane_up, KeybindAction::ResizePaneUp),
         (&keybinds.resize_pane_right, KeybindAction::ResizePaneRight),
         (&keybinds.toggle_sidebar, KeybindAction::ToggleSidebar),
+        (
+            &keybinds.toggle_worker_helpers,
+            KeybindAction::ToggleWorkerHelpers,
+        ),
+        (
+            &keybinds.toggle_idle_agents,
+            KeybindAction::ToggleIdleAgents,
+        ),
         (&keybinds.reload_config, KeybindAction::ReloadConfig),
         (
             &keybinds.open_notification_target,

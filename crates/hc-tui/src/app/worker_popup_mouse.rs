@@ -30,6 +30,23 @@ impl App {
                 .endpoint_agent_space_headers
                 .iter()
                 .any(|(rect, _, _)| contains(*rect, point))
+            || self
+                .hit_map
+                .extra
+                .agent_helper_toggles
+                .iter()
+                .any(|(rect, _, _)| contains(*rect, point))
+            || self
+                .hit_map
+                .extra
+                .agent_helper_summaries
+                .iter()
+                .any(|(rect, _, _)| contains(*rect, point))
+            || self
+                .hit_map
+                .extra
+                .agent_idle_header
+                .is_some_and(|rect| contains(rect, point))
     }
 
     /// With `nest_worker_terminals` on, whether a press lands on an agent row

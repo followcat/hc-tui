@@ -1,17 +1,48 @@
-//! Folded space groups of the grouped agents panel: a folded space keeps
-//! its header and loses its agent rows.
+//! Fold state for the agents panel: collapsed space groups, explicitly
+//! expanded nested-helper parent rows, and the collapsible `idle` group.
 use std::collections::{HashMap, HashSet};
+#[cfg(test)]
+use std::sync::LazyLock;
 
 use super::snapshot::ClientEndpointId;
 
-/// The workspace ids folded on the local endpoint and on each remote one.
+#[cfg(test)]
+static EMPTY_STRINGS: LazyLock<HashSet<String>> = LazyLock::new(HashSet::new);
+#[cfg(test)]
+static EMPTY_REMOTE_STRINGS: LazyLock<HashMap<ClientEndpointId, HashSet<String>>> =
+    LazyLock::new(HashMap::new);
+
+/// Fold and expansion overrides for the agents panel on the local endpoint and
+/// remote machines.
 #[derive(Clone, Copy)]
 pub(crate) struct AgentFolds<'a> {
     pub local: &'a HashSet<String>,
     pub remote: &'a HashMap<ClientEndpointId, HashSet<String>>,
+    pub expanded_helpers_local: &'a HashSet<String>,
+    pub expanded_helpers_remote: &'a HashMap<ClientEndpointId, HashSet<String>>,
+    pub idle_expanded: bool,
 }
 
-impl AgentFolds<'_> {
+impl<'a> AgentFolds<'a> {
+    #[cfg(test)]
+    pub(crate) fn empty() -> AgentFolds<'static> {
+        AgentFolds {
+            local: &EMPTY_STRINGS,
+            remote: &EMPTY_REMOTE_STRINGS,
+            expanded_helpers_local: &EMPTY_STRINGS,
+            expanded_helpers_remote: &EMPTY_REMOTE_STRINGS,
+            idle_expanded: false,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_local(local: &'a HashSet<String>) -> Self {
+        Self {
+            local,
+            ..Self::empty()
+        }
+    }
+
     /// Whether `workspace_id` of `endpoint` is folded.
     pub(crate) fn is_folded(&self, endpoint: &ClientEndpointId, workspace_id: &str) -> bool {
         if endpoint.is_local() {
@@ -20,6 +51,21 @@ impl AgentFolds<'_> {
             self.remote
                 .get(endpoint)
                 .is_some_and(|folded| folded.contains(workspace_id))
+        }
+    }
+
+    /// Whether nested helpers under `parent_pane_id` on `endpoint` are explicitly expanded.
+    pub(crate) fn is_helper_expanded(
+        &self,
+        endpoint: &ClientEndpointId,
+        parent_pane_id: &str,
+    ) -> bool {
+        if endpoint.is_local() {
+            self.expanded_helpers_local.contains(parent_pane_id)
+        } else {
+            self.expanded_helpers_remote
+                .get(endpoint)
+                .is_some_and(|expanded| expanded.contains(parent_pane_id))
         }
     }
 }

@@ -16,6 +16,10 @@ fn panel(
                 format!("{}[{label}]", if gap { "~" } else { "" })
             }
             super::PanelRow::Agent(agent) => agent.pane_id,
+            super::PanelRow::HelperSummary { hidden_count, .. } => {
+                format!("+helpers:{hidden_count}")
+            }
+            super::PanelRow::IdleHeader { count, .. } => format!("[idle {count}]"),
         })
         .collect()
 }
@@ -134,6 +138,10 @@ fn folded_rows(
                 if collapsed { "▸" } else { "▾" }
             ),
             super::PanelRow::Agent(row) => row.pane_id,
+            super::PanelRow::HelperSummary { hidden_count, .. } => {
+                format!("+helpers:{hidden_count}")
+            }
+            super::PanelRow::IdleHeader { count, .. } => format!("[idle {count}]"),
         })
         .collect()
 }

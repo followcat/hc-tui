@@ -33,7 +33,10 @@ pub(crate) fn config_with_row(sort: AgentPanelSortConfig, headers: bool, tokens:
 #[rustfmt::skip]
 pub(crate) fn agent_rows(snapshot: &ClientShellSnapshot, shell: &ClientShellConfig) -> Vec<AgentRow> {
     super::agents::panel_rows(snapshot, shell, &Default::default()).into_iter().filter_map(|row| match row {
-            super::agents::PanelRow::Agent(row) => Some(row), super::agents::PanelRow::Space { .. } => None, })
+            super::agents::PanelRow::Agent(row) => Some(row),
+            super::agents::PanelRow::Space { .. }
+            | super::agents::PanelRow::HelperSummary { .. }
+            | super::agents::PanelRow::IdleHeader { .. } => None, })
         .collect()
 }
 
@@ -50,7 +53,11 @@ pub(crate) fn entries(snapshot: &ClientShellSnapshot, shell: &ClientShellConfig)
             super::agents::PanelRow::Space { label, gap, .. } => {
                 format!("{}[{label}]", if gap { "~" } else { "" })
             }
-            super::agents::PanelRow::Agent(row) => format!("{} d{}", row.pane_id, row.depth()), }).collect()
+            super::agents::PanelRow::Agent(row) => format!("{} d{}", row.pane_id, row.depth()),
+            super::agents::PanelRow::HelperSummary { hidden_count, .. } => {
+                format!("+helpers:{hidden_count}")
+            }
+            super::agents::PanelRow::IdleHeader { count, .. } => format!("[idle {count}]"), }).collect()
 }
 
 /// `row` drawn in a `width`-wide buffer.
