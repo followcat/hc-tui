@@ -75,6 +75,7 @@ pub(crate) mod title_text;
 pub mod tokens;
 pub(crate) mod update_modal;
 pub(crate) mod update_status;
+mod version_badge;
 pub(crate) mod wide;
 pub mod workspace;
 
