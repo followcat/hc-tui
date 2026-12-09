@@ -61,3 +61,6 @@ pub mod layout;
 pub mod operations;
 pub mod popup_size;
 pub mod structure;
+
+#[cfg(test)]
+mod project_opaque_space_tests;

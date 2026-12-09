@@ -365,7 +365,11 @@ fn space_label<'a>(
         .then(|| live_space_folder(members, term_by_id))
         .flatten()
         .or_else(|| facts.and_then(|facts| facts.auto_label.as_deref()))
-        .or_else(|| adopted.map(|a| a.name.as_str()).filter(|n| !n.is_empty()))
+        .or_else(|| {
+            adopted
+                .map(|a| a.name.as_str())
+                .filter(|n| !n.is_empty() && !crate::structure::is_opaque_id(n))
+        })
         .unwrap_or(&space.name)
 }
 
@@ -387,8 +391,11 @@ fn live_space_folder<'a>(
                 .map(|fg| fg.cwd.as_str())
                 .filter(|cwd| !cwd.is_empty())
                 .unwrap_or(term.cwd.as_str());
+            if cwd.is_empty() {
+                return None;
+            }
             let name = cwd.trim_end_matches('/').rsplit('/').next()?;
-            (!name.is_empty()).then_some(name)
+            Some(if name.is_empty() { "/" } else { name })
         })
 }
 

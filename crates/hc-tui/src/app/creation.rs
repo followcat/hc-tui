@@ -264,7 +264,11 @@ impl App {
                     machine: machine.map(str::to_owned),
                     space: raw_space,
                     tabs: labels_by_tab,
-                    name: space.name.clone(),
+                    name: if !space.custom_name && crate::structure::is_opaque_id(&space.name) {
+                        String::new()
+                    } else {
+                        space.name.clone()
+                    },
                     custom_label: space.custom_name,
                     ..Default::default()
                 };

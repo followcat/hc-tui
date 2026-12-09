@@ -448,4 +448,7 @@ pub struct App {
 #[path = "mod_tests/mod.rs"]
 mod tests;
 
+#[cfg(test)]
+mod opaque_space_promotion_tests;
+
 mod hostname;

@@ -301,10 +301,8 @@ fn closed_by_app(terminal: &Terminal, at: Option<&usize>, spaces: &[Space]) -> b
 
 /// The herdr app's own space id: `sp` + 32 hex digits. hc-tui's are bare
 /// hex (`opaque_id`), and a hand-set `herdr.space` is a name.
-fn is_app_space_id(label: &str) -> bool {
-    label
-        .strip_prefix("sp")
-        .is_some_and(|hex| hex.len() == 32 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+pub(crate) fn is_app_space_id(label: &str) -> bool {
+    label.strip_prefix("sp").is_some_and(is_opaque_id)
 }
 
 /// A tab key that is an identity, not a name: an adoption promotion's
@@ -322,7 +320,7 @@ fn is_opaque_tab_id(label: &str) -> bool {
 /// A 128-bit hex id (creation.rs `opaque_id`): an identity, never a name.
 /// A remote terminal keeps one in `herdr.space` after its adoption record
 /// stays on the machine that made it.
-pub fn is_opaque_id(label: &str) -> bool {
+pub(crate) fn is_opaque_id(label: &str) -> bool {
     label.len() == 32 && label.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
