@@ -200,6 +200,7 @@ pub(super) fn render_compact_expanded_sidebar(
                         stale: endpoint.status != ClientEndpointStatus::Online,
                     },
                     config.status_indicators,
+                    config.effective_space_identity_marks(),
                     collapsed_groups,
                     palette,
                 );

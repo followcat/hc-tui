@@ -1,4 +1,5 @@
 use super::*;
+use crate::config::SpaceIdentityMarkStyle;
 use crate::test_support::TestDir;
 
 fn load_text(text: &str) -> LoadedConfig {
@@ -316,4 +317,80 @@ fn compact_sidebar_flags_default_off_and_search_bar_requires_compact() {
         std::path::PathBuf::new(),
     );
     assert!(shell_both.compact_search_bar_enabled());
+}
+
+#[test]
+fn space_identity_marks_defaults_gates_on_compact_and_rejects_unknown() {
+    let default_cfg = load_text("");
+    assert_eq!(
+        default_cfg.config.ui.space_identity_marks,
+        SpaceIdentityMarkStyle::None
+    );
+    let default_shell = crate::chrome::ClientShellConfig::from_config(
+        &default_cfg.config,
+        None,
+        None,
+        std::path::PathBuf::new(),
+    );
+    assert_eq!(
+        default_shell.effective_space_identity_marks(),
+        SpaceIdentityMarkStyle::None
+    );
+
+    for (raw, expected) in [
+        ("none", SpaceIdentityMarkStyle::None),
+        ("color", SpaceIdentityMarkStyle::Color),
+        ("letter", SpaceIdentityMarkStyle::Letter),
+    ] {
+        let non_compact = load_text(&format!("[ui]\nspace_identity_marks = \"{raw}\"\n"));
+        assert!(
+            non_compact.diagnostics.is_empty(),
+            "{:?}",
+            non_compact.diagnostics
+        );
+        assert_eq!(non_compact.config.ui.space_identity_marks, expected);
+        let shell_off = crate::chrome::ClientShellConfig::from_config(
+            &non_compact.config,
+            None,
+            None,
+            std::path::PathBuf::new(),
+        );
+        assert_eq!(
+            shell_off.effective_space_identity_marks(),
+            SpaceIdentityMarkStyle::None
+        );
+
+        let compact = load_text(&format!(
+            "[ui]\ncompact_sidebar = true\nspace_identity_marks = \"{raw}\"\n"
+        ));
+        assert!(compact.diagnostics.is_empty(), "{:?}", compact.diagnostics);
+        assert_eq!(compact.config.ui.space_identity_marks, expected);
+        let shell_on = crate::chrome::ClientShellConfig::from_config(
+            &compact.config,
+            None,
+            None,
+            std::path::PathBuf::new(),
+        );
+        assert_eq!(shell_on.effective_space_identity_marks(), expected);
+    }
+
+    assert!(toml::from_str::<Config>("[ui]\nspace_identity_marks = \"rainbow\"\n").is_err());
+
+    let bogus_boot = load_text("[ui]\nspace_identity_marks = \"rainbow\"\n");
+    assert_eq!(
+        bogus_boot.config.ui.space_identity_marks,
+        SpaceIdentityMarkStyle::None
+    );
+    assert!(!bogus_boot.diagnostics.is_empty());
+
+    let root = TestDir::new("hctui-config-live-marks");
+    let path = root.join("config.toml");
+    std::fs::write(&path, "[ui]\nspace_identity_marks = \"rainbow\"\n").unwrap();
+    let bogus_live = load_live(&path).unwrap();
+    assert_eq!(bogus_live.invalid_sections, vec!["ui"]);
+    assert_eq!(
+        bogus_live.config.ui.space_identity_marks,
+        SpaceIdentityMarkStyle::None
+    );
+    assert!(!bogus_live.diagnostics.is_empty());
 }

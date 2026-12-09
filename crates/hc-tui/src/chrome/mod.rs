@@ -61,6 +61,11 @@ mod sidebar_compact_panels;
 mod sidebar_compact_workspace_row;
 pub mod sidebar_render;
 pub mod snapshot;
+pub(crate) mod space_marks;
+#[cfg(test)]
+mod space_marks_row_tests;
+#[cfg(test)]
+mod space_marks_tests;
 pub mod spans;
 pub mod status;
 pub mod tabs;
@@ -77,8 +82,8 @@ use std::path::PathBuf;
 
 use crate::config::{
     AgentPanelSortConfig, AgentsSidebarConfig, LiveKeybindConfig, PaneBordersConfig, PopupBackdrop,
-    SidebarCollapsedModeConfig, SpacesSidebarConfig, StatusIndicatorStyle, TabBarPositionConfig,
-    ToastDelivery, ToastHerdrPosition,
+    SidebarCollapsedModeConfig, SpaceIdentityMarkStyle, SpacesSidebarConfig, StatusIndicatorStyle,
+    TabBarPositionConfig, ToastDelivery, ToastHerdrPosition,
 };
 use palette::{Palette, ThemeRuntimeConfig};
 
@@ -107,6 +112,7 @@ pub struct ClientShellConfig {
     pub pinned_agents: bool,
     pub compact_sidebar: bool,
     pub sidebar_search_bar: bool,
+    pub space_identity_marks: SpaceIdentityMarkStyle,
     pub status_indicators: StatusIndicatorStyle,
     pub popup_backdrop: PopupBackdrop,
     pub popup_shadow: bool,
@@ -204,6 +210,7 @@ impl ClientShellConfig {
             pinned_agents: ui.pinned_agents,
             compact_sidebar: ui.compact_sidebar,
             sidebar_search_bar: ui.sidebar_search_bar,
+            space_identity_marks: ui.space_identity_marks,
             status_indicators: ui.status_indicators,
             popup_backdrop: ui.popup_backdrop,
             popup_shadow: ui.popup_shadow,
@@ -298,6 +305,14 @@ impl ClientShellConfig {
 
     pub(crate) fn compact_search_bar_enabled(&self) -> bool {
         self.compact_sidebar && self.sidebar_search_bar
+    }
+
+    pub(crate) fn effective_space_identity_marks(&self) -> SpaceIdentityMarkStyle {
+        if self.compact_sidebar {
+            self.space_identity_marks
+        } else {
+            SpaceIdentityMarkStyle::None
+        }
     }
 }
 

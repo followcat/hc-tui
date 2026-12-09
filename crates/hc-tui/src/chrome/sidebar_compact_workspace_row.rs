@@ -10,15 +10,18 @@ use ratatui::{
 
 use super::palette::Palette;
 use super::render::{put_segment, put_text};
-use super::sidebar_compact::{apply_square_bg, compact_helper_toggle_rect};
+use super::sidebar_compact::{
+    apply_square_bg, apply_square_bg_except, apply_stale_style_except, compact_helper_toggle_rect,
+};
 use super::sidebar_render::parent_group_key;
 use super::snapshot::{ClientShellSnapshot, ClientShellWorkspace};
+use super::space_marks::{render_space_mark_cell, space_identity_mark};
 use super::status::{AgentStatus, status_color, status_icon};
 use super::text::{display_width, truncate_end};
 use super::workspace::{
     WorkspaceEntry, workspace_active_background, workspace_selection_background,
 };
-use crate::config::StatusIndicatorStyle;
+use crate::config::{SpaceIdentityMarkStyle, StatusIndicatorStyle};
 
 /// Compact workspace flags bundled for single-line rendering.
 pub(super) struct CompactWorkspaceFlags {
@@ -41,6 +44,7 @@ pub(super) fn render_compact_workspace_row(
     workspace: &ClientShellWorkspace,
     flags: CompactWorkspaceFlags,
     indicators: StatusIndicatorStyle,
+    mark_style: SpaceIdentityMarkStyle,
     collapsed_groups: &HashSet<String>,
     palette: &Palette,
 ) -> Option<(Rect, String)> {
@@ -121,6 +125,41 @@ pub(super) fn render_compact_workspace_row(
             prefix,
             Style::default().fg(palette.overlay0),
         );
+    }
+    let mark = (!entry.indented && content_right.saturating_sub(text_x) >= 3)
+        .then(|| {
+            space_identity_mark(
+                &workspace.label,
+                &workspace.workspace_id,
+                mark_style,
+                palette,
+            )
+        })
+        .flatten();
+    let mut letter_cell = None;
+    if let Some(mark) = mark {
+        let mark_x = text_x;
+        render_space_mark_cell(
+            buffer,
+            mark_x,
+            draw_rect.y,
+            mark,
+            mark_style,
+            flags.stale,
+            palette,
+        );
+        put_segment(
+            buffer,
+            mark_x.saturating_add(1),
+            draw_rect.y,
+            content_right,
+            " ",
+            Style::default(),
+        );
+        if mark_style == SpaceIdentityMarkStyle::Letter {
+            letter_cell = Some((mark_x, draw_rect.y));
+        }
+        text_x = mark_x.saturating_add(2);
     }
 
     let auto_linked = entry.indented && !workspace.custom_label;
@@ -208,13 +247,8 @@ pub(super) fn render_compact_workspace_row(
     }
 
     if flags.stale {
-        buffer.set_style(
-            hit_rect,
-            Style::default()
-                .fg(palette.overlay0)
-                .add_modifier(Modifier::DIM),
-        );
+        apply_stale_style_except(buffer, hit_rect, palette, letter_cell);
     }
-    apply_square_bg(buffer, hit_rect, background);
+    apply_square_bg_except(buffer, hit_rect, background, letter_cell);
     group_toggle
 }

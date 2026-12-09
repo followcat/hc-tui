@@ -115,6 +115,7 @@ pub(super) fn render_compact_sidebar(
                 stale: false,
             },
             config.status_indicators,
+            config.effective_space_identity_marks(),
             state.collapsed_groups,
             palette,
         );

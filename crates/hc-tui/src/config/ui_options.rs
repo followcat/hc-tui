@@ -93,6 +93,8 @@ pub struct UiConfig {
     pub compact_sidebar: bool,
     /// Opt-in top search/jump trigger cue inside `compact_sidebar`. Inert when `compact_sidebar` is false. Default: false.
     pub sidebar_search_bar: bool,
+    /// Opt-in left-edge space identity marks ("none", "color", or "letter") inside `compact_sidebar`. Inert when `compact_sidebar` is false. Default: "none".
+    pub space_identity_marks: SpaceIdentityMarkStyle,
     /// Agent status indicator style. Saved values are "dots" or "symbols". Default: "dots".
     pub status_indicators: StatusIndicatorStyle,
     /// Backdrop treatment behind modal popups ("dim" or "none"). Default: "dim".
@@ -143,6 +145,7 @@ impl Default for UiConfig {
             pinned_agents: false,
             compact_sidebar: false,
             sidebar_search_bar: false,
+            space_identity_marks: SpaceIdentityMarkStyle::None,
             status_indicators: StatusIndicatorStyle::Dots,
             popup_backdrop: PopupBackdrop::Dim,
             popup_shadow: true,

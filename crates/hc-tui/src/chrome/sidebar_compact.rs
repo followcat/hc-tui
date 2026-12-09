@@ -241,12 +241,47 @@ pub(super) fn apply_square_bg(
     rect: Rect,
     background: Option<ratatui::style::Color>,
 ) {
+    apply_square_bg_except(buffer, rect, background, None);
+}
+
+/// Fill `rect` cells with `background`, skipping one optional `(x, y)` mark tile.
+pub(super) fn apply_square_bg_except(
+    buffer: &mut ratatui::buffer::Buffer,
+    rect: Rect,
+    background: Option<ratatui::style::Color>,
+    skip: Option<(u16, u16)>,
+) {
     let Some(color) = background else {
         return;
     };
-    for y in rect.y..rect.bottom() {
-        for x in rect.x..rect.right() {
+    let bounded = rect.intersection(buffer.area);
+    for y in bounded.y..bounded.bottom() {
+        for x in bounded.x..bounded.right() {
+            if skip == Some((x, y)) {
+                continue;
+            }
             buffer[(x, y)].set_bg(color);
+        }
+    }
+}
+
+/// Apply dimmed stale styling across `rect`, skipping one optional `(x, y)` mark tile.
+pub(super) fn apply_stale_style_except(
+    buffer: &mut ratatui::buffer::Buffer,
+    rect: Rect,
+    palette: &super::palette::Palette,
+    skip: Option<(u16, u16)>,
+) {
+    let bounded = rect.intersection(buffer.area);
+    let stale_style = ratatui::style::Style::default()
+        .fg(palette.overlay0)
+        .add_modifier(ratatui::style::Modifier::DIM);
+    for y in bounded.y..bounded.bottom() {
+        for x in bounded.x..bounded.right() {
+            if skip == Some((x, y)) {
+                continue;
+            }
+            buffer[(x, y)].set_style(stale_style);
         }
     }
 }

@@ -9,14 +9,18 @@ use ratatui::{
 use super::agent_rows::AgentRow;
 use super::render::{put_segment, put_text};
 use super::sidebar_compact::{
-    CompactRenderContext, agent_elapsed_age, apply_square_bg, compact_helper_toggle_rect,
+    CompactRenderContext, agent_elapsed_age, apply_square_bg, apply_square_bg_except,
+    apply_stale_style_except, compact_helper_toggle_rect,
 };
 use super::snapshot::{ClientEndpointId, ClientShellSnapshot};
+use super::space_marks::{render_space_mark_cell, space_identity_mark};
 use super::status::{status_color, status_icon};
 use super::text::{display_width, truncate_end};
+use crate::config::SpaceIdentityMarkStyle;
 
 /// Compact single-line workspace metadata needed by the agent row renderer.
 pub(super) struct CompactAgentMeta<'a> {
+    pub workspace_id: &'a str,
     pub workspace_label: &'a str,
     pub tab_label: Option<&'a str>,
     pub worker_name: Option<&'a str>,
@@ -60,6 +64,7 @@ pub(super) fn snapshot_agent_meta<'a>(
         None
     };
     Some(CompactAgentMeta {
+        workspace_id: &workspace.workspace_id,
         workspace_label: &workspace.label,
         tab_label,
         worker_name,
@@ -140,7 +145,43 @@ pub(super) fn render_compact_agent_row(
         String::new()
     };
     let tree_w = display_width(&tree) as u16;
-    let text_start = rect.x.saturating_add(1).saturating_add(tree_w);
+    let base_text_start = rect.x.saturating_add(1).saturating_add(tree_w);
+
+    let mark_style = config.effective_space_identity_marks();
+    let show_mark = (meta.worker_name.is_none() || row.levels.is_empty())
+        && right_anchor
+            .saturating_sub(1)
+            .saturating_sub(base_text_start)
+            >= 3;
+    let mark = show_mark
+        .then(|| space_identity_mark(meta.workspace_label, meta.workspace_id, mark_style, palette))
+        .flatten();
+    let mut letter_cell = None;
+    let text_start = if let Some(mark) = mark {
+        render_space_mark_cell(
+            buffer,
+            base_text_start,
+            rect.y,
+            mark,
+            mark_style,
+            stale,
+            palette,
+        );
+        put_segment(
+            buffer,
+            base_text_start.saturating_add(1),
+            rect.y,
+            right_anchor.saturating_sub(1),
+            " ",
+            Style::default(),
+        );
+        if mark_style == SpaceIdentityMarkStyle::Letter {
+            letter_cell = Some((base_text_start, rect.y));
+        }
+        base_text_start.saturating_add(2)
+    } else {
+        base_text_start
+    };
 
     let age = agent_elapsed_age(compact, endpoint_id, &row.pane_id);
     let age_x = age.as_deref().and_then(|age_text| {
@@ -199,13 +240,8 @@ pub(super) fn render_compact_agent_row(
     }
 
     if stale {
-        buffer.set_style(
-            rect,
-            Style::default()
-                .fg(palette.overlay0)
-                .add_modifier(Modifier::DIM),
-        );
+        apply_stale_style_except(buffer, rect, palette, letter_cell);
     }
-    apply_square_bg(buffer, rect, background);
+    apply_square_bg_except(buffer, rect, background, letter_cell);
     toggle_rect
 }

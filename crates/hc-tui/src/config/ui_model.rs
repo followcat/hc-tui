@@ -35,6 +35,18 @@ pub enum PopupBackdrop {
     None,
 }
 
+/// Optional left-edge space identity mark style (`ui.space_identity_marks`).
+///
+/// Only takes effect when `ui.compact_sidebar = true`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpaceIdentityMarkStyle {
+    #[default]
+    None,
+    Color,
+    Letter,
+}
+
 impl StatusIndicatorStyle {
     pub fn as_str(self) -> &'static str {
         match self {
