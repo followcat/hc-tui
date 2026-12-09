@@ -437,18 +437,18 @@ fn a_new_workspace_with_no_live_folder_keeps_its_recorded_name() {
 }
 
 /// A remote terminal as the machine reports it: tagged with opaque 128-bit
-/// hex ids in `herdr.space`/`herdr.tab`, working in `/home/x/.local/share/chezmoi`,
+/// hex ids in `herdr.space`/`herdr.tab`, working in `/srv/projects/website`,
 /// with no adoption record on this side.
 fn remote_terminal_fixture(space: &str) -> View {
     let mut shell = tagged(term("t1"), space, "0123456789abcdef0123456789abcdef");
-    shell.cwd = "/home/x/.local/share/chezmoi".into();
+    shell.cwd = "/srv/projects/website".into();
     view(vec![shell], vec![])
 }
 
 #[test]
 fn a_space_tagged_only_with_an_opaque_id_shows_its_folder_not_the_id() {
     let v = remote_terminal_fixture("89b6dde8dbf40f4a1c2d3e4f5a6b7c8d");
-    assert_eq!(workspace_label(&v), ("chezmoi".to_owned(), false));
+    assert_eq!(workspace_label(&v), ("website".to_owned(), false));
 }
 
 #[test]
