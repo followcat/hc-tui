@@ -78,6 +78,7 @@ mod worker_popup_life;
 mod worker_popup_nav;
 mod worker_popup_open;
 mod worker_status;
+mod workspace_rename_dialog;
 
 use super::*;
 use ratatui::backend::TestBackend;
