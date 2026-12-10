@@ -6,6 +6,23 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+## 0.1.32 — 2026-12-10
+
+### Added
+
+- Hydrate opt-in `[ui] compact_sidebar` elapsed status ages directly from root terminal `status_ms` timestamps reported by `hc` `0.1.23+` on initial attach, core reconnect, and server timestamp updates (`<= 60 s` forward clock skew clamped to `<1m`; skew above `60 s`, monotonic underflow, and `Unknown` omitted cleanly), without passing root timestamps to named sub-agent rows or changing `state_change_seq`, agent ordering, idle redraw cadence, or the default `compact_sidebar = false` layout (#126).
+
+### Changed
+
+- Align official `hc` compatibility and the pinned integration test core build to `v0.1.23` (`d2148434`), hardening nested autostart by clearing inherited `OSC7577_TOKEN`, creating scratch test state directories with mode `0700` on Unix, adding an `hc-vt` relay reconnect-notice overwrite regression test, and updating the README, compatibility/integration docs, and tested-version page badge (#122).
+
+### Fixed
+
+- Apply terminal `status_ms` updates on incremental status events in `hc-proto` inventory tracking (`null` clears to `None`, omitted keys from older cores preserve the prior timestamp) (#121).
+- Keep a workspace's automatic label instead of marking it user-renamed when confirming the workspace rename dialog without changing its text (#123).
+- Tighten opaque generated space-id display fallback and workspace promotion seeding while preserving raw fallback names for truly folderless unadopted spaces without repository facts and keeping existing explicit custom labels untouched (#124).
+- Queue an immediate machine-list-only watcher refresh when `machine.connect` succeeds on the currently viewed core, clearing the sidebar delay without waiting for the next heartbeat, re-fetching watched documents, or altering other `machine.*` outcomes (#125).
+
 ## 0.1.31 — 2026-12-09
 
 ### Fixed
