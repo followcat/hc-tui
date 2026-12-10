@@ -1,12 +1,13 @@
-//! Client-observed monotonic elapsed-age tracking for compact agent rows.
+//! Elapsed-age tracking for compact agent rows.
 //!
-//! Reads the presented `AgentStatus` across projected endpoints so cold-attach
-//! agents carry no fabricated age (`None`), status changes stamp the client's
-//! monotonic `Instant`, unrelated metadata refreshes preserve that stamp, and
-//! reconnects to a new core reset tracking cleanly.
+//! Hydrates initial attach, reconnect, and updated root `status_ms` timestamps
+//! with bounded skew clamping (`<= 60 s`), falls back to client-observed
+//! monotonic `Instant` stamps when `status_ms` is absent or unchanged across a
+//! transition, preserves stored stamps across unchanged metadata or NTP clock
+//! shifts, and resets cleanly on core reconnect.
 
 use std::collections::{HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use hc_proto::watch::View;
 
@@ -14,20 +15,74 @@ use crate::app::App;
 use crate::chrome::snapshot::{ClientEndpointId, ClientShellEndpoint};
 use crate::chrome::status::AgentStatus;
 
+#[cfg(test)]
+#[path = "agent_status_clock_tests.rs"]
+mod agent_status_clock_tests;
+
+const MAX_FUTURE_SKEW_MS: u64 = 60_000;
+
 /// Key into `AgentStatusClock`: `(endpoint_id, pane_id)`.
 pub(crate) type AgentClockKey = (ClientEndpointId, String);
 
-/// Client-observed status-transition tracker stored on `ShellState`.
+#[derive(Clone, Copy)]
+struct ClockEntry {
+    status: AgentStatus,
+    since: Option<Instant>,
+    last_status_ms: Option<u64>,
+}
+
+fn hydrate_instant(now: Instant, system_now_ms: u64, status_ms: Option<u64>) -> Option<Instant> {
+    let ms = status_ms?;
+    if ms > system_now_ms {
+        return (ms - system_now_ms <= MAX_FUTURE_SKEW_MS).then_some(now);
+    }
+    now.checked_sub(Duration::from_millis(system_now_ms - ms))
+}
+
+fn mirror_since(
+    since_by_pane: &mut HashMap<AgentClockKey, Instant>,
+    key: AgentClockKey,
+    since: Option<Instant>,
+) {
+    match since {
+        Some(t) => {
+            since_by_pane.insert(key, t);
+        }
+        None => {
+            since_by_pane.remove(&key);
+        }
+    }
+}
+
+/// Status-transition and hydrated `status_ms` tracker stored on `ShellState`.
 #[derive(Default)]
 pub(crate) struct AgentStatusClock {
     core_id: Option<String>,
-    entries: HashMap<AgentClockKey, (AgentStatus, Option<Instant>)>,
+    entries: HashMap<AgentClockKey, ClockEntry>,
     since_by_pane: HashMap<AgentClockKey, Instant>,
 }
 
 impl AgentStatusClock {
     /// Sync tracked statuses against `endpoints` at monotonic `now`.
     pub(crate) fn sync(&mut self, view: &View, endpoints: &[ClientShellEndpoint], now: Instant) {
+        let system_now_ms = u64::try_from(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis(),
+        )
+        .unwrap_or(u64::MAX);
+        self.sync_at(view, endpoints, now, system_now_ms);
+    }
+
+    /// Sync tracked statuses against `endpoints` at monotonic `now` and wall-clock `system_now_ms`.
+    pub(crate) fn sync_at(
+        &mut self,
+        view: &View,
+        endpoints: &[ClientShellEndpoint],
+        now: Instant,
+        system_now_ms: u64,
+    ) {
         if view.generation == 0 && view.inventory.seq() == 0 {
             return;
         }
@@ -47,15 +102,48 @@ impl AgentStatusClock {
                 let key = (endpoint.endpoint_id.clone(), agent.pane_id.clone());
                 present.insert(key.clone());
                 match self.entries.get_mut(&key) {
-                    Some((prev_status, since)) => {
-                        if *prev_status != agent.agent_status {
-                            *prev_status = agent.agent_status;
-                            *since = Some(now);
-                            self.since_by_pane.insert(key, now);
+                    Some(entry) => {
+                        if entry.status != agent.agent_status {
+                            let since = if agent.agent_status == AgentStatus::Unknown {
+                                None
+                            } else if agent.status_ms.is_some()
+                                && agent.status_ms != entry.last_status_ms
+                            {
+                                hydrate_instant(now, system_now_ms, agent.status_ms).or(Some(now))
+                            } else {
+                                Some(now)
+                            };
+                            entry.status = agent.agent_status;
+                            entry.since = since;
+                            entry.last_status_ms = agent.status_ms;
+                            mirror_since(&mut self.since_by_pane, key, since);
+                        } else {
+                            if agent.agent_status != AgentStatus::Unknown
+                                && agent.status_ms.is_some()
+                                && agent.status_ms != entry.last_status_ms
+                            {
+                                let since = hydrate_instant(now, system_now_ms, agent.status_ms);
+                                entry.since = since;
+                                mirror_since(&mut self.since_by_pane, key, since);
+                            }
+                            entry.last_status_ms = agent.status_ms;
                         }
                     }
                     None => {
-                        self.entries.insert(key, (agent.agent_status, None));
+                        let since = if agent.agent_status == AgentStatus::Unknown {
+                            None
+                        } else {
+                            hydrate_instant(now, system_now_ms, agent.status_ms)
+                        };
+                        self.entries.insert(
+                            key.clone(),
+                            ClockEntry {
+                                status: agent.agent_status,
+                                since,
+                                last_status_ms: agent.status_ms,
+                            },
+                        );
+                        mirror_since(&mut self.since_by_pane, key, since);
                     }
                 }
             }
@@ -92,7 +180,7 @@ impl AgentStatusClock {
     ) -> Option<(AgentStatus, Option<Instant>)> {
         self.entries
             .get(&(endpoint_id.clone(), pane_id.to_owned()))
-            .copied()
+            .map(|entry| (entry.status, entry.since))
     }
 
     #[cfg(test)]
@@ -111,13 +199,20 @@ impl App {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::time::Duration;
 
     use super::*;
     use crate::chrome::snapshot::{ClientEndpointStatus, ClientShellAgent, ClientShellSnapshot};
 
-    fn endpoint_with(agents: &[(&str, AgentStatus)]) -> Vec<ClientShellEndpoint> {
+    pub(super) fn endpoint_of(
+        endpoint_id: ClientEndpointId,
+        agents: &[(&str, AgentStatus, Option<u64>)],
+    ) -> ClientShellEndpoint {
+        let label = match &endpoint_id {
+            ClientEndpointId::Local => "Local".into(),
+            ClientEndpointId::Remote(host) => host.clone(),
+        };
         let snap = ClientShellSnapshot {
             boot_id: "boot-1".into(),
             revision: 1,
@@ -133,7 +228,7 @@ mod tests {
             panes: Vec::new(),
             agents: agents
                 .iter()
-                .map(|(pane_id, status)| ClientShellAgent {
+                .map(|(pane_id, status, status_ms)| ClientShellAgent {
                     pane_id: (*pane_id).into(),
                     workspace_id: "w1".into(),
                     tab_id: "tab-1".into(),
@@ -145,6 +240,7 @@ mod tests {
                     terminal_title: None,
                     terminal_title_stripped: None,
                     agent_status: *status,
+                    status_ms: *status_ms,
                     state_change_seq: 0,
                     state_labels: Vec::new(),
                     tokens: Vec::new(),
@@ -154,14 +250,19 @@ mod tests {
                 .collect(),
             commands: Vec::new(),
         };
-        vec![ClientShellEndpoint {
-            endpoint_id: ClientEndpointId::Local,
-            label: "Local".into(),
+        ClientShellEndpoint {
+            endpoint_id,
+            label,
             status: ClientEndpointStatus::Online,
             snapshot: Some(Box::new(snap)),
             snapshot_generation: Some(1),
             agent_recency: HashMap::new(),
-        }]
+        }
+    }
+
+    fn endpoint_with(agents: &[(&str, AgentStatus)]) -> Vec<ClientShellEndpoint> {
+        let items: Vec<_> = agents.iter().map(|(id, st)| (*id, *st, None)).collect();
+        vec![endpoint_of(ClientEndpointId::Local, &items)]
     }
 
     #[test]

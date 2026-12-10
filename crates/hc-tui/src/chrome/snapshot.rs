@@ -132,6 +132,11 @@ pub struct ClientShellAgent {
     pub terminal_title: Option<String>,
     pub terminal_title_stripped: Option<String>,
     pub agent_status: AgentStatus,
+    /// Root terminal status timestamp in epoch milliseconds (`hc v0.1.23+`),
+    /// strictly for compact elapsed-age display (`None` on pre-`v0.1.23`
+    /// cores, cleared timestamps, or named sub-agent records); never affects
+    /// chronology or ordering.
+    pub status_ms: Option<u64>,
     pub state_change_seq: u64,
     pub state_labels: Vec<(String, String)>,
     pub tokens: Vec<(String, String)>,

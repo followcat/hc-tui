@@ -28,6 +28,7 @@ pub(super) fn agent_row(
     worker_popup: bool,
 ) -> ClientShellAgent {
     let status = record.map_or(AgentStatus::Unknown, |record| record.state);
+    let selected_is_root = record.is_some_and(|selected| selected.id.is_none());
     let record = record.and_then(|selected| selected.status(term));
     ClientShellAgent {
         pane_id: term.address.clone(),
@@ -50,6 +51,7 @@ pub(super) fn agent_row(
             &crate::sidebar::clean(&term.title),
         ),
         agent_status: status,
+        status_ms: term.status_ms.filter(|_| selected_is_root),
         // Presentation supplies a rank from origin clocks;
         // timestamps and turns are not chronology facts.
         state_change_seq: 0,
@@ -93,5 +95,63 @@ pub(super) fn worker_agents(
             agents,
             agent_order,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sidebar::fixture::{agent, status};
+
+    #[test]
+    fn agent_row_forwards_root_status_ms_only_and_keeps_state_change_seq_zero() {
+        let mut root_term = agent("t1", "working");
+        root_term.status_ms = Some(u64::MAX);
+        let root_row = agent_row(
+            &root_term,
+            "w1",
+            "tab-1",
+            agent_record(&root_term, agent_status_from_word),
+            false,
+            false,
+        );
+        assert_eq!(root_row.status_ms, Some(u64::MAX));
+        assert_eq!(root_row.state_change_seq, 0);
+
+        let mut named_winner = agent("t2", "idle");
+        named_winner.status_ms = Some(1_700_000_000_000);
+        named_winner.records.insert("sub".into(), status("working"));
+        let named_row = agent_row(
+            &named_winner,
+            "w1",
+            "tab-1",
+            agent_record(&named_winner, agent_status_from_word),
+            false,
+            false,
+        );
+        assert_eq!(named_row.agent_status, AgentStatus::Working);
+        assert_eq!(named_row.status_ms, None);
+        assert_eq!(named_row.state_change_seq, 0);
+
+        let mut view = View::default();
+        view.inventory_mut()
+            .replace(1, vec![root_term, named_winner]);
+        let projection = project_with_options(&view, None, ReadOptions::default());
+        let p1 = projection
+            .snapshot
+            .agents
+            .iter()
+            .find(|a| a.pane_id == "t1")
+            .unwrap();
+        let p2 = projection
+            .snapshot
+            .agents
+            .iter()
+            .find(|a| a.pane_id == "t2")
+            .unwrap();
+        assert_eq!(p1.status_ms, Some(u64::MAX));
+        assert_eq!(p1.state_change_seq, 0);
+        assert_eq!(p2.status_ms, None);
+        assert_eq!(p2.state_change_seq, 0);
     }
 }
