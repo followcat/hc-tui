@@ -43,6 +43,7 @@ pub(super) async fn run_action(client: &Client, action: Action) -> Result<Outcom
         .await
         .map(|w| Outcome::Written(Box::new(w))),
         Action::Machine(op) => {
+            let connected = matches!(op, MachineOp::Connect { .. });
             let (method, params) = match op {
                 MachineOp::Add { target } => ("machine.add", json!({"target": target})),
                 MachineOp::Connect { machine } => ("machine.connect", json!({"machine": machine})),
@@ -56,7 +57,13 @@ pub(super) async fn run_action(client: &Client, action: Action) -> Result<Outcom
                 .call(method, Some(params))
                 .await
                 .map_err(|e| e.to_string())?;
-            Ok(Outcome::Done)
+            if connected {
+                Ok(Outcome::MachineConnected {
+                    core: client.core().id.clone(),
+                })
+            } else {
+                Ok(Outcome::Done)
+            }
         }
         Action::SendLine {
             terminal,

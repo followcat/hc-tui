@@ -152,6 +152,7 @@ impl Actor {
                 _ = self.stop.changed() => break,
                 command = self.commands.recv() => match command {
                     Some(Command::Refresh) => self.refresh_all(),
+                    Some(Command::RefreshMachines) => self.machines_pending = true,
                     None => break, // the handle is gone
                 },
                 note = async {

@@ -195,6 +195,11 @@ pub enum Outcome {
         terminal: String,
         path: String,
     },
+    /// A `machine.connect` succeeded on `core`; the UI uses this to trigger
+    /// an immediate `machine.list` refresh when still viewing the same core.
+    MachineConnected {
+        core: String,
+    },
 }
 
 #[cfg(test)]

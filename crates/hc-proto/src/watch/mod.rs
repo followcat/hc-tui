@@ -272,10 +272,14 @@ pub struct Watcher {
 }
 
 /// Requests the UI can send; coalesced when the queue fills.
+/// Every variant marks `machines_pending`, so dropping a full queue send
+/// remains lossless for machine-list refreshes.
 #[derive(Debug)]
 pub(crate) enum Command {
     /// Refetch watched documents, machines and the static list.
     Refresh,
+    /// Refetch only the machine list without re-reading watched documents.
+    RefreshMachines,
 }
 
 impl Watcher {
@@ -363,6 +367,12 @@ impl Watcher {
     /// Coalesced: a pending request makes this a no-op.
     pub fn refresh(&self) {
         let _ = self.commands.try_send(Command::Refresh);
+    }
+
+    /// Asks for an immediate machine-list refresh without re-reading
+    /// watched documents. Coalesced via the bounded command queue.
+    pub fn refresh_machines(&self) {
+        let _ = self.commands.try_send(Command::RefreshMachines);
     }
 
     /// Stops reconnects, drops both connections and ends the actor.
