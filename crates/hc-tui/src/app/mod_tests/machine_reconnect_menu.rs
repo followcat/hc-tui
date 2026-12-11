@@ -75,6 +75,18 @@ async fn only_a_remote_machine_that_is_not_online_offers_reconnect() {
     assert!(!labels.contains(&"Reconnect"), "{labels:?}");
 }
 
+#[tokio::test]
+async fn no_machine_offers_reconnect_while_hc_tuis_own_link_to_the_core_is_down() {
+    let mut app = fleet();
+    app.view.inventory_mut().set_offline(true);
+    app.refresh_projection();
+    for name in ["host-a", "host-b", "host-c", "host-d"] {
+        let labels = open_menu(&mut app, remote(name));
+        assert!(!labels.contains(&"Reconnect"), "{name}: {labels:?}");
+        app.menu = None;
+    }
+}
+
 /// Chooses Reconnect on `host-c` and returns the `terminal.run` params.
 async fn start_login(app: &mut App, choose: fn(&mut App, ClientEndpointId)) -> Value {
     let rx = operations(app);

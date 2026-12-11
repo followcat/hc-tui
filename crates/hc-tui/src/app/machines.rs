@@ -85,12 +85,23 @@ impl App {
         }
     }
 
-    /// What Enter does on `id`. Local and an online machine have nothing
-    /// to do.
+    /// True while hc-tui's own stream and rpc links to the core are up. When
+    /// either is down the projection reads every remote as reconnecting or
+    /// attention, so no remote's state says it needs a login.
+    pub(super) fn core_link_online(&self) -> bool {
+        use crate::project::cache::{rpc_offline, stream_offline};
+        !stream_offline(&self.view) && !rpc_offline(&self.view)
+    }
+
+    /// What Enter does on `id`. Local, an online machine and any machine
+    /// while the core link is down have nothing to do.
     fn machine_enter_action(&self, id: &ClientEndpointId) -> EnterAction {
         let ClientEndpointId::Remote(machine) = id else {
             return EnterAction::Nothing;
         };
+        if !self.core_link_online() {
+            return EnterAction::Nothing;
+        }
         let down = self.projection.endpoints.iter().any(|endpoint| {
             &endpoint.endpoint_id == id && endpoint.status != ClientEndpointStatus::Online
         });

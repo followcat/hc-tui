@@ -53,12 +53,27 @@ async fn enter_on_any_remote_machine_that_is_not_online_opens_the_login() {
 }
 
 #[tokio::test]
-async fn enter_on_a_reconnecting_machine_opens_the_login() {
-    let mut app = fleet();
-    app.view.inventory_mut().set_offline(true);
-    app.refresh_projection();
-    let params = start_login(&mut app, 1).await;
-    assert_eq!(params["line"], login_line("host-a"));
+async fn enter_does_nothing_while_hc_tuis_own_link_to_the_core_is_down() {
+    // Every remote reads reconnecting or attention then, whatever its state.
+    for down in ["stream", "rpc"] {
+        let mut app = fleet();
+        let _rx = operations(&mut app);
+        if down == "stream" {
+            app.view.inventory_mut().set_offline(true);
+        } else {
+            app.view.rpc = hc_proto::watch::Link::Offline {
+                attempt: 2,
+                error: "closed".into(),
+            };
+        }
+        app.refresh_projection();
+        open_popup(&mut app);
+        select(&mut app, 2);
+        press(&mut app, Key::Enter);
+        assert_eq!(app.pending_actions, 0, "{down}");
+        assert!(app.popup_pending.is_none(), "{down}");
+        assert!(app.machine_login.is_none(), "{down}");
+    }
 }
 
 #[tokio::test]

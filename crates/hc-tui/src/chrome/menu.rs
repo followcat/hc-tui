@@ -74,9 +74,12 @@ pub(crate) enum ContextMenuTarget {
     /// `None` is the Local row; `Some(name)` a `machine.list` entry.
     /// `connected` decides whether the row offers New workspace and hides
     /// the Connect item, which does nothing on a connected machine.
+    /// `can_reconnect` is false while hc-tui's own link to the core is down,
+    /// when every remote reads as down whatever its real state.
     Machine {
         name: Option<String>,
         connected: bool,
+        can_reconnect: bool,
     },
     /// hc-tui extension: the agent row menu (parity.md).
     Agent {
@@ -191,6 +194,7 @@ impl ContextMenu {
             ContextMenuTarget::Machine {
                 name: Some(_),
                 connected: true,
+                ..
             } => vec![
                 item("New workspace", Action::MachineNewWorkspace),
                 item("Rename machine", Action::MachineRename),
@@ -199,12 +203,18 @@ impl ContextMenu {
             ContextMenuTarget::Machine {
                 name: Some(_),
                 connected: false,
-            } => vec![
-                item("Connect", Action::MachineConnect),
-                item("Reconnect", Action::MachineReconnect),
-                item("Rename machine", Action::MachineRename),
-                item("Remove machine", Action::MachineRemove),
-            ],
+                can_reconnect,
+            } => {
+                let mut items = vec![item("Connect", Action::MachineConnect)];
+                if *can_reconnect {
+                    items.push(item("Reconnect", Action::MachineReconnect));
+                }
+                items.extend([
+                    item("Rename machine", Action::MachineRename),
+                    item("Remove machine", Action::MachineRemove),
+                ]);
+                items
+            }
             // hc-tui extension: the reference TUI has no agent menu.
             ContextMenuTarget::Agent { pin_state, .. } => {
                 let mut items = vec![

@@ -126,11 +126,13 @@ fn machine_items_are_the_hc_tui_extension() {
     let local = menu(ContextMenuTarget::Machine {
         name: None,
         connected: true,
+        can_reconnect: true,
     });
     assert_eq!(labels(&local), ["New workspace", "Add machine"]);
     let connected = menu(ContextMenuTarget::Machine {
         name: Some("host-a".into()),
         connected: true,
+        can_reconnect: true,
     });
     assert_eq!(
         labels(&connected),
@@ -141,6 +143,7 @@ fn machine_items_are_the_hc_tui_extension() {
     let offline = menu(ContextMenuTarget::Machine {
         name: Some("host-a".into()),
         connected: false,
+        can_reconnect: true,
     });
     assert_eq!(
         labels(&offline),
