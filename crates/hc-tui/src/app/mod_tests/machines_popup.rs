@@ -198,3 +198,28 @@ async fn enter_on_local_or_an_online_machine_sends_nothing() {
         assert!(app.machines.is_some(), "row {steps}");
     }
 }
+
+/// The cells of the first row showing `text`, from where it starts.
+fn cells_of(backend: &ratatui::backend::TestBackend, text: &str) -> Vec<ratatui::buffer::Cell> {
+    let buf = backend.buffer();
+    let area = buf.area;
+    for y in 0..area.height {
+        let row: String = (0..area.width).map(|x| buf[(x, y)].symbol()).collect();
+        if let Some(at) = row.find(text) {
+            let start = row[..at].chars().count() as u16;
+            let len = text.chars().count() as u16;
+            return (start..start + len).map(|x| buf[(x, y)].clone()).collect();
+        }
+    }
+    panic!("no {text:?} on screen");
+}
+
+#[tokio::test]
+async fn a_notice_raised_while_the_popup_is_open_is_drawn_undimmed_above_it() {
+    let mut app = fleet();
+    app.show_notice("Action failed", "machine.connect failed");
+    let plain = cells_of(&draw_to(&mut app, 80, 24), "Action failed");
+    open_popup(&mut app);
+    let over_popup = cells_of(&draw_to(&mut app, 80, 24), "Action failed");
+    assert_eq!(over_popup, plain);
+}
