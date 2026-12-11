@@ -35,6 +35,7 @@ mod m4s2_b;
 mod m4s3;
 mod m4s4;
 mod m4s5;
+mod machine_badges;
 mod machine_new_workspace;
 mod machine_placeholder;
 mod mouse_selection;

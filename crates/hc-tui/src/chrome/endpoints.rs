@@ -9,6 +9,7 @@ use super::palette::Palette;
 use super::render::ShellRenderState;
 use super::snapshot::{
     ClientEndpointId, ClientEndpointStatus, ClientShellEndpoint, ClientShellSnapshot,
+    EndpointDetail,
 };
 
 pub(crate) fn endpoint_status_presentation(
@@ -21,6 +22,21 @@ pub(crate) fn endpoint_status_presentation(
         ClientEndpointStatus::Reconnecting => ("◐", "reconnecting", palette.yellow),
         ClientEndpointStatus::Attention => ("!", "attention", palette.red),
         ClientEndpointStatus::Disabled => ("·", "disabled", palette.overlay0),
+    }
+}
+
+/// hc-tui only: [`endpoint_status_presentation`] refined by the machine's
+/// detail — glyph, state word and colour.
+pub(crate) fn endpoint_badge(
+    endpoint: &ClientShellEndpoint,
+    palette: &Palette,
+) -> (&'static str, String, ratatui::style::Color) {
+    let (glyph, word, color) = endpoint_status_presentation(endpoint.status, palette);
+    match &endpoint.detail {
+        Some(EndpointDetail::Attempt(attempt)) => (glyph, format!("{word} ({attempt})"), color),
+        Some(EndpointDetail::Down(state)) => ("·", state.clone(), palette.overlay0),
+        Some(EndpointDetail::NeedsLogin) => (glyph, "needs login".into(), color),
+        None => (glyph, word.into(), color),
     }
 }
 

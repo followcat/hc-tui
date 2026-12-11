@@ -293,7 +293,8 @@ Only a remote machine can show either; the local machine never does.
   reconnecting, attention or disabled), `<glyph> <label> · <state word>` is
   drawn flush against the top right of the pane area on the surface0
   background, in the machine's state colour. Glyph, word and colour are the
-  sidebar badge's. On mobile it sits on the row under the mobile header (the
+  reference endpoint state's, so a down machine reads `attention` here even
+  when its [sidebar badge](#machine-states) names the state. On mobile it sits on the row under the mobile header (the
   mobile switcher draws it on its third row), and under a config diagnostic
   when one shows; a notice card then sits below it. It is clipped to the pane
   area width, so a narrow terminal truncates the label and word instead of
@@ -311,6 +312,25 @@ Only a remote machine can show either; the local machine never does.
   so the placeholder sits on the first row below the header. A config
   diagnostic card or notice card still draws over the pane area's top right
   and can clip it.
+
+## Machine states
+
+hc-tui only: a machine row's badge and the [machines popup](keys.md#machines)
+say more than the reference endpoint states.
+
+| Machine | Sidebar badge | Machines popup |
+|---|---|---|
+| Remote, connected | `●` | `● online` |
+| Remote, connecting | `◐ connecting` | `◐ connecting` |
+| Remote, needs a login | `! error` | `! needs login` |
+| Remote, unreachable or any other down state | `· unreachable`, in grey | `· unreachable`, in grey |
+| Local, reconnecting | `◐ reconnecting (3)` | `◐ reconnecting (3)` |
+
+The number is the retry hc-tui is on for its own connection to the core. It
+goes away once connected. `hc` publishes no retry count for remote machines,
+so they never show one. A sidebar too narrow for the number leaves it out,
+and the `Local` label is clipped to make room for it. A sidebar too narrow for
+a down state's word shows `! error` instead.
 
 ## Machine menu
 

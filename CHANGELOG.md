@@ -6,6 +6,14 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- hc-tui only: while hc-tui reconnects to its core, the `Local` machine row shows the retry count, for example `◐ reconnecting (3)`.
+
+### Changed
+
+- hc-tui only: a remote machine that is down without needing a login now shows its state, for example `· unreachable` in grey, instead of `! error`.
+
 ## 0.1.32 — 2026-12-10
 
 ### Added

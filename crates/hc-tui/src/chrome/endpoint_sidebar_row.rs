@@ -1,6 +1,10 @@
 //! One row in the expanded endpoint list: the endpoint label plus its
 //! status or auth signal at the right.
 
+/// The cells a retry count or down state must leave for the row's own label:
+/// the marker, one character and the gap before the badge.
+const MIN_LABEL_WIDTH: u16 = 5;
+
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -9,7 +13,7 @@ use super::palette::Palette;
 use super::render::{
     MachineDiagnostics, ShellRenderState, display_width, put_right_text, put_text,
 };
-use super::snapshot::{ClientEndpointStatus, ClientShellEndpoint};
+use super::snapshot::{ClientEndpointStatus, ClientShellEndpoint, EndpointDetail};
 
 pub(super) fn active_endpoint_label<'a>(state: &'a ShellRenderState<'_>) -> &'a str {
     state
@@ -38,16 +42,27 @@ pub(super) fn render_endpoint_row(
     } else {
         state
     };
-    let signal = if auth.required_for(endpoint) {
-        "! auth".to_owned()
+    let (badge_glyph, badge_word, badge_color) =
+        super::endpoints::endpoint_badge(endpoint, palette);
+    let badge = format!("{badge_glyph} {badge_word}");
+    // A retry count or down state shows only where it fits beside the
+    // label; without it the row keeps the reference layout.
+    let detailed = matches!(
+        endpoint.detail,
+        Some(EndpointDetail::Attempt(_) | EndpointDetail::Down(_))
+    ) && display_width(&badge).saturating_add(MIN_LABEL_WIDTH) <= rect.width;
+    let (signal, color) = if auth.required_for(endpoint) {
+        ("! auth".to_owned(), color)
+    } else if detailed {
+        (badge, badge_color)
     } else if endpoint.status == ClientEndpointStatus::Attention {
-        "! error".to_owned()
+        ("! error".to_owned(), color)
     } else if endpoint.endpoint_id.is_local() {
-        String::new()
+        (String::new(), color)
     } else if state.is_empty() {
-        glyph.to_owned()
+        (glyph.to_owned(), color)
     } else {
-        format!("{glyph} {state}")
+        (format!("{glyph} {state}"), color)
     };
     let signal_width = display_width(&signal).min(rect.width);
     put_text(

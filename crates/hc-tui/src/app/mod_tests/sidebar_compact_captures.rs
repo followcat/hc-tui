@@ -287,7 +287,7 @@ async fn capture_phase3_compact_sidebar_modes_a_to_e() {
     println!("=== CAPTURE (d) Multi-endpoint compact (26x30) ===\n{body_d}\n");
     assert!(cap_d[1].contains("machines") && cap_d[1].contains('+'));
     assert!(body_d.contains("Local") && body_d.contains("host-a") && body_d.contains("host-b"));
-    assert!(body_d.contains("! error"));
+    assert!(body_d.contains("· unreachable"));
     assert!(body_d.contains("agents 3") && body_d.contains("1 blocked"));
     assert!(cap_d[29].starts_with(" host-a") && cap_d[29].contains("menu"));
     let staging_y = cap_d

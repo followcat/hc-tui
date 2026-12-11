@@ -4,8 +4,8 @@
 //! reconcile and calls `project` only when the answer is no.
 use self::equality::{terms_equal, terms_structurally_equal};
 use super::snapshot_builder::structured_snapshot_from_spaces;
-use super::{EndpointSnapshot, Projection, local_status, machine_of, project_with};
-use crate::chrome::snapshot::ClientEndpointStatus;
+use super::{EndpointSnapshot, Projection, local_detail, local_status, machine_of, project_with};
+use crate::chrome::snapshot::{ClientEndpointStatus, EndpointDetail};
 use crate::structure::{self, ReadOptions, Space};
 use hc_proto::inventory::Inventory;
 use hc_proto::machine::MachineView;
@@ -19,6 +19,7 @@ use std::sync::Arc;
 struct LastState {
     generation: u64,
     local_status: ClientEndpointStatus,
+    local_detail: Option<EndpointDetail>,
     stream_offline: bool,
     rpc_offline: bool,
     core_id: Option<String>,
@@ -160,6 +161,7 @@ impl ProjectCache {
         if opts != last.opts
             || view.generation != last.generation
             || local_status(view) != last.local_status
+            || local_detail(view) != last.local_detail
             || stream_offline(view) != last.stream_offline
             || rpc_offline(view) != last.rpc_offline
             || presentation_core_id(view) != last.core_id.as_deref()
@@ -256,6 +258,7 @@ impl ProjectCache {
         self.last = Some(LastState {
             generation: view.generation,
             local_status: local_status(view),
+            local_detail: local_detail(view),
             stream_offline: stream_offline(view),
             rpc_offline: rpc_offline(view),
             core_id: presentation_core_id(view).map(str::to_owned),
