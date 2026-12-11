@@ -125,6 +125,8 @@ What `Enter` does depends on the machine. The line under the list says it for th
 | Online | Nothing |
 | `Local` | Nothing |
 
+While hc-tui's own link to the core is down, every remote reads as reconnecting and `Enter` does nothing on any machine.
+
 The login terminal spans the whole window, over the sidebar, so that a login URL fits on one line.
 
 When the login succeeds, the terminal closes, hc-tui connects the machine and you are back in the list. When it fails,
