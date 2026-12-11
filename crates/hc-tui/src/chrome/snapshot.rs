@@ -156,6 +156,18 @@ pub enum ClientEndpointStatus {
     Disabled,
 }
 
+/// hc-tui only: what a machine's badge says beyond its reference status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EndpointDetail {
+    /// The local machine is reconnecting, on this retry.
+    Attempt(u32),
+    /// A remote machine is down in a state that asks nothing of the user:
+    /// the core's own word for it.
+    Down(String),
+    /// A remote machine waits for `hc machine login`.
+    NeedsLogin,
+}
+
 /// Opaque endpoint identity. Local renders as the machine row's first entry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ClientEndpointId {
@@ -174,6 +186,7 @@ pub struct ClientShellEndpoint {
     pub endpoint_id: ClientEndpointId,
     pub label: String,
     pub status: ClientEndpointStatus,
+    pub detail: Option<EndpointDetail>,
     pub snapshot: Option<Box<ClientShellSnapshot>>,
     /// Connection generation that produced `snapshot`.
     pub snapshot_generation: Option<u64>,

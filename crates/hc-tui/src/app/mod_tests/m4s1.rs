@@ -131,6 +131,7 @@ async fn a_machine_connect_activation_reaches_the_wire_without_a_dialog() {
         actions,
         [
             ContextMenuAction::MachineConnect,
+            ContextMenuAction::MachineReconnect,
             ContextMenuAction::MachineRename,
             ContextMenuAction::MachineRemove,
         ]

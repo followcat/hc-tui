@@ -254,6 +254,7 @@ pub(super) mod tests {
             endpoint_id,
             label,
             status: ClientEndpointStatus::Online,
+            detail: None,
             snapshot: Some(Box::new(snap)),
             snapshot_generation: Some(1),
             agent_recency: HashMap::new(),

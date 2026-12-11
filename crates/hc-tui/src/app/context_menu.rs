@@ -41,8 +41,13 @@ impl App {
             // A remote machine is connected only while its endpoint is
             // Online; the Local row's own items never depend on this.
             let connected = self.endpoint_is_online(&hit);
+            let can_reconnect = self.core_link_online();
             self.menu = Some(ContextMenu {
-                target: ContextMenuTarget::Machine { name, connected },
+                target: ContextMenuTarget::Machine {
+                    name,
+                    connected,
+                    can_reconnect,
+                },
                 x: point.0,
                 y: point.1,
                 highlighted: 0,
@@ -361,6 +366,9 @@ impl App {
                     self.submit_action(Action::Machine(crate::operations::MachineOp::Connect {
                         machine: machine.clone(),
                     }));
+                }
+                (Some(machine), ContextMenuAction::MachineReconnect) => {
+                    self.reconnect_machine(machine.clone());
                 }
                 (Some(machine), ContextMenuAction::MachineRename) => {
                     self.machine_rename(machine.clone());

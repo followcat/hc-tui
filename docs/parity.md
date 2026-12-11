@@ -120,7 +120,7 @@ terminal reports keep their own status while endpoint freshness changes.
 | Local watcher stopped | Disabled |
 | Remote machine `connected`, transport metadata fresh | Online |
 | Remote machine `connecting`, transport metadata fresh | Connecting |
-| Other remote machine state, or an unlisted remote prefix | Attention |
+| Other remote machine state, or an unlisted remote prefix | Attention (its badge differs, see [known differences](#known-differences)) |
 | Subscription lost | Reconnecting for retained remote snapshots |
 | Only RPC lost | Attention for retained remote snapshots; terminal reports continue |
 
@@ -625,13 +625,37 @@ Everything else on the compared surfaces still diffs normally.
   shows nothing. It is transient — measured clearing in under one second
   after restart in the `.9` native runs — and the chronology checkpoint now
   waits it out and records the delay.
+- **Machine state words (hc-tui only).** The reference badges every
+  Attention machine the same way. hc-tui keeps that for the state that needs
+  the user and names the others:
+
+  | Core `machine.list` state | Sidebar word | Colour |
+  |---|---|---|
+  | `connected` | `●` | green |
+  | `connecting` | `◐ connecting` | yellow |
+  | `needs_login` | `! error` | red |
+  | `unreachable` | `· unreachable` | grey (`overlay0`) |
+  | a state this client does not know | `· <state>`, `_` shown as a space | grey (`overlay0`) |
+  | none: unlisted prefix, or `machine.list` is stale | `! error` | red |
+
+  Only the sidebar's machine row changes. The collapsed sidebar glyph, the
+  active-machine banner, the placeholder and the mobile switcher still show
+  these as Attention.
+- **Reconnect count (hc-tui only).** While the local connection reconnects,
+  the `Local` row shows `◐ reconnecting (<attempt>)`; the reference's row
+  carries no badge there.
+- **Machines popup (hc-tui only).** `prefix+m` lists the machines and runs
+  `hc machine login` for the one picked when it is not online (`--via`
+  machines are only reconnected); the reference has no such surface. See
+  [keys](keys.md#machines).
 - **Machine context menu and dialogs.** The reference TUI has no machine
   management surface: a right-click on a machine row falls through its
   dispatch and shows nothing. hc-tui opens a machine menu — the Local row
   offers `New workspace` and `Add machine`; a connected remote row offers
   `New workspace`, `Rename machine` and `Remove machine`; a disconnected one
   offers `Connect` in place of `New workspace`, since Connect does nothing on
-  a machine that is already connected. `New workspace` creates on that
+  a machine that is already connected, plus `Reconnect`, which acts like
+  `Enter` on it in the machines popup without opening the popup. `New workspace` creates on that
   machine (home or default cwd, like the `new workspace` action) so a
   workspace can be made on any connected machine, including an empty one.
   Add/Rename use the shared rename-dialog surface, Remove the shared confirm

@@ -39,6 +39,7 @@ mod key_leases;
 mod key_routing;
 mod layout_actions;
 pub(crate) mod layout_mouse;
+mod machines;
 mod mouse;
 mod multipane;
 mod navigation;
@@ -199,6 +200,10 @@ pub struct App {
     /// The sidebar footer's `menu` launcher popup — the reference's
     /// `ClientShellOverlay::GlobalMenu`.
     global_menu: Option<crate::chrome::global_menu::GlobalMenu>,
+    /// The machines popup (hc-tui only).
+    machines: Option<machines::MachinesPopup>,
+    /// The `hc machine login` popup terminal (hc-tui only).
+    machine_login: Option<machines::Login>,
     /// Panes whose bare right-click goes to the program instead of the
     /// context menu — the per-pane `right_click_passthrough` toggle.
     right_click_panes: std::collections::HashSet<String>,

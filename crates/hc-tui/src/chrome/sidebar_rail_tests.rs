@@ -40,6 +40,7 @@ pub(super) fn ep(
         endpoint_id,
         label: label.into(),
         status,
+        detail: None,
         snapshot: snapshot.cloned().map(Box::new),
         snapshot_generation: snapshot.map(|_| 1),
         agent_recency: HashMap::new(),
