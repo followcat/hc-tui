@@ -106,7 +106,10 @@ async fn new_workspace_on_an_empty_connected_machine_targets_that_machine() {
     let labels = open_machine_menu(&mut app, ClientEndpointId::Remote("host-b".into()));
     assert!(labels.contains(&"New workspace"), "menu: {labels:?}");
     assert!(!labels.contains(&"Connect"), "menu: {labels:?}");
-    let ContextMenuTarget::Machine { name, connected } = &app.menu.as_ref().unwrap().target else {
+    let ContextMenuTarget::Machine {
+        name, connected, ..
+    } = &app.menu.as_ref().unwrap().target
+    else {
         panic!("the menu targets the machine");
     };
     assert_eq!(name.as_deref(), Some("host-b"));
