@@ -41,6 +41,7 @@ pub(super) fn render_overlays_and_cursor(
         || app.dialog.is_some()
         || app.menu.is_some()
         || app.global_menu.is_some()
+        || app.machines.is_some()
         || app.navigator.is_some()
         || app.settings.is_some()
         || app.update_modal.is_some()
@@ -333,6 +334,7 @@ pub(super) fn render_overlays_and_cursor(
             modal.render = rendered;
         }
     }
+    overlay_painted |= app.render_machines(buf);
     overlay_painted |= app.dialog.is_some();
     app.render_dialog(buf);
     // The global command menu hangs above the sidebar footer's `menu`

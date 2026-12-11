@@ -326,18 +326,23 @@ Only a remote machine can show either; the local machine never does.
 
 ## Machine states
 
-hc-tui only: a remote machine row's badge says more than the reference
-endpoint states.
+hc-tui only: a remote machine row's badge and the
+[machines popup](keys.md#machines) say more than the reference endpoint states.
 
-| Remote machine | Sidebar badge |
-|---|---|
-| Connected | `●` |
-| Connecting | `◐ connecting` |
-| Needs a login | `! needs login` |
-| Unreachable or any other down state | `· unreachable`, in grey |
+| Remote machine | Sidebar badge | Machines popup |
+|---|---|---|
+| Connected | `●` | `● online` |
+| Connecting | `◐ connecting` | `◐ connecting` |
+| Needs a login | `! needs login` | `! needs login` |
+| Unreachable or any other down state | `· unreachable`, in grey | `· unreachable`, in grey |
 
 A label is clipped to make room for the state. A sidebar too narrow for the
 state's words shows `! error` instead.
+
+An unreachable machine may only be waiting for you, for example in
+[Tailscale SSH check mode](keys.md#machines). `Enter` on it in the machines
+popup runs the login. **Connect** in the [machine menu](#machine-menu) only
+dials.
 
 ## Machine menu
 

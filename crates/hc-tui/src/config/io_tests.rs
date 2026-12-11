@@ -2,7 +2,7 @@ use super::*;
 use crate::config::SpaceIdentityMarkStyle;
 use crate::test_support::TestDir;
 
-fn load_text(text: &str) -> LoadedConfig {
+pub(super) fn load_text(text: &str) -> LoadedConfig {
     let root = TestDir::new("hctui-config-test");
     let path = root.join("config.toml");
     std::fs::write(&path, text).unwrap();

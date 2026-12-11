@@ -18,6 +18,7 @@ pub(super) struct Context {
     dialog: bool,
     menu: bool,
     global_menu: bool,
+    machines: bool,
     navigator: bool,
     settings: bool,
 }
@@ -32,6 +33,7 @@ impl App {
             dialog: self.dialog.is_some(),
             menu: self.menu.is_some(),
             global_menu: self.global_menu.is_some(),
+            machines: self.machines.is_some(),
             navigator: self.navigator.is_some(),
             settings: self.settings.is_some(),
         }
@@ -225,6 +227,7 @@ impl App {
                     && self.dialog.is_none()
                     && self.menu.is_none()
                     && self.global_menu.is_none()
+                    && self.machines.is_none()
                     && self.navigator.is_none()
                     && self.settings.is_none()))
         {
@@ -258,6 +261,10 @@ impl App {
         }
         if self.global_menu.is_some() {
             self.global_menu_key(&press);
+            return None;
+        }
+        if self.machines.is_some() {
+            self.machines_key(&press);
             return None;
         }
         if self.menu.is_some() {

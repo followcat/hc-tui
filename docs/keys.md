@@ -14,6 +14,7 @@ The defaults you'll use most:
 | `Ctrl+B q` | Detach (`hc` keeps running) |
 | `Ctrl+B w` | Navigate workspaces |
 | `Ctrl+B g` | Jump to a space, tab, or agent (`goto`) |
+| `Ctrl+B m` | Machines popup: see each machine's state, reconnect or log in (hc-tui only) |
 | `Ctrl+B b` | Show or hide the sidebar |
 | `Ctrl+B ?` | Search the key bindings |
 | `Ctrl+B s` | Settings |
@@ -102,6 +103,47 @@ to reload it.
 `prefix+u` opens the update card when a newer hc-tui is known, or the release notes of the running version right after
 an upgrade. Rebind it with `keys.update` in your Herdr config, for example `update = "prefix+x"`; a binding you set wins
 over the default.
+
+### Machines
+
+hc-tui only: `prefix+m` opens a popup that lists every machine, `Local` first, with its
+[state](sidebar.md#machine-states). The states update while it is open. Rebind it with `keys.machines` in your Herdr
+config, for example `machines = "prefix+f"`; a binding you set on `prefix+m` wins over the default.
+
+| Keys | Action |
+|---|---|
+| `Up`, `Down`, `k`, `j` | Move the highlight |
+| `Enter`, or a click on a row | Log in or reconnect the machine |
+| `Esc` | Close |
+
+What `Enter` does depends on the machine. The line under the list says it for the highlighted one.
+
+| Machine | `Enter` |
+|---|---|
+| Remote and not online: needs a login, unreachable, connecting, reconnecting or any other state | Opens a popup terminal running `hc machine login <name>`. |
+| Added with `hc machine add --via`, and not online | Connects it now, like **Connect** in the [machine menu](sidebar.md#machine-menu). `hc machine login` asks nothing for these. The list stays open. |
+| Online | Nothing |
+| `Local` | Nothing |
+
+The login terminal spans the whole window, over the sidebar, so that a login URL fits on one line.
+
+When the login succeeds, the terminal closes, hc-tui connects the machine and you are back in the list. When it fails,
+or you press `Ctrl+C`, the terminal stays open so you can read why. Press `Enter` or `Ctrl+C` to close it and return to the list.
+Keys typed while the login was still running are discarded, so they don't close it.
+
+An unreachable machine gets the login too because `hc` can't always tell that ssh is waiting for you. With
+Tailscale SSH check mode, ssh prints
+`# To authenticate, visit: https://login.tailscale.com/a/...` and waits, while `hc` gives up after 20 seconds and
+reports the machine as unreachable. The login terminal shows that URL. Open it in a browser, and the login finishes on
+its own.
+
+Dragging over text in the login terminal copies it. In a window too narrow for the URL, it wraps and is copied with a
+line break at each wrap; widen the window before you open the login.
+
+The login terminal runs on the connected core's machine, in the same `hc` session, like a
+[`machine = "local"`](#machine--local-run-on-the-connected-cores-machine) popup command. With `hc-tui --remote` that
+is the SSH host, not the computer you are sitting at. `hc` and a POSIX `sh` have to be on the core's `PATH`. Every key
+you type goes to that terminal; hc-tui never asks for or stores a password.
 
 ### Switch tabs and agents
 

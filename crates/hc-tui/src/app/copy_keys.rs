@@ -200,6 +200,7 @@ impl App {
             || self.dialog.is_some()
             || self.menu.is_some()
             || self.global_menu.is_some()
+            || self.machines.is_some()
             || self.navigator.is_some()
             || self.settings.is_some()
             || self.popup.is_some()

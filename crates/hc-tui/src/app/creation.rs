@@ -61,6 +61,11 @@ pub(super) fn focused_env(
     env
 }
 
+/// `value` as one single-quoted POSIX shell word.
+pub(super) fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
 /// `export NAME='value' ...; ` for a `machine.exec` line, which has no
 /// environment parameter. Empty when there is nothing to export.
 pub(super) fn export_prefix(env: &BTreeMap<String, String>) -> String {
@@ -69,7 +74,7 @@ pub(super) fn export_prefix(env: &BTreeMap<String, String>) -> String {
     }
     let assignments = env
         .iter()
-        .map(|(name, value)| format!("{name}='{}'", value.replace('\'', "'\\''")))
+        .map(|(name, value)| format!("{name}={}", shell_quote(value)))
         .collect::<Vec<_>>()
         .join(" ");
     format!("export {assignments}; ")

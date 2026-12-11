@@ -14,6 +14,7 @@ impl App {
             }
             A::ReloadConfig => self.reload_config(),
             A::Update => self.open_update(),
+            A::Machines => self.open_machines(),
             A::Settings => self.open_settings_overlay(),
             A::ToggleSidebar => {
                 self.shell_state.sidebar_collapsed = !self.shell_state.sidebar_collapsed;
@@ -362,6 +363,7 @@ impl App {
             || self.dialog.is_some()
             || self.menu.is_some()
             || self.global_menu.is_some()
+            || self.machines.is_some()
             || self.navigator.is_some()
             || self.settings.is_some();
         if self.mobile_switcher_suspended && !overlay {
