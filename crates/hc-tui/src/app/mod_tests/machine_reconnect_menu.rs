@@ -146,6 +146,33 @@ async fn a_login_terminal_that_never_started_is_forgotten() {
 }
 
 #[tokio::test]
+async fn a_login_that_found_a_float_run_in_flight_is_not_kept() {
+    let mut app = fleet();
+    let _rx = operations(&mut app);
+    core_id(&mut app, "core-fake-1");
+    app.reconcile_published_view();
+    app.run_custom_command(&super::floats::command("exec \"${SHELL:-sh}\""));
+    assert!(app.popup_pending.as_ref().is_some_and(|p| p.persistent));
+
+    app.reconnect_machine("host-c".into());
+    assert!(app.machine_login.is_none());
+    assert!(!app.shows_machine_login());
+    app.machine_login_started("t-other");
+    assert!(app.machine_login.is_none());
+}
+
+#[tokio::test]
+async fn a_login_whose_request_could_not_be_submitted_is_not_kept() {
+    let mut app = fleet();
+    let _rx = operations(&mut app);
+    app.view.rpc = hc_proto::watch::Link::Connecting { attempt: 1 };
+
+    app.reconnect_machine("host-c".into());
+    assert!(app.machine_login.is_none());
+    assert!(!app.shows_machine_login());
+}
+
+#[tokio::test]
 async fn reconnect_on_a_via_machine_only_connects_it() {
     for choose in [choose_by_key, choose_by_click] {
         let mut via = machine("host-b", "unreachable");
