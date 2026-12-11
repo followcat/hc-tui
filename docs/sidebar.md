@@ -350,7 +350,8 @@ which would do nothing; a disconnected machine keeps it and cannot create a
 workspace. `Rename machine` and `Remove machine` stay on every remote row,
 and `Local` keeps `Add machine`.
 
-hc-tui only: a remote machine that is not online also offers **Reconnect**.
+hc-tui only: a remote machine that is not online also offers **Reconnect**,
+unless hc-tui's own link to the core is down.
 It does what `Enter` does on that machine in the
 [machines popup](keys.md#machines), without opening the popup: it runs the
 login in a popup terminal and connects the machine when that succeeds, or for a
