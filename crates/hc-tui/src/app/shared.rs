@@ -106,6 +106,8 @@ impl App {
                 // forever, swallowing input — clear it. A misattributed
                 // error is recovered by float label rediscovery.
                 self.popup_pending = None;
+                // A login still waiting for that terminal will not get it.
+                self.machine_login.take_if(|login| !login.started());
                 self.show_notice("Action failed", &error);
             }
             None => {

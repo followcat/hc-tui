@@ -13,7 +13,7 @@ use hc_vt::{Key, Mods};
 use serde_json::{Value, json};
 
 /// Answers one request of `method` and hands back its params.
-async fn one_request(
+pub(super) async fn one_request(
     mut rx: mpsc::Receiver<crate::testcore::FakeCore>,
     method: &'static str,
     reply: Value,
@@ -134,7 +134,7 @@ async fn enter_on_a_via_machine_that_is_down_only_connects_it() {
 }
 
 /// The login terminal `t9` as the core lists it, titled `title`.
-fn publish_login_terminal(app: &mut App, rev: u64, title: &str) {
+pub(super) fn publish_login_terminal(app: &mut App, rev: u64, title: &str) {
     let mut login = term("t9");
     login.created_ms = 9;
     login.title = title.into();
@@ -146,7 +146,7 @@ fn publish_login_terminal(app: &mut App, rev: u64, title: &str) {
 
 /// Removes the login terminal, as the core does when its program ends, and
 /// returns every method hc-tui then calls.
-async fn end_login_terminal(app: &mut App) -> Vec<String> {
+pub(super) async fn end_login_terminal(app: &mut App) -> Vec<String> {
     let mut rx = operations(app);
     let (seen, mut methods) = mpsc::unbounded_channel();
     let server = tokio::spawn(async move {
