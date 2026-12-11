@@ -38,6 +38,7 @@ mod m4s5;
 mod machine_badges;
 mod machine_new_workspace;
 mod machine_placeholder;
+mod machine_reconnect_menu;
 mod machines_login;
 mod machines_popup;
 mod mouse_selection;

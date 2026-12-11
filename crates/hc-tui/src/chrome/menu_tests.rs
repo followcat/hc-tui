@@ -136,14 +136,15 @@ fn machine_items_are_the_hc_tui_extension() {
         labels(&connected),
         ["New workspace", "Rename machine", "Remove machine"]
     );
-    // A disconnected machine keeps Connect and cannot create a workspace.
+    // A disconnected machine offers Connect and Reconnect, and cannot create
+    // a workspace.
     let offline = menu(ContextMenuTarget::Machine {
         name: Some("host-a".into()),
         connected: false,
     });
     assert_eq!(
         labels(&offline),
-        ["Connect", "Rename machine", "Remove machine"]
+        ["Connect", "Reconnect", "Rename machine", "Remove machine"]
     );
 }
 

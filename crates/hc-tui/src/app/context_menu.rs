@@ -362,6 +362,9 @@ impl App {
                         machine: machine.clone(),
                     }));
                 }
+                (Some(machine), ContextMenuAction::MachineReconnect) => {
+                    self.reconnect_machine(machine.clone());
+                }
                 (Some(machine), ContextMenuAction::MachineRename) => {
                     self.machine_rename(machine.clone());
                 }

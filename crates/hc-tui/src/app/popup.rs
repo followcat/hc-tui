@@ -333,10 +333,9 @@ impl App {
     }
 
     /// A persistent float resolves against the whole window, and so does
-    /// the machines popup's login terminal (the only popup that can open
-    /// over that list), so a login URL fits on one line.
+    /// a machine login terminal, so a login URL fits on one line.
     fn popup_geometry_area(&self, persistent: bool) -> Rect {
-        if persistent || self.machines.is_some() {
+        if persistent || self.shows_machine_login() {
             self.float_area()
         } else {
             self.frame_area()
@@ -352,6 +351,7 @@ impl App {
         self.popup_gesture = None;
         if let Some(mut popup) = self.popup.take() {
             popup.pane.want(None);
+            self.machine_login_closed(&popup.terminal);
             if self.finish_worker_popup_close(&popup) {
                 return;
             }

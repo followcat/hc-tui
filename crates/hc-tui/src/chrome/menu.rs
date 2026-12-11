@@ -35,6 +35,7 @@ pub(crate) enum ContextMenuAction {
     ClosePane,
     MachineAdd,
     MachineConnect,
+    MachineReconnect,
     MachineRename,
     MachineRemove,
     MachineNewWorkspace,
@@ -200,6 +201,7 @@ impl ContextMenu {
                 connected: false,
             } => vec![
                 item("Connect", Action::MachineConnect),
+                item("Reconnect", Action::MachineReconnect),
                 item("Rename machine", Action::MachineRename),
                 item("Remove machine", Action::MachineRemove),
             ],

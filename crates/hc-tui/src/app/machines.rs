@@ -1,7 +1,8 @@
 //! hc-tui only: the machines popup (`keys.machines`). Enter or a click on a
 //! remote machine that is not online runs `hc machine login` in a popup
 //! terminal on the core's machine, then sends `machine.connect`. A `--via`
-//! machine has nothing to log in to, so it is only connected.
+//! machine has nothing to log in to, so it is only connected. The machine
+//! menu's Reconnect does the same without opening the popup.
 //!
 //! Every such state logs in, not only `needs_login`: an ssh that waits for
 //! a person (Tailscale SSH check mode) is reported as `unreachable`.
@@ -22,7 +23,6 @@ use ratatui::style::Modifier;
 pub(super) struct MachinesPopup {
     /// Held by identity, so a changing list never moves the highlight.
     pub selected: ClientEndpointId,
-    login: Option<Login>,
 }
 
 /// The title the login terminal takes when `hc machine login` fails. The
@@ -45,18 +45,25 @@ pub(super) fn login_line(machine: &str) -> String {
     )
 }
 
-/// A login terminal asked for from the popup.
-struct Login {
+/// A login terminal, from the request until it closes.
+pub(super) struct Login {
     machine: String,
     /// `None` until `terminal.run` replies.
     terminal: Option<String>,
+    /// A failed login does not connect when its terminal goes.
+    failed: bool,
+}
+
+impl Login {
+    pub(super) fn started(&self) -> bool {
+        self.terminal.is_some()
+    }
 }
 
 impl App {
     pub(super) fn open_machines(&mut self) {
         self.machines = Some(MachinesPopup {
             selected: ClientEndpointId::Local,
-            login: None,
         });
         self.sched.mark_dirty(Instant::now());
     }
@@ -105,14 +112,15 @@ impl App {
 
     /// Log in or connect the highlighted machine.
     fn activate_machine(&mut self) {
-        let Some(popup) = self.machines.as_ref() else {
-            return;
-        };
-        let action = self.machine_enter_action(&popup.selected);
-        let ClientEndpointId::Remote(machine) = popup.selected.clone() else {
-            return;
-        };
-        match action {
+        let selected = self.machines.as_ref().map(|popup| popup.selected.clone());
+        if let Some(ClientEndpointId::Remote(machine)) = selected {
+            self.reconnect_machine(machine);
+        }
+    }
+
+    /// `Enter` on `machine` in the popup, which need not be open.
+    pub(super) fn reconnect_machine(&mut self, machine: String) {
+        match self.machine_enter_action(&ClientEndpointId::Remote(machine.clone())) {
             EnterAction::LogIn => self.open_machine_login(machine),
             EnterAction::Connect => self.connect_machine(machine),
             EnterAction::Nothing => {}
@@ -138,21 +146,40 @@ impl App {
             persistent: false,
             local: true,
         };
-        if let Some(popup) = self.machines.as_mut() {
-            popup.login = Some(Login {
-                machine,
-                terminal: None,
-            });
-        }
+        // Set first: it sizes the terminal the command asks for.
+        self.machine_login = Some(Login {
+            machine,
+            terminal: None,
+            failed: false,
+        });
         self.run_custom_command(&command);
     }
 
     /// A one-shot popup terminal was created: while a login waits for its
-    /// terminal this is it, since the popup holds all other input.
+    /// terminal this is it, since a pending popup holds all input.
     pub(super) fn machine_login_started(&mut self, terminal: &str) {
-        if let Some(login) = self.machines.as_mut().and_then(|p| p.login.as_mut()) {
+        if let Some(login) = self.machine_login.as_mut() {
             login.terminal.get_or_insert_with(|| terminal.to_owned());
         }
+    }
+
+    /// Whether the one-shot popup being opened or shown is a login terminal.
+    pub(super) fn shows_machine_login(&self) -> bool {
+        self.machine_login
+            .as_ref()
+            .is_some_and(|login| match &login.terminal {
+                None => true,
+                Some(terminal) => self
+                    .popup
+                    .as_ref()
+                    .is_some_and(|popup| &popup.terminal == terminal),
+            })
+    }
+
+    fn login_on(&mut self, terminal: &str) -> Option<&mut Login> {
+        self.machine_login
+            .as_mut()
+            .filter(|login| login.terminal.as_deref() == Some(terminal))
     }
 
     /// A login that marked its terminal as failed no longer connects when
@@ -163,23 +190,24 @@ impl App {
             .inventory
             .get(terminal)
             .is_some_and(|term| term.title == LOGIN_FAILED_TITLE);
-        if let Some(popup) = self.machines.as_mut().filter(|_| failed) {
-            popup
-                .login
-                .take_if(|login| login.terminal.as_deref() == Some(terminal));
+        if let Some(login) = self.login_on(terminal) {
+            login.failed |= failed;
         }
     }
 
     /// A popup terminal's program exited: after a login, dial the machine.
     pub(super) fn machine_login_exited(&mut self, terminal: &str) {
-        let Some(popup) = self.machines.as_mut() else {
+        let Some(login) = self.login_on(terminal).filter(|login| !login.failed) else {
             return;
         };
-        if let Some(login) = popup
-            .login
-            .take_if(|login| login.terminal.as_deref() == Some(terminal))
-        {
-            self.connect_machine(login.machine);
+        let machine = login.machine.clone();
+        self.connect_machine(machine);
+    }
+
+    /// A popup terminal closed: forget its login.
+    pub(super) fn machine_login_closed(&mut self, terminal: &str) {
+        if self.login_on(terminal).is_some() {
+            self.machine_login = None;
         }
     }
 

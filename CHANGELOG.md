@@ -9,6 +9,7 @@ All notable changes to hc-tui are documented here. The format follows
 ### Added
 
 - hc-tui only: a machines popup on `prefix+m` (`keys.machines`) lists every machine with its live state. `Enter` or a click on a remote machine that is not online runs `hc machine login` in a popup terminal on the core's machine, then connects it; a failed login stays on screen until `Enter`. The terminal spans the window so a login URL stays on one line and can be copied. This covers machines that `hc` reports as unreachable while ssh waits for you, as with Tailscale SSH check mode. Machines added with `--via` are reconnected directly.
+- hc-tui only: the right-click menu of a remote machine that is not online has a `Reconnect` item, which does what `Enter` does on it in the machines popup without opening the popup.
 - hc-tui only: while hc-tui reconnects to its core, the `Local` machine row shows the retry count, for example `◐ reconnecting (3)`.
 
 ### Changed
