@@ -152,7 +152,13 @@ impl App {
             terminal: None,
             failed: false,
         });
+        let before = self.pending_actions;
         self.run_custom_command(&command);
+        // Without a submitted request (a float run in flight, a link down)
+        // no terminal will ever come for this login.
+        if self.pending_actions == before {
+            self.machine_login = None;
+        }
     }
 
     /// A one-shot popup terminal was created: while a login waits for its
