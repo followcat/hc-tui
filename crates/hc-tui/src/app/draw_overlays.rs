@@ -207,13 +207,10 @@ pub(super) fn render_overlays_and_cursor(
     }
     overlay_painted |= app.popup.is_some() || app.peek.is_some();
     app.draw_popups(buf, _now);
-    overlay_painted |= crate::app::notices::render(
-        app,
-        buf,
-        area,
-        // herdr: the card sits below the diagnostic and the banner.
-        (u16::from(!config_covered.is_empty()) + u16::from(!banner_covered.is_empty())).max(1),
-    );
+    // herdr: the card sits below the diagnostic and the banner.
+    let card_offset =
+        (u16::from(!config_covered.is_empty()) + u16::from(!banner_covered.is_empty())).max(1);
+    overlay_painted |= crate::app::notices::render(app, buf, area, card_offset);
     if let Some(bar) = mode_bar {
         for (offset, cell) in mode_bar_cells.into_iter().enumerate() {
             *buf.cell_mut((bar.x + offset as u16, bar.y))
@@ -334,7 +331,12 @@ pub(super) fn render_overlays_and_cursor(
             modal.render = rendered;
         }
     }
-    overlay_painted |= app.render_machines(buf);
+    // The machines popup dims everything painted so far, so a notice
+    // raised while it is open is drawn again above it.
+    if app.render_machines(buf) {
+        overlay_painted = true;
+        crate::app::notices::render(app, buf, area, card_offset);
+    }
     overlay_painted |= app.dialog.is_some();
     app.render_dialog(buf);
     // The global command menu hangs above the sidebar footer's `menu`
