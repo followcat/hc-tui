@@ -38,6 +38,8 @@ mod m4s5;
 mod machine_badges;
 mod machine_new_workspace;
 mod machine_placeholder;
+mod machines_login;
+mod machines_popup;
 mod mouse_selection;
 mod narrow;
 mod observer_policy_tests;

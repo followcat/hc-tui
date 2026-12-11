@@ -103,6 +103,8 @@ pub(crate) struct ShellHitMap {
     pub global_launcher: Rect,
     /// Row hit areas of the open global command menu, filled during draw.
     pub global_menu_rows: Vec<(Rect, usize)>,
+    /// Row hit areas of the open machines popup, filled during draw.
+    pub machine_rows: super::machines::MachineRows,
     /// Row hit areas of the open context menu, filled during draw.
     pub context_menu_rows: Vec<(Rect, usize)>,
     /// Hits kept apart from this flat list: the agent space headers and the

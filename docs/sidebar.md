@@ -332,6 +332,11 @@ so they never show one. A sidebar too narrow for the number leaves it out,
 and the `Local` label is clipped to make room for it. A sidebar too narrow for
 a down state's word shows `! error` instead.
 
+An unreachable machine may only be waiting for you, for example in
+[Tailscale SSH check mode](keys.md#machines). `Enter` on it in the machines
+popup runs the login. **Connect** in the [machine menu](#machine-menu) only
+dials.
+
 ## Machine menu
 
 A right-click on a machine row opens the hc-tui machine menu (the reference

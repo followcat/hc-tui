@@ -200,6 +200,7 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
         || app.dialog.is_some()
         || app.menu.is_some()
         || app.global_menu.is_some()
+        || app.machines.is_some()
         || app.navigator.is_some()
         || app.settings.is_some()
         || app.mode == Mode::Copy

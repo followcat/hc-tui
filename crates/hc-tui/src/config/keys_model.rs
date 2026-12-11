@@ -40,6 +40,7 @@ pub struct KeysConfigOverlay {
     pub detach: Option<BindingConfig>,
     pub reload_config: Option<BindingConfig>,
     pub update: Option<BindingConfig>,
+    pub machines: Option<BindingConfig>,
     pub open_notification_target: Option<BindingConfig>,
     pub previous_workspace: Option<BindingConfig>,
     pub next_workspace: Option<BindingConfig>,
@@ -114,6 +115,7 @@ pub struct KeysConfig {
     pub detach: BindingConfig,
     pub reload_config: BindingConfig,
     pub update: BindingConfig,
+    pub machines: BindingConfig,
     pub open_notification_target: BindingConfig,
     pub previous_workspace: BindingConfig,
     pub next_workspace: BindingConfig,
@@ -188,6 +190,7 @@ impl Default for KeysConfig {
             detach: BindingConfig::one("prefix+q"),
             reload_config: BindingConfig::one("prefix+shift+r"),
             update: BindingConfig::one("prefix+u"),
+            machines: BindingConfig::one("prefix+m"),
             open_notification_target: BindingConfig::one("prefix+o"),
             previous_workspace: BindingConfig::empty(),
             next_workspace: BindingConfig::empty(),
@@ -302,6 +305,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(detach);
         apply_field!(reload_config);
         apply_field!(update);
+        apply_field!(machines);
         apply_field!(open_notification_target);
         apply_field!(previous_workspace);
         apply_field!(next_workspace);

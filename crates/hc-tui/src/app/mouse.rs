@@ -133,6 +133,11 @@ impl App {
             self.sched.mark_dirty(Instant::now());
             return;
         }
+        if self.machines.is_some() {
+            self.machines_mouse(mouse);
+            self.sched.mark_dirty(Instant::now());
+            return;
+        }
         if self.menu.is_some() {
             self.menu_mouse(mouse);
             self.sched.mark_dirty(Instant::now());

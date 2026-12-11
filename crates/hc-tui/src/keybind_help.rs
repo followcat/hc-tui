@@ -246,7 +246,10 @@ pub(crate) fn keybind_help_groups(
     }
     groups.push((
         "hc-tui",
-        vec![entry(binding_label(&keybinds.update), "update")],
+        vec![
+            entry(binding_label(&keybinds.update), "update"),
+            entry(binding_label(&keybinds.machines), "machines"),
+        ],
     ));
     groups
 }
