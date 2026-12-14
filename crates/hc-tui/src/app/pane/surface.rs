@@ -15,37 +15,24 @@ impl Pane {
             live.desired_facts = Some(display);
         }
         self.push_controls();
-        let (Some(vt), Some(initial)) = (&mut self.vt, &mut self.initial) else {
-            return;
-        };
-        if let Some((width, height)) = self.host.cell_px {
-            vt.set_cell_px(width, height);
+        let mut color_error = None;
+        if let Some(vt) = &mut self.vt
+            && let Err(error) = events::apply_host_facts(vt, &mut self.initial, &self.host)
+        {
+            color_error = Some(error);
         }
-        // Start from the host baseline, never from the program's live
-        // palette: promoting an OSC override would corrupt reset targets.
-        let mut baseline = initial.clone();
-        if let Some(fg) = self.host.theme.foreground {
-            baseline.foreground = fg;
-        }
-        if let Some(bg) = self.host.theme.background {
-            baseline.background = bg;
-        }
-        for (index, color) in self.host.theme.palette.iter().enumerate() {
-            if let Some(color) = color {
-                baseline.palette[index] = *color;
+        if let State::Live(live) = &mut self.state {
+            if let Some(staging::Staging::Cold(cold)) = &mut live.staging
+                && let Err(error) =
+                    events::apply_host_facts(&mut cold.vt, &mut cold.initial, &self.host)
+                && color_error.is_none()
+            {
+                color_error = Some(error);
             }
-        }
-        if let Err(error) = vt.set_default_colors(
-            self.host.theme.foreground,
-            self.host.theme.background,
-            Some(&baseline.palette),
-        ) {
-            if let State::Live(live) = &mut self.state {
+            if let Some(error) = color_error {
                 live.vt_broken = Some(format!("host colors: {error}"));
             }
-            return;
         }
-        *initial = baseline;
     }
 
     /// The inputs `cell_style` needs: the seeded initial defaults and

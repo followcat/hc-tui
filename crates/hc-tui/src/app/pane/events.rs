@@ -180,105 +180,15 @@ impl Pane {
             self.spawn(spec, false, 0);
             return;
         }
+        if let Output::Data(bytes) = out {
+            self.on_data(&bytes, now);
+            return;
+        }
         let State::Live(live) = &mut self.state else {
             return;
         };
         match out {
-            Output::Data(bytes) => {
-                // Defensive: attach_task consumes size-holder DATA at the
-                // wire and never forwards it — a stray chunk still returns
-                // its credit here so nothing can stall the stream.
-                if live.spec.role == Role::SizeLease {
-                    if let Err(error) = live.attach.consume(bytes.len()) {
-                        live.vt_broken = Some(format!("credit: {error}"));
-                    }
-                    return;
-                }
-                if !live.paint_started {
-                    live.paint_started = true;
-                    // A warm attach continues the VT its predecessor was
-                    // feeding: the screen-only paint lands in it and the
-                    // scrollback survives the switch. Anything else builds
-                    // a fresh VT at the reply's grid.
-                    let warm = self.await_warm && self.vt.is_some();
-                    self.await_warm = false;
-                    self.warm_expect = None;
-                    if warm {
-                        // The paint replaces the screen, so the surface
-                        // cache the previous painter filled no longer
-                        // describes it; resize to the reply's grid before
-                        // the paint lands.
-                        self.render_cache = None;
-                        if let Some(vt) = self.vt.as_mut()
-                            && vt.size() != Ok(live.core_grid)
-                            && let Err(error) = vt.resize(live.core_grid.0, live.core_grid.1)
-                        {
-                            live.vt_broken = Some(format!("resize: {error}"));
-                        }
-                        self.vt_current = true;
-                    } else {
-                        let mut vt =
-                            Vt::new(live.core_grid.0, live.core_grid.1, self.scrollback_bytes);
-                        self.initial = seed_host(&mut vt, &self.host);
-                        self.render_cache = None;
-                        self.vt = Some(vt);
-                        self.vt_current = true;
-                    }
-                }
-                // A program's synchronized frame reaches the VT only when
-                // it closes: until then the pane keeps painting the last
-                // complete frame — cells and cursor.
-                sync_output::feed(&mut self.sync_output, live, &mut self.vt, &bytes, now);
-                let Some(vt) = &mut self.vt else {
-                    return;
-                };
-                // Both supported core pins serialize this mode after all
-                // keyboard/paste state (viewers.rs::paint_state). DATA
-                // chunk boundaries are not initial-paint boundaries — and
-                // a core that omits `?9001` releases on the bounded
-                // fallback instead of holding the gate forever.
-                let released = live.paint_gate.feed(&bytes, now);
-                if let Some(end) = released {
-                    if matches!(end, paint_gate::GateEnd::Fallback) {
-                        live.paint_fallback = Some(paint_gate::PAINT_FALLBACK_REASON);
-                    }
-                    if vt.size() != Ok(live.core_grid)
-                        && let Err(error) = vt.resize(live.core_grid.0, live.core_grid.1)
-                    {
-                        live.vt_broken = Some(format!("resize: {error}"));
-                    }
-                }
-                if let Err(e) = live.attach.consume(bytes.len()) {
-                    live.vt_broken = Some(format!("credit: {e}"));
-                }
-                let bells = vt.take_bell_count();
-                // A paint redraws state. Only live output is a program copying.
-                let mut clipboard = vt.take_clipboard_writes();
-                if live.paint_gate.await_paint()
-                    || matches!(released, Some(paint_gate::GateEnd::Fallback))
-                {
-                    clipboard.clear();
-                }
-                match vt.take_replies() {
-                    // An observer never sends — but the reply buffer
-                    // must still be drained or it overflows and marks
-                    // the VT broken.
-                    Ok(replies) if !replies.is_empty() => {
-                        if live.spec.role == Role::Active {
-                            self.push_reply(replies)
-                        }
-                    }
-                    Ok(_) => {}
-                    // Whole replies were dropped — the program's
-                    // pending queries go unanswered; say so.
-                    Err(e) => live.vt_broken = Some(format!("replies: {e}")),
-                }
-                self.pending_bells = self.pending_bells.saturating_add(bells);
-                self.pending_clipboard.extend(clipboard);
-                // Fresh VT built: input queued for this incarnation
-                // encodes now — once, under the fresh modes.
-                self.flush_pending();
-            }
+            Output::Data(_) => unreachable!("handled above"),
             Output::Resize { cols, rows } => {
                 // Core grid news ahead of replacement paint — apply it
                 // before the bytes arrive.
@@ -360,15 +270,44 @@ impl Pane {
     }
 }
 
+/// Applies late probed host facts to an existing VT and its host baseline.
+/// libghostty preserves program OSC overrides until the program resets them.
+pub(super) fn apply_host_facts(
+    vt: &mut Vt,
+    initial: &mut Option<hc_vt::Colors>,
+    host: &HostFacts,
+) -> Result<(), hc_vt::Error> {
+    let Some(initial) = initial.as_mut() else {
+        return Ok(());
+    };
+    if let Some((width, height)) = host.cell_px {
+        vt.set_cell_px(width, height);
+    }
+    let mut baseline = initial.clone();
+    if let Some(fg) = host.theme.foreground {
+        baseline.foreground = fg;
+    }
+    if let Some(bg) = host.theme.background {
+        baseline.background = bg;
+    }
+    for (index, color) in host.theme.palette.iter().enumerate() {
+        if let Some(color) = color {
+            baseline.palette[index] = *color;
+        }
+    }
+    vt.set_default_colors(
+        host.theme.foreground,
+        host.theme.background,
+        Some(&baseline.palette),
+    )?;
+    *initial = baseline;
+    Ok(())
+}
+
 /// Seeds a fresh VT with the probed host facts — the cell pixel pitch
 /// for XTWINOPS answers and the host's default colors so a program's
-/// `CellColor::Default` resolves against the host palette. The host's
-/// `OSC 4` answers overlay the VT's *built-in* palette (like the
-/// reference's `apply_host_terminal_theme`), and the post-seed colors
-/// are returned for the pane's `initial` baseline.
-fn seed_host(vt: &mut Vt, host: &crate::host::HostFacts) -> Option<hc_vt::Colors> {
-    // Source client/terminal_geometry.rs uses 8x16 only as a local fallback.
-    // It is never promoted into a measured attach Display.cell fact.
+/// `CellColor::Default` resolves against the host palette.
+pub(super) fn seed_host(vt: &mut Vt, host: &crate::host::HostFacts) -> Option<hc_vt::Colors> {
     let (w, h) = host.cell_px.unwrap_or((8, 16));
     vt.set_cell_px(w, h);
     let palette = vt

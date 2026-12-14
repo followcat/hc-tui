@@ -24,6 +24,25 @@ fn visible_pane_event(pane: &mut pane::Pane, event: PaneEv, now: Instant) -> boo
             pane.on_event(event, now);
             (pane.input_backlog(), pane.notice().is_some()) != before
         }
+        PaneEv::Out {
+            out: Output::Data(_),
+            ..
+        } => {
+            let before = (
+                pane.is_painted(),
+                pane.vt_ref().map(hc_vt::Vt::id),
+                pane.notice().is_some(),
+                pane.has_vt_error(),
+            );
+            pane.on_event(event, now);
+            let after = (
+                pane.is_painted(),
+                pane.vt_ref().map(hc_vt::Vt::id),
+                pane.notice().is_some(),
+                pane.has_vt_error(),
+            );
+            !pane.is_staging_paint() || before != after
+        }
         _ => {
             pane.on_event(event, now);
             true

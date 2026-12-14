@@ -212,6 +212,9 @@ mod recovery_tests;
 #[path = "paint_fallback_tests.rs"]
 mod paint_fallback_tests;
 
+#[path = "paint_staging_tests.rs"]
+mod paint_staging_tests;
+
 #[path = "generation_tests.rs"]
 mod generation_tests;
 

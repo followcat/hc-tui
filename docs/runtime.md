@@ -66,6 +66,18 @@ evicted past the LRU drops its attach immediately — it receives zero
 background feeds while evicted — and a revisit opens a fresh observe attach
 that repaints from core history.
 
+Initial paints are staged atomically until the core's `?9001h/l` mode barrier
+arrives (or the bounded fallback releases). A cold attach builds its replacement
+VT offscreen so neither a newly opened pane nor a retained reconnect screen
+streams historical scrollback lines or intermediate clears across the display,
+and a core-prefixed warm screen repaint (`\x18\x1b[!p…`) buffers across chunk
+boundaries before landing in the continued VT. While a cold history replay
+(`history > 0`, leading `\x18\x1b[!p`) streams chunks, the paint gate scales
+its byte budget with `scrollback_limit_bytes` (clamped between 4 MiB and
+32 MiB) and refreshes its 200 ms idle deadline up to a 5 s ceiling, while
+screen-only paints and non-core streams keep the tighter 256 KiB / 200 ms
+fallback.
+
 The allocated pane grid and rendered inner rectangle share one geometry.
 When the authoritative core grid persistently differs, a source-style
 notice offers a click to take control. Core does not identify the other

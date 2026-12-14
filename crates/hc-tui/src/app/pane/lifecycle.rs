@@ -66,6 +66,7 @@ impl Pane {
         let (out, out_rx) = mpsc::channel(OUT_QUEUE);
         let paced = self.pacing.subscribe();
         self.sync_pacing();
+        let requested_history = params.history;
         let task = tokio::spawn(tasks::attach_task_paced(
             open, params, spec.role, generation, ev, paced,
         ));
@@ -78,6 +79,7 @@ impl Pane {
             attempts,
             resumed,
             requested_grid: (cols, rows),
+            requested_history,
         };
     }
 
