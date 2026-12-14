@@ -89,6 +89,7 @@ async fn setup_harness(documents: Vec<String>, connect_fails: bool) -> Harness {
                 "machine.list",
                 "machine.connect",
                 "terminal.list",
+                "terminal.run",
             ],
             &[],
         )
@@ -130,6 +131,14 @@ async fn setup_harness(documents: Vec<String>, connect_fails: bool) -> Harness {
                     assert_eq!(req["params"], json!({"machine": "host-b"}));
                     connected_srv.store(true, Ordering::SeqCst);
                     json!({})
+                }
+                // The login terminal. Its `hc machine login` connects.
+                Some("terminal.run") => {
+                    connected_srv.store(true, Ordering::SeqCst);
+                    let mut term = testcore::minimal_terminal();
+                    term["address"] = json!("t9");
+                    term["created_ms"] = json!(9);
+                    term
                 }
                 Some("terminal.list") => json!({"terminals": []}),
                 _ => json!({}),
@@ -301,4 +310,24 @@ async fn stale_machine_connected_for_different_core_does_not_refresh_machines() 
         endpoint_status(&harness.app, "host-b"),
         ClientEndpointStatus::Attention
     );
+}
+
+#[tokio::test]
+async fn closing_the_login_terminal_refreshes_machines() {
+    let mut harness = setup_harness(vec![], false).await;
+    harness.app.log_in_or_connect("host-b".into());
+    while harness.app.pending_actions > 0 {
+        let outcome = App::operation_result(&mut harness.app.operations).await;
+        harness.app.on_operation(outcome);
+    }
+    assert!(harness.app.popup.is_some(), "login terminal");
+
+    harness.app.close_popup();
+    testcore::await_view(&harness.app.watcher, |v| {
+        v.machines
+            .as_ref()
+            .is_some_and(|m| m[0].state == "connected")
+    })
+    .await;
+    assert_eq!(harness.list_calls.load(Ordering::SeqCst), 2);
 }

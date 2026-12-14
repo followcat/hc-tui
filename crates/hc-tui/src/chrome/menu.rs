@@ -35,7 +35,7 @@ pub(crate) enum ContextMenuAction {
     ClosePane,
     MachineAdd,
     MachineConnect,
-    MachineReconnect,
+    MachineLogIn,
     MachineRename,
     MachineRemove,
     MachineNewWorkspace,
@@ -74,12 +74,13 @@ pub(crate) enum ContextMenuTarget {
     /// `None` is the Local row; `Some(name)` a `machine.list` entry.
     /// `connected` decides whether the row offers New workspace and hides
     /// the Connect item, which does nothing on a connected machine.
-    /// `can_reconnect` is false while hc-tui's own link to the core is down,
-    /// when every remote reads as down whatever its real state.
+    /// `can_log_in` is true where an interactive login applies: a remote
+    /// machine that is down and was not added with `--via`, while hc-tui's
+    /// own link to the core is up.
     Machine {
         name: Option<String>,
         connected: bool,
-        can_reconnect: bool,
+        can_log_in: bool,
     },
     /// hc-tui extension: the agent row menu (parity.md).
     Agent {
@@ -218,11 +219,11 @@ impl ContextMenu {
             ContextMenuTarget::Machine {
                 name: Some(_),
                 connected: false,
-                can_reconnect,
+                can_log_in,
             } => {
                 let mut items = vec![item("Connect", Action::MachineConnect)];
-                if *can_reconnect {
-                    items.push(item("Reconnect", Action::MachineReconnect));
+                if *can_log_in {
+                    items.push(item("Log in", Action::MachineLogIn));
                 }
                 items.extend([
                     item("Rename machine", Action::MachineRename),

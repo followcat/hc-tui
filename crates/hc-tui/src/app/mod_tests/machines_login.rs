@@ -1,13 +1,13 @@
 //! hc-tui only: `Enter` or a click in the machines popup runs `hc machine
-//! login` in a popup terminal for a remote machine that is not online, and
-//! connects it when that succeeds. A `--via` machine is only connected.
+//! login`, which also connects, in a popup terminal for a remote machine that
+//! is not online. A `--via` machine is only connected.
 use super::endpoint_nav::{app_multi, remote, spaced_term};
 use super::floats::{core_id, run_reply, settle};
 use super::m4s2::{operations, pending};
 use super::machines_popup::{fleet, open_popup, press, rows, select, selected};
 use super::*;
 use crate::app::input::{MouseButton, MouseEventKind};
-use crate::app::machines::{LOGIN_FAILED_TITLE, login_line};
+use crate::app::machines::login_line;
 use crate::sidebar::fixture::{machine, term};
 use hc_vt::{Key, Mods};
 use serde_json::{Value, json};
@@ -95,13 +95,11 @@ async fn the_login_terminal_is_wide_enough_to_keep_a_url_on_one_line() {
     // At 80x24, over the sidebar: the pane area alone would give about 50.
     let params = start_login(&mut app, 3).await;
     assert_eq!(params["size"]["cols"], 77, "{params}");
-    // Drawing refits the popup; it must not shrink back, also once failed.
-    for title in ["ssh", LOGIN_FAILED_TITLE] {
-        publish_login_terminal(&mut app, 2, title);
-        draw_to(&mut app, 80, 24);
-        let popup = app.popup.as_ref().expect("login terminal");
-        assert_eq!(popup.pane.allocated_size().0, 77, "{title}");
-    }
+    // Drawing refits the popup; it must not shrink back.
+    publish_login_terminal(&mut app, 2);
+    draw_to(&mut app, 80, 24);
+    let popup = app.popup.as_ref().expect("login terminal");
+    assert_eq!(popup.pane.allocated_size().0, 77);
 }
 
 #[tokio::test]
@@ -148,11 +146,10 @@ async fn enter_on_a_via_machine_that_is_down_only_connects_it() {
     }
 }
 
-/// The login terminal `t9` as the core lists it, titled `title`.
-pub(super) fn publish_login_terminal(app: &mut App, rev: u64, title: &str) {
+/// The login terminal `t9` as the core lists it.
+pub(super) fn publish_login_terminal(app: &mut App, rev: u64) {
     let mut login = term("t9");
     login.created_ms = 9;
-    login.title = title.into();
     app.view
         .inventory_mut()
         .replace(rev, vec![spaced_term("t1", "one"), login]);
@@ -188,55 +185,80 @@ pub(super) async fn end_login_terminal(app: &mut App) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn when_the_login_succeeds_it_connects_and_the_popup_returns() {
+async fn closing_the_login_terminal_returns_to_the_popup_without_connecting() {
     let mut app = fleet();
     start_login(&mut app, 3).await;
-    publish_login_terminal(&mut app, 2, "ssh");
+    publish_login_terminal(&mut app, 2);
     assert!(app.popup.is_some());
 
-    let methods = end_login_terminal(&mut app).await;
-    assert!(
-        methods.contains(&"machine.connect".to_owned()),
-        "{methods:?}"
-    );
-    assert!(app.popup.is_none());
-    assert_eq!(selected(&app), remote("host-c"));
-    assert_eq!(rows(&mut app).len(), 5);
-}
-
-#[tokio::test]
-async fn a_failed_login_stays_open_and_does_not_connect_when_closed() {
-    let mut app = fleet();
-    start_login(&mut app, 3).await;
-    publish_login_terminal(&mut app, 2, LOGIN_FAILED_TITLE);
-    assert!(app.popup.is_some(), "the output stays readable");
-
+    // `hc machine login` has already connected the machine.
     let methods = end_login_terminal(&mut app).await;
     assert!(
         !methods.contains(&"machine.connect".to_owned()),
         "{methods:?}"
     );
     assert!(app.popup.is_none());
+    assert!(app.machine_login.is_none());
     assert_eq!(selected(&app), remote("host-c"));
+    assert_eq!(rows(&mut app).len(), 5);
 }
 
-/// Runs the login line under `sh` with a stand-in `hc` that prints its
-/// arguments and exits `status`; stdin is one Enter.
+#[tokio::test]
+async fn a_tab_switch_keeps_the_login_terminal() {
+    let mut app = fleet();
+    start_login(&mut app, 3).await;
+    publish_login_terminal(&mut app, 2);
+
+    // Another client moves the focus, or the tab under the popup closes.
+    app.projection.snapshot.focused_tab_id = Some("tab-b".into());
+    app.reconcile_popups();
+    assert!(app.popup.is_some());
+}
+
+#[tokio::test]
+async fn committed_text_goes_to_the_login_terminal() {
+    let mut app = fleet();
+    start_login(&mut app, 3).await;
+    // Unlisted, the popup's pane refuses input.
+    publish_login_terminal(&mut app, 2);
+    app.host_reports_all_keys = true;
+    let mut key = input::TerminalKey::new(hc_vt::KeyInput {
+        key: Key::Char('界'),
+        mods: Mods::NONE,
+        action: hc_vt::Action::Press,
+    });
+    key.text_commit = Some("界".into());
+    key.vt_bytes = "界".into();
+
+    assert_eq!(app.host_text_commit(&key).as_deref(), Some("界"));
+    app.on_key(key, 80);
+    let popup = app.popup.as_ref().expect("login terminal");
+    assert_eq!(popup.pane.pending_encoded(), "界".as_bytes());
+    assert!(app.pane.pending_encoded().is_empty());
+}
+
+/// Runs the login line under `sh` with `stub` standing in for `hc`; stdin
+/// is one Enter.
 #[cfg(unix)]
-fn run_login_line(machine: &str, status: u8) -> String {
+fn run_login_line(machine: &str, stub: &str, env: &[(&str, &str)]) -> String {
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
     use std::process::{Command, Stdio};
-    let dir = std::env::temp_dir().join(format!("hctui-login-{}-{status}", std::process::id()));
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static RUNS: AtomicUsize = AtomicUsize::new(0);
+    let run = RUNS.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("hctui-login-{}-{run}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let hc = dir.join("hc");
-    let stub = format!("#!/bin/sh\nprintf '[%s]' \"$@\"\nexit {status}\n");
-    std::fs::write(&hc, stub).unwrap();
+    std::fs::write(&hc, format!("#!/bin/sh\n{stub}\n")).unwrap();
     std::fs::set_permissions(&hc, std::fs::Permissions::from_mode(0o755)).unwrap();
     let path = std::env::var("PATH").unwrap();
     let mut child = Command::new("sh")
         .args(["-c", &login_line(machine)])
         .env("PATH", format!("{}:{path}", dir.display()))
+        .env_remove("HC_SOCKET")
+        .env_remove("HC_TERMINAL_SOCKET")
+        .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -252,16 +274,27 @@ fn run_login_line(machine: &str, status: u8) -> String {
 #[test]
 fn the_login_line_passes_the_name_through_unchanged() {
     let name = r#"a'; echo injected; '$(id) \x"#;
-    assert_eq!(run_login_line(name, 0), format!("[machine][login][{name}]"));
+    let output = run_login_line(name, r#"printf '[%s]' "$@""#, &[]);
+    assert_eq!(output, format!("[machine][login][{name}]"));
 }
 
 #[cfg(unix)]
 #[test]
-fn only_a_failed_login_marks_the_terminal_and_waits() {
-    let output = run_login_line("host-b", 1);
-    assert!(
-        output.contains(&format!("\x1b]2;{LOGIN_FAILED_TITLE}\x07")),
-        "{output:?}"
-    );
-    assert!(output.contains("Press Enter to close"), "{output:?}");
+fn the_login_targets_the_session_of_its_terminal() {
+    let socket =
+        |env: &[(&str, &str)]| run_login_line("host-b", r#"printf %s "${HC_SOCKET-unset}""#, env);
+    let terminal = ("HC_TERMINAL_SOCKET", "/run/scratch/hc.sock");
+    assert_eq!(socket(&[terminal]), "/run/scratch/hc.sock");
+    let chosen = ("HC_SOCKET", "/run/other/hc.sock");
+    assert_eq!(socket(&[terminal, chosen]), "/run/other/hc.sock");
+    assert_eq!(socket(&[("HC_TERMINAL_SOCKET", "")]), "unset");
+    assert_eq!(socket(&[]), "unset");
+}
+
+#[cfg(unix)]
+#[test]
+fn only_a_failed_login_waits_on_screen() {
+    let failed = run_login_line("host-b", "exit 1", &[]);
+    assert!(failed.contains("Press Enter to close"), "{failed:?}");
+    assert_eq!(run_login_line("host-b", "exit 0", &[]), "");
 }

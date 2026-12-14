@@ -341,7 +341,7 @@ state's words shows `! error` instead.
 
 An unreachable machine may only be waiting for you, for example in
 [Tailscale SSH check mode](keys.md#machines). `Enter` on it in the machines
-popup, or **Reconnect** in the [machine menu](#machine-menu), runs the login.
+popup, or **Log in** in the [machine menu](#machine-menu), runs the login.
 **Connect** in that menu only dials.
 
 ## Machine menu
@@ -357,13 +357,13 @@ which would do nothing; a disconnected machine keeps it and cannot create a
 workspace. `Rename machine` and `Remove machine` stay on every remote row,
 and `Local` keeps `Add machine`.
 
-hc-tui only: a remote machine that is not online also offers **Reconnect**,
-unless hc-tui's own link to the core is down.
-It does what `Enter` does on that machine in the
+hc-tui only: a remote machine that is not online also offers **Log in**,
+unless it was added with `--via` (**Connect** covers those) or hc-tui's own
+link to the core is down. It does what `Enter` does on that machine in the
 [machines popup](keys.md#machines), without opening the popup: it runs the
-login in a popup terminal and connects the machine when that succeeds, or for a
-`--via` machine only connects it. A successful login closes the terminal and
-puts you back where you were; a failed one stays open until you press `Enter`.
+login in a popup terminal, and `hc machine login` connects the machine. A
+successful login closes the terminal and puts you back where you were; a failed
+one stays open until you press `Enter`.
 
 The `new workspace` action (binding and the `+ new` footer row, and the
 mobile switcher's new-workspace row) creates on the active machine. When the

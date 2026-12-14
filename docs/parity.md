@@ -643,7 +643,7 @@ Everything else on the compared surfaces still diffs normally.
   these as Attention.
 - **Machines popup (hc-tui only).** `prefix+m` lists the machines and runs
   `hc machine login` for the one picked when it is not online (`--via`
-  machines are only reconnected); the reference has no such surface. See
+  machines are only connected); the reference has no such surface. See
   [keys](keys.md#machines).
 - **Machine context menu and dialogs.** The reference TUI has no machine
   management surface: a right-click on a machine row falls through its
@@ -651,8 +651,9 @@ Everything else on the compared surfaces still diffs normally.
   offers `New workspace` and `Add machine`; a connected remote row offers
   `New workspace`, `Rename machine` and `Remove machine`; a disconnected one
   offers `Connect` in place of `New workspace`, since Connect does nothing on
-  a machine that is already connected, plus `Reconnect`, which acts like
-  `Enter` on it in the machines popup without opening the popup. `New workspace` creates on that
+  a machine that is already connected, plus `Log in` (not on a `--via`
+  machine), which acts like `Enter` on it in the machines popup without
+  opening the popup. `New workspace` creates on that
   machine (home or default cwd, like the `new workspace` action) so a
   workspace can be made on any connected machine, including an empty one.
   Add/Rename use the shared rename-dialog surface, Remove the shared confirm

@@ -331,6 +331,8 @@ impl App {
     pub(super) fn send_committed_text(&mut self, text: Vec<u8>) {
         if let Some(pane) = self.worker_popup_pane() {
             pane.input_encoded(text);
+        } else if self.popup.is_some() && self.shows_machine_login() {
+            self.popup_text(text);
         } else {
             self.reset_displayed_scroll();
             self.pane.input_encoded(text);

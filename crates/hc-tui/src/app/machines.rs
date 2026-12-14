@@ -1,8 +1,8 @@
 //! hc-tui only: the machines popup (`keys.machines`). Enter or a click on a
 //! remote machine that is not online runs `hc machine login` in a popup
-//! terminal on the core's machine, then sends `machine.connect`. A `--via`
-//! machine has nothing to log in to, so it is only connected. The machine
-//! menu's Reconnect does the same without opening the popup.
+//! terminal on the core's machine; that command also connects. A `--via`
+//! machine has nothing to log in to, so it is only sent `machine.connect`.
+//! The machine menu's Log in does what Enter does without opening the popup.
 //!
 //! Every such state logs in, not only `needs_login`: an ssh that waits for
 //! a person (Tailscale SSH check mode) is reported as `unreachable`.
@@ -25,33 +25,26 @@ pub(super) struct MachinesPopup {
     pub selected: ClientEndpointId,
 }
 
-/// The title the login terminal takes when `hc machine login` fails. The
-/// core drops the exit code along with the terminal, so this is how the
-/// client learns not to connect.
-pub(super) const LOGIN_FAILED_TITLE: &str = "hc-tui: login failed";
-
-/// The shell line of the login terminal. A failed login stays on screen
+/// What the login terminal runs under `sh`. A failed login stays on screen
 /// until Enter or `Ctrl+C`; `trap` keeps a `Ctrl+C` that interrupts the
-/// login from closing it, and `stty`/`dd`
-/// discard keys typed during the login, so an early Enter does not. `sh -c`
-/// because the core's shell need not be POSIX.
+/// login from closing it, and `stty`/`dd` discard keys typed during the
+/// login, so an early Enter does not. The terminal's environment names the
+/// core's socket only as `HC_TERMINAL_SOCKET`, which `hc` does not read.
+const LOGIN_SCRIPT: &str = r#"trap : INT; [ -n "$HC_TERMINAL_SOCKET" ] && export HC_SOCKET="${HC_SOCKET:-$HC_TERMINAL_SOCKET}"; hc machine login "$1" || { tty=$(stty -g 2>/dev/null) && { stty -icanon min 0 time 0; dd bs=4096 count=1; stty "$tty"; } >/dev/null 2>&1; printf "\nLogin failed. Press Enter to close.\n"; read -r _; }"#;
+
+/// The shell line of the login terminal. `sh -c` because the core's shell
+/// need not be POSIX.
 pub(super) fn login_line(machine: &str) -> String {
-    let script = format!(
-        r#"trap : INT; hc machine login "$1" || {{ tty=$(stty -g 2>/dev/null) && {{ stty -icanon min 0 time 0; dd bs=4096 count=1; stty "$tty"; }} >/dev/null 2>&1; printf "\033]2;{LOGIN_FAILED_TITLE}\007\nLogin failed. Press Enter to close.\n"; read -r _; }}"#
-    );
     format!(
-        "sh -c '{script}' sh {}",
+        "sh -c '{LOGIN_SCRIPT}' sh {}",
         super::creation::shell_quote(machine)
     )
 }
 
 /// A login terminal, from the request until it closes.
 pub(super) struct Login {
-    machine: String,
     /// `None` until `terminal.run` replies.
     terminal: Option<String>,
-    /// A failed login does not connect when its terminal goes.
-    failed: bool,
 }
 
 impl Login {
@@ -88,14 +81,14 @@ impl App {
     /// True while hc-tui's own stream and rpc links to the core are up. When
     /// either is down the projection reads every remote as reconnecting or
     /// attention, so no remote's state says it needs a login.
-    pub(super) fn core_link_online(&self) -> bool {
+    fn core_link_online(&self) -> bool {
         use crate::project::cache::{rpc_offline, stream_offline};
         !stream_offline(&self.view) && !rpc_offline(&self.view)
     }
 
     /// What Enter does on `id`. Local, an online machine and any machine
     /// while the core link is down have nothing to do.
-    fn machine_enter_action(&self, id: &ClientEndpointId) -> EnterAction {
+    pub(super) fn machine_enter_action(&self, id: &ClientEndpointId) -> EnterAction {
         let ClientEndpointId::Remote(machine) = id else {
             return EnterAction::Nothing;
         };
@@ -121,18 +114,18 @@ impl App {
         }
     }
 
-    /// Log in or connect the highlighted machine.
+    /// Enter on the highlighted machine.
     fn activate_machine(&mut self) {
         let selected = self.machines.as_ref().map(|popup| popup.selected.clone());
         if let Some(ClientEndpointId::Remote(machine)) = selected {
-            self.reconnect_machine(machine);
+            self.log_in_or_connect(machine);
         }
     }
 
-    /// `Enter` on `machine` in the popup, which need not be open.
-    pub(super) fn reconnect_machine(&mut self, machine: String) {
+    /// Enter in the popup, and Log in in the machine menu.
+    pub(super) fn log_in_or_connect(&mut self, machine: String) {
         match self.machine_enter_action(&ClientEndpointId::Remote(machine.clone())) {
-            EnterAction::LogIn => self.open_machine_login(machine),
+            EnterAction::LogIn => self.open_machine_login(&machine),
             EnterAction::Connect => self.connect_machine(machine),
             EnterAction::Nothing => {}
         }
@@ -142,13 +135,12 @@ impl App {
         self.submit_action(Action::Machine(MachineOp::Connect { machine }));
     }
 
-    /// A `machine = "local"` popup command: it runs on the core's machine,
-    /// where `HC_SESSION` and `HC_SOCKET` already name the core's session.
-    fn open_machine_login(&mut self, machine: String) {
+    /// A `machine = "local"` popup command: it runs on the core's machine.
+    fn open_machine_login(&mut self, machine: &str) {
         let command = CustomCommandKeybind {
             bindings: Default::default(),
             label: "machine login".into(),
-            command: login_line(&machine),
+            command: login_line(machine),
             action: CustomCommandAction::Popup,
             description: None,
             // A wrapped URL copies with line breaks in it.
@@ -158,11 +150,7 @@ impl App {
             local: true,
         };
         // Set first: it sizes the terminal the command asks for.
-        self.machine_login = Some(Login {
-            machine,
-            terminal: None,
-            failed: false,
-        });
+        self.machine_login = Some(Login { terminal: None });
         let before = self.pending_actions;
         self.run_custom_command(&command);
         // Without a submitted request (a float run in flight, a link down)
@@ -193,38 +181,14 @@ impl App {
             })
     }
 
-    fn login_on(&mut self, terminal: &str) -> Option<&mut Login> {
-        self.machine_login
-            .as_mut()
-            .filter(|login| login.terminal.as_deref() == Some(terminal))
-    }
-
-    /// A login that marked its terminal as failed no longer connects when
-    /// the terminal goes.
-    pub(super) fn watch_machine_login(&mut self, terminal: &str) {
-        let failed = self
-            .view
-            .inventory
-            .get(terminal)
-            .is_some_and(|term| term.title == LOGIN_FAILED_TITLE);
-        if let Some(login) = self.login_on(terminal) {
-            login.failed |= failed;
-        }
-    }
-
-    /// A popup terminal's program exited: after a login, dial the machine.
-    pub(super) fn machine_login_exited(&mut self, terminal: &str) {
-        let Some(login) = self.login_on(terminal).filter(|login| !login.failed) else {
-            return;
-        };
-        let machine = login.machine.clone();
-        self.connect_machine(machine);
-    }
-
-    /// A popup terminal closed: forget its login.
+    /// A popup terminal closed. After a login, only the machine list is out
+    /// of date: `hc machine login` connects before it exits.
     pub(super) fn machine_login_closed(&mut self, terminal: &str) {
-        if self.login_on(terminal).is_some() {
-            self.machine_login = None;
+        let closed = self
+            .machine_login
+            .take_if(|login| login.terminal.as_deref() == Some(terminal));
+        if closed.is_some() {
+            self.watcher.refresh_machines();
         }
     }
 

@@ -325,6 +325,19 @@ impl Pane {
     /// Test-only: a semantic paste is queued for the wire — controls
     /// may sit ahead of it, so the whole queue is scanned.
     #[cfg(test)]
+    pub(crate) fn pending_encoded(&self) -> Vec<u8> {
+        self.pending
+            .iter()
+            .filter_map(|item| match item {
+                Pending::Encoded(bytes, ..) => Some(bytes.as_slice()),
+                _ => None,
+            })
+            .flatten()
+            .copied()
+            .collect()
+    }
+
+    #[cfg(test)]
     pub(crate) fn pending_has_paste(&self) -> bool {
         self.pending
             .iter()

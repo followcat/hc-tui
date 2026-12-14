@@ -294,13 +294,18 @@ impl App {
             role: Role::Active,
         }));
         pane.on_view(&self.view);
+        // A machine login is not about the tab under it, so no tab switch
+        // ends it. Asked before the login learns its terminal.
+        let owner_tab = (!self.shows_machine_login())
+            .then(|| self.projection.snapshot.focused_tab_id.clone())
+            .flatten();
         self.machine_login_started(&terminal);
         self.popup = Some(PopupState {
             pane,
             terminal,
             width: pending.width,
             height: pending.height,
-            owner_tab: self.projection.snapshot.focused_tab_id.clone(),
+            owner_tab,
             persistent: false,
             key: None,
             created_ms,
@@ -397,13 +402,7 @@ impl App {
             } else {
                 let owner_gone = popup.owner_tab.is_some()
                     && popup.owner_tab != self.projection.snapshot.focused_tab_id;
-                let finished = super::worker_popup::finished(&self.view, popup);
-                let terminal = popup.terminal.clone();
-                self.watch_machine_login(&terminal);
-                if lost {
-                    self.machine_login_exited(&terminal);
-                }
-                if owner_gone || lost || finished {
+                if owner_gone || lost || super::worker_popup::finished(&self.view, popup) {
                     self.close_popup();
                 }
             }

@@ -51,7 +51,7 @@ saying so. No display, no tool or a hung clipboard owner means the notice tells 
 `hc machine add` connects a core to other machines over SSH. Their terminals appear in the same sidebar, grouped by
 machine. Manage them on the core with `hc machine add|ls|login|rename|rm`. hc-tui doesn't add machines for you on
 the command line, but its [machines popup](keys.md#machines) (`Ctrl+B m`, hc-tui only) runs `hc machine login` for a
-machine that isn't online, and reconnects one added with `--via`.
+machine that isn't online, and connects one added with `--via`.
 
 A machine behind Tailscale SSH check mode shows as unreachable, not as needing a login, because ssh waits for you to
 open a URL and `hc` gives up first. Open the popup and press `Enter` on it to see the URL.
