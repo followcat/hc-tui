@@ -67,11 +67,8 @@ impl App {
                             navigator.filter = None;
                             navigator.selected = None;
                         }
-                    } else if self.settings.is_some()
-                        || self.update_modal.is_some()
-                        || (self.machines.is_some() && self.popup.is_none())
-                    {
-                        // Neither overlay has a text field — eat it.
+                    } else if self.overlay_eats_text() {
+                        // Non-text modal overlays eat paste while open.
                     } else if self.popup_paste(&text) {
                         // The popup terminal owns paste while open.
                     } else if self.peek.is_some() {
@@ -96,11 +93,8 @@ impl App {
                         navigator.filter = None;
                         navigator.selected = None;
                     }
-                } else if self.settings.is_some()
-                    || self.update_modal.is_some()
-                    || (self.machines.is_some() && self.popup.is_none())
-                {
-                    // Neither overlay has a text field — eat it.
+                } else if self.overlay_eats_text() {
+                    // Non-text modal overlays eat IME text while open.
                 } else if self.popup_text(text.clone().into_bytes()) {
                     // The popup terminal owns IME text while open.
                 } else if self.peek.is_some() {
@@ -121,6 +115,19 @@ impl App {
         }
     }
 
+    /// Overlays with no text field that sit over the pane (when no popup
+    /// terminal is on top) and must swallow paste and IME/committed text
+    /// rather than leaking it to the pane behind.
+    fn overlay_eats_text(&self) -> bool {
+        self.settings.is_some()
+            || self.update_modal.is_some()
+            || (self.popup.is_none()
+                && (self.popup_pending.is_some()
+                    || self.machines.is_some()
+                    || self.menu.is_some()
+                    || self.global_menu.is_some()))
+    }
+
     /// Derived from herdr src/client/shell/input.rs `host_text_commit`
     /// (Apache-2.0): while the host reports every key as an escape
     /// code, plain arriving text is an IME/compose commit — forward it
@@ -133,8 +140,8 @@ impl App {
             || self.help
             || self.dialog.is_some()
             || self.navigator.is_some()
-            || self.settings.is_some()
-            || (self.machines.is_some() && self.popup.is_none())
+            || self.overlay_eats_text()
+            || (self.popup.is_none() && self.peek.is_some())
         {
             return None;
         }

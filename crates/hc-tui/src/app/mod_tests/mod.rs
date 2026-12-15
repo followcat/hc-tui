@@ -49,6 +49,7 @@ mod page_keys;
 mod pane_cache;
 mod pane_exit_focus;
 mod peek_keep;
+mod popup_text_commit;
 mod preferences;
 mod reload;
 mod remote_children;

@@ -15,6 +15,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 - hc-tui only: a remote machine that is down now shows its state in the sidebar, for example `! needs login` or `· unreachable` in grey, instead of `! error`.
 
+### Fixed
+
+- Route host-committed input-method text (`host_text_commit` under Kitty report-all) to any open popup terminal (ephemeral one-shot popups and persistent floats, not only worker and machine-login popups), and stop committed text or paste from leaking through non-text modal overlays (`popup_pending`, `peek`, context/global menus, update modal) to the pane behind.
+
 ## 0.1.34 — 2026-12-14
 
 ### Added

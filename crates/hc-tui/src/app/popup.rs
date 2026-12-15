@@ -460,6 +460,9 @@ impl App {
             self.clear_popup_selection();
         }
         if let Some(popup) = self.popup.as_mut() {
+            if let Some(vt) = popup.pane.vt() {
+                vt.scroll_to_bottom();
+            }
             popup.pane.input_encoded(bytes);
             return true;
         }
