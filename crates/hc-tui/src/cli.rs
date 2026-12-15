@@ -375,6 +375,7 @@ pub async fn run_options(
         platform,
     )
     .map_err(|e| format!("endpoint: {e}"))?;
+    crate::nesting::check(env, &endpoint)?;
     run(&endpoint, env).await
 }
 

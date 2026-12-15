@@ -42,6 +42,12 @@ specific core that you manage yourself.
 
 ## Inside the UI
 
+- **`hc-tui is already running inside hc terminal …; nesting is blocked`.** You started `hc-tui` in a terminal that
+  the core it would connect to runs. The inner client would draw its own pane and fight the outer client for that
+  terminal's size. Detach first, or open another session or machine (`--session`, `--remote`), which are not
+  blocked. To nest on purpose, set `HC_TUI_ALLOW_NESTED=1`.
+- **A nested `hc-tui` is already running and won't quit.** The outer client takes `Ctrl+B` first, so `Ctrl+B q` detaches
+  the outer one and leaves the inner one running in its terminal. Close that terminal with `Ctrl+B x`.
 - **Copied text doesn't reach the clipboard.** Selection copies through OSC 52, so the terminal you're looking at has
   to allow it. Over SSH that's the terminal on your laptop, not the server. In tmux, use `set -g set-clipboard on`.
 - **A program says it copied, but your clipboard didn't change.** Codex, for one, writes the clipboard of the machine
