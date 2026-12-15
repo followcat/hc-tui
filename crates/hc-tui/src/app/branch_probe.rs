@@ -261,6 +261,11 @@ impl App {
                     workspace.branch = branch;
                     changed = true;
                 }
+                let ahead_behind = answer.and_then(|answer| answer.ahead_behind);
+                if workspace.git_ahead_behind != ahead_behind {
+                    workspace.git_ahead_behind = ahead_behind;
+                    changed = true;
+                }
                 let worktree = pick.zip(answer).and_then(|(pane_id, answer)| {
                     let wt = answer.worktree.as_ref()?;
                     let machine = crate::project::machine_of(pane_id).unwrap_or("");

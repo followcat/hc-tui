@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 /// else changed (the Herdr app's `FOLDER_FALLBACK`).
 pub(crate) const FALLBACK: Duration = Duration::from_secs(60);
 
-/// The one command the probe ever runs: read-only, nothing written to the
-/// checkout. It prints the checkout's top folder, common git directory,
+/// The probe's first command (the second is [`ahead_behind_argv`]):
+/// read-only, nothing written to the checkout. It prints the checkout's top folder, common git directory,
 /// and the branch (`HEAD` when detached), matching the Herdr app's
 /// `git rev-parse` worktree check.
 pub(crate) fn argv(cwd: &str) -> Vec<String> {
@@ -37,6 +37,43 @@ pub(crate) fn argv(cwd: &str) -> Vec<String> {
     ]
     .map(str::to_owned)
     .to_vec()
+}
+
+/// The second read-only command, asked only for a branch (not a detached
+/// HEAD): how many commits `HEAD` is ahead of and behind its upstream, by
+/// git's own `@{upstream}`. Ported from herdr's
+/// `git rev-list --left-right --count <HEAD>...<upstream>` (herdr
+/// `src/workspace/git/status.rs`, Apache-2.0).
+pub(crate) fn ahead_behind_argv(cwd: &str) -> Vec<String> {
+    [
+        "git",
+        "-C",
+        cwd,
+        "rev-list",
+        "--left-right",
+        "--count",
+        "HEAD...@{upstream}",
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
+/// Reads a finished `git rev-list --left-right --count`: `(ahead, behind)`
+/// from exactly two whitespace-separated counts on a clean exit. Anything
+/// else (no upstream, a failure, a timeout, other output) is `None`, never
+/// `(0, 0)`.
+pub(crate) fn parse_ahead_behind(
+    code: i64,
+    timed_out: bool,
+    stdout: &str,
+) -> Option<(usize, usize)> {
+    if timed_out || code != 0 {
+        return None;
+    }
+    let mut fields = stdout.split_whitespace();
+    let ahead = fields.next()?.parse().ok()?;
+    let behind = fields.next()?.parse().ok()?;
+    fields.next().is_none().then_some((ahead, behind))
 }
 
 /// The folder asked about: the core's live folder of what runs there,
@@ -102,6 +139,9 @@ pub(crate) struct Answer {
     pub repo: bool,
     /// Present when `--git-common-dir` parsed cleanly.
     pub worktree: Option<WorktreeInfo>,
+    /// `(ahead, behind)` of the branch against its upstream; `None` when
+    /// unknown (detached, no upstream, any failure), distinct from `(0, 0)`.
+    pub ahead_behind: Option<(usize, usize)>,
 }
 
 impl Answer {
@@ -111,6 +151,7 @@ impl Answer {
         branch: None,
         repo: true,
         worktree: None,
+        ahead_behind: None,
     };
     /// Nothing more to learn here (no repo, exec denied or not offered):
     /// blank, never re-asked on the fallback.
@@ -118,6 +159,7 @@ impl Answer {
         branch: None,
         repo: false,
         worktree: None,
+        ahead_behind: None,
     };
 }
 
@@ -168,6 +210,7 @@ pub(crate) fn parse(code: i64, timed_out: bool, stdout: &str, stderr: &str) -> A
         branch: (head != "HEAD" && !head.is_empty()).then(|| head.to_owned()),
         repo: true,
         worktree,
+        ahead_behind: None,
     }
 }
 

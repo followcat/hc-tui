@@ -3,6 +3,7 @@ mod agent_fixtures;
 mod agent_fold_swallow;
 mod agent_folds;
 mod branch_probe;
+mod branch_probe_counts;
 mod branch_probe_lanes;
 mod branch_probe_worktree;
 mod cases_1;

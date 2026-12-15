@@ -1,5 +1,6 @@
-//! The workspace branch probe's one wire call: `machine.exec` of the
-//! read-only `git rev-parse`, on the terminal's machine (`on` unset for
+//! The workspace branch probe's wire calls: `machine.exec` of the
+//! read-only `git rev-parse` (and, for a branch, `git rev-list` for the
+//! ahead/behind counts), on the terminal's machine (`on` unset for
 //! the connected core's own). The result is classified, never kept: an
 //! answer, a refusal that turns this machine's probe off, or a failure
 //! that may pass. Only a refusal that holds for the whole connection
@@ -49,7 +50,32 @@ fn text(value: &serde_json::Value) -> String {
         .unwrap_or_default()
 }
 
-/// Runs the probe for `cwd` on `machine` and classifies the outcome.
+/// Runs the read-only `rev-list` for a branch's ahead/behind counts.
+/// Any failure (no upstream, an error, a timeout) is `None`: it never
+/// touches the branch the first command found.
+async fn ahead_behind(
+    conn: &Client,
+    machine: &Option<String>,
+    cwd: &str,
+) -> Option<(usize, usize)> {
+    let params = json!({
+        "argv": workspace_branch::ahead_behind_argv(cwd),
+        "on": machine,
+        "timeout": OP.as_secs_f64(),
+    });
+    let result = conn
+        .call_timeout("machine.exec", Some(params), OP)
+        .await
+        .ok()?;
+    workspace_branch::parse_ahead_behind(
+        result["code"].as_i64().unwrap_or(-1),
+        result["timed_out"].as_bool().unwrap_or(false),
+        &text(&result["stdout"]),
+    )
+}
+
+/// Runs the probe for `cwd` on `machine` and classifies the outcome: the
+/// `rev-parse`, then, for a branch, the ahead/behind `rev-list`.
 pub(super) async fn rev_parse(conn: &Client, machine: &Option<String>, cwd: &str) -> Ran {
     let params = json!({
         "argv": workspace_branch::argv(cwd),
@@ -57,12 +83,18 @@ pub(super) async fn rev_parse(conn: &Client, machine: &Option<String>, cwd: &str
         "timeout": OP.as_secs_f64(),
     });
     match conn.call_timeout("machine.exec", Some(params), OP).await {
-        Ok(result) => Ran::Answered(workspace_branch::parse(
-            result["code"].as_i64().unwrap_or(-1),
-            result["timed_out"].as_bool().unwrap_or(false),
-            &text(&result["stdout"]),
-            &text(&result["stderr"]),
-        )),
+        Ok(result) => {
+            let mut answer = workspace_branch::parse(
+                result["code"].as_i64().unwrap_or(-1),
+                result["timed_out"].as_bool().unwrap_or(false),
+                &text(&result["stdout"]),
+                &text(&result["stderr"]),
+            );
+            if answer.branch.is_some() {
+                answer.ahead_behind = ahead_behind(conn, machine, cwd).await;
+            }
+            Ran::Answered(answer)
+        }
         Err(CallError::Unsupported { .. }) => Ran::Refused,
         Err(CallError::Rpc(error)) if REFUSALS.iter().any(|kind| error.is_kind(kind)) => {
             Ran::Refused

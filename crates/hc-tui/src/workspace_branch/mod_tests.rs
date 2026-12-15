@@ -43,6 +43,37 @@ fn the_probe_runs_exactly_the_read_only_rev_parse() {
 }
 
 #[test]
+fn the_counts_command_is_the_read_only_rev_list_against_the_upstream() {
+    assert_eq!(
+        ahead_behind_argv("/home/user/proj"),
+        [
+            "git",
+            "-C",
+            "/home/user/proj",
+            "rev-list",
+            "--left-right",
+            "--count",
+            "HEAD...@{upstream}"
+        ]
+    );
+}
+
+#[test]
+fn counts_read_two_numbers_and_anything_else_is_unknown() {
+    assert_eq!(parse_ahead_behind(0, false, "2\t1\n"), Some((2, 1)));
+    assert_eq!(parse_ahead_behind(0, false, "0\t0\n"), Some((0, 0)));
+    assert_eq!(parse_ahead_behind(0, false, "3 4"), Some((3, 4)));
+    assert_eq!(parse_ahead_behind(0, false, "garbage\n"), None);
+    assert_eq!(parse_ahead_behind(0, false, "2\tx\n"), None);
+    assert_eq!(parse_ahead_behind(0, false, "-1\t2\n"), None);
+    assert_eq!(parse_ahead_behind(0, false, "2\n"), None);
+    assert_eq!(parse_ahead_behind(0, false, ""), None);
+    assert_eq!(parse_ahead_behind(0, false, "2\t1\t5\n"), None);
+    assert_eq!(parse_ahead_behind(128, false, "2\t1\n"), None);
+    assert_eq!(parse_ahead_behind(0, true, "2\t1\n"), None);
+}
+
+#[test]
 fn the_folder_is_the_foreground_cwd_else_the_terminal_cwd() {
     let mut t = term("t1");
     assert_eq!(folder(&t), Some("/home/user/proj"));
@@ -116,6 +147,7 @@ fn the_answer_is_the_branch_and_detached_head_is_blank() {
                 repo_name: "proj".into(),
                 is_linked_worktree: false,
             }),
+            ahead_behind: None,
         }
     );
     assert_eq!(
@@ -133,6 +165,7 @@ fn the_answer_is_the_branch_and_detached_head_is_blank() {
                 repo_name: "proj".into(),
                 is_linked_worktree: false,
             }),
+            ahead_behind: None,
         }
     );
 }
@@ -151,6 +184,7 @@ fn every_failure_is_blank_and_only_git_s_own_no_stops_the_fallback() {
             branch: None,
             repo: false,
             worktree: None,
+            ahead_behind: None,
         }
     );
     // A repo without commits prints the top and `HEAD`, then fails.
@@ -161,6 +195,7 @@ fn every_failure_is_blank_and_only_git_s_own_no_stops_the_fallback() {
             branch: None,
             repo: true,
             worktree: None,
+            ahead_behind: None,
         }
     );
     let timed_out = parse(0, true, "/home/user/proj\n/home/user/proj/.git\nmain\n", "");
@@ -243,6 +278,7 @@ fn worktree_probe_parses_main_linked_bare_and_detached_checkouts() {
                 repo_name: "acme-shop".into(),
                 is_linked_worktree: false,
             }),
+            ahead_behind: None,
         }
     );
 
@@ -262,6 +298,7 @@ fn worktree_probe_parses_main_linked_bare_and_detached_checkouts() {
                 repo_name: "acme-shop".into(),
                 is_linked_worktree: true,
             }),
+            ahead_behind: None,
         }
     );
 
@@ -281,6 +318,7 @@ fn worktree_probe_parses_main_linked_bare_and_detached_checkouts() {
                 repo_name: "acme-shop".into(),
                 is_linked_worktree: true,
             }),
+            ahead_behind: None,
         }
     );
 
@@ -300,6 +338,7 @@ fn worktree_probe_parses_main_linked_bare_and_detached_checkouts() {
                 repo_name: " acme-shop ".into(),
                 is_linked_worktree: false,
             }),
+            ahead_behind: None,
         }
     );
 
@@ -314,6 +353,7 @@ fn worktree_probe_parses_main_linked_bare_and_detached_checkouts() {
                 repo_name: "".into(),
                 is_linked_worktree: false,
             }),
+            ahead_behind: None,
         }
     );
 }

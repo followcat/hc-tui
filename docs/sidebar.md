@@ -154,10 +154,11 @@ app does, so the same session shows the same branch on every client:
 
 - **The folder:** the terminal's `foreground.cwd`, else its `cwd`.
 - **The command:** `git -C <folder> rev-parse --path-format=absolute --show-toplevel --git-common-dir --abbrev-ref HEAD`,
-  read-only, and nothing else: the probe sends no other command. It runs through the core's `machine.exec`; the
+  read-only. For a branch (not a detached HEAD) a second read-only command follows,
+  `git -C <folder> rev-list --left-right --count HEAD...@{upstream}`: the probe sends no other command. Both run through the core's `machine.exec`; the
   `on` field routes it to the terminal's machine (unset for the connected
   core's own, so with `--remote` it runs on the SSH/core host, never on the
-  client). One exec per machine and folder covers every terminal there.
+  client). One probe (the two execs) per machine and folder covers every terminal there.
   `--path-format=absolute` requires Git 2.31+; older hosts fail with an
   unknown-option error and leave both branch and worktree grouping blank.
 - **The branch and worktree identity:** the third line is the branch (`HEAD`
@@ -170,6 +171,14 @@ app does, so the same session shows the same branch on every client:
   that fails to start, and an exec that is denied or not offered all leave
   both blank, exactly like an absent fact. There is no notice, no visible
   retry, and the output is never logged or shown.
+- **Ahead/behind:** the `rev-list` prints two counts, `ahead<TAB>behind`
+  (herdr's `git_ahead_behind_between`, using Git's own `@{upstream}` instead of
+  herdr's refspec mapping), shown as `↑N ↓M` in the sidebar. Exactly two
+  whole numbers on a clean exit count; no upstream, any failure or timeout,
+  or other output leaves the counts blank, silently. Blank is unknown and
+  differs from an in-sync `(0, 0)`. A counts failure never blanks the branch.
+  A detached HEAD asks nothing. The counts fill only where the core's facts
+  do not apply, like the branch.
 - **The home folder:** without `--remote`, the core runs on this computer,
   so a terminal on the core's own machine whose folder is this client's
   `$HOME` shows no branch and is never asked, like the Herdr app
@@ -206,8 +215,8 @@ app does, so the same session shows the same branch on every client:
   ~5 s bound never delays another machine's branch. The worker connects only when there is
   a terminal to ask about.
 
-hc-tui derives branch and linked-worktree grouping from the answer (while the
-folder label and ahead/behind counts still come from core facts only). When a
+hc-tui derives branch, ahead/behind counts and linked-worktree grouping from
+the answer (while the folder label still comes from core facts only). When a
 repository has both a main checkout and at least one linked worktree open on
 the same endpoint (from `repository_facts` on fork `hc` or `branch_probe` on
 official `hc`), linked worktrees nest under the main checkout with `├`/`└`

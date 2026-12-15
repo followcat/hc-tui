@@ -89,7 +89,7 @@ pub(super) fn rpc_error(code: i64, kind: &str) -> Result<Value, Value> {
     Err(json!({"code": code, "message": kind, "data": {"kind": kind}}))
 }
 
-fn denied() -> Result<Value, Value> {
+pub(super) fn denied() -> Result<Value, Value> {
     rpc_error(-32000, "denied")
 }
 
@@ -111,9 +111,9 @@ pub(super) async fn next_reply(app: &mut App) -> crate::app::branch_probe::Reply
     reply
 }
 
-/// Every `machine.exec` recorded so far, each checked to be the probe's
-/// one command: the branch probe never sends anything but git.
-pub(super) fn execs(recorded: &mut mpsc::Receiver<Value>) -> Vec<Value> {
+/// Every `machine.exec` recorded so far, each checked to be one of the
+/// probe's two commands: the branch probe never sends anything but git.
+pub(super) fn all_execs(recorded: &mut mpsc::Receiver<Value>) -> Vec<Value> {
     let execs: Vec<Value> = std::iter::from_fn(|| recorded.try_recv().ok())
         .filter(|req| req["method"] == "machine.exec")
         .map(|req| req["params"].clone())
@@ -121,13 +121,22 @@ pub(super) fn execs(recorded: &mut mpsc::Receiver<Value>) -> Vec<Value> {
     for exec in &execs {
         let argv = exec["argv"].as_array().expect("argv");
         let cwd = argv[2].as_str().expect("cwd");
-        assert_eq!(
-            exec["argv"],
+        let known = [
             json!(crate::workspace_branch::argv(cwd)),
-            "{exec}"
-        );
+            json!(crate::workspace_branch::ahead_behind_argv(cwd)),
+        ];
+        assert!(known.contains(&exec["argv"]), "{exec}");
     }
     execs
+}
+
+/// The recorded `rev-parse` execs, one per asked folder; the ahead/behind
+/// `rev-list` that follows a branch is left to `all_execs`.
+pub(super) fn execs(recorded: &mut mpsc::Receiver<Value>) -> Vec<Value> {
+    all_execs(recorded)
+        .into_iter()
+        .filter(|exec| exec["argv"][3] == "rev-parse")
+        .collect()
 }
 
 /// A record carrying the core's own `repository` facts, branch `main`.
