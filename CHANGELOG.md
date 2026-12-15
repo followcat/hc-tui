@@ -6,6 +6,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Fixed
+
+- Split-border drags recover from stale panes in the saved layout once core confirms their terminals are gone. A live split added by another client is preserved (#128).
+
 ## 0.1.35 — 2026-12-15
 
 ### Added

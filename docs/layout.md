@@ -18,8 +18,12 @@ suppress the matching inventory incarnation.
 Each edit reads the latest document and uses versioned `doc.set`. Explicit CAS
 conflicts reread and reapply the intention, up to eight attempts. Concurrent
 splits and unrelated opaque fields survive. Split drags carry the original
-topology so a collapsed tree cannot redirect a positional path. A confirmed
-write is retained over older watcher publications and fenced to the core ID.
+topology so a collapsed tree cannot redirect a positional path. On a mismatch,
+the drag checks extra leaves in the saved tree with `terminal.get` on each CAS
+attempt. Only terminals core confirms are gone or finished can be pruned, and
+the remaining topology must still match before the drag writes. Live terminals
+and failed lookups that do not confirm absence are kept. A confirmed write is
+retained over older watcher publications and fenced to the core ID.
 Shared focus follows subsequent document publications without echo writes.
 
 Creating a tab or split uses `terminal.run`, with `herdr.space`, `herdr.tab`

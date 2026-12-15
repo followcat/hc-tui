@@ -11,6 +11,16 @@ pub(super) async fn update(
     client: &Client,
     apply: impl Fn(&mut Document) -> Result<(), String>,
 ) -> Result<Written, String> {
+    update_with(client, |mut document| {
+        std::future::ready(apply(&mut document).map(|()| document))
+    })
+    .await
+}
+
+async fn update_with<F>(client: &Client, apply: impl Fn(Document) -> F) -> Result<Written, String>
+where
+    F: Future<Output = Result<Document, String>>,
+{
     for _ in 0..8 {
         let current = client
             .doc_get(DocGetParams {
@@ -19,8 +29,7 @@ pub(super) async fn update(
             })
             .await
             .map_err(|e| e.to_string())?;
-        let mut document = Document::decode(current.value)?;
-        apply(&mut document)?;
+        let document = apply(Document::decode(current.value)?).await?;
         let value = serde_json::to_value(&document).map_err(|e| e.to_string())?;
         if serde_json::to_vec(&value).map_err(|e| e.to_string())?.len() > 1024 * 1024 {
             return Err("Layout exceeds the core's document limit".into());
@@ -55,6 +64,46 @@ pub(super) async fn update(
         }
     }
     Err("Layout kept changing; retry the action".into())
+}
+
+async fn apply_edit(client: &Client, edit: &Edit, document: &mut Document) -> Result<(), String> {
+    let Change::Ratio { expected, .. } = &edit.change else {
+        return edit.apply(document);
+    };
+    let (tab, _) = rebase::canonical(document, &edit.tab, &edit.space);
+    let Some(stored) = document.tabs.get(&tab).and_then(|t| t.root.as_ref()) else {
+        return edit.apply(document);
+    };
+    if rebase::same_topology(stored, expected) {
+        return edit.apply(document);
+    }
+
+    // The inventory at grab time can miss a concurrent split. Only core can
+    // confirm an extra leaf is gone, and each CAS attempt checks its own read.
+    let expected = expected.terminals().into_iter().collect::<BTreeSet<_>>();
+    let mut gone = BTreeSet::new();
+    for terminal in stored
+        .terminals()
+        .into_iter()
+        .filter(|id| !expected.contains(id))
+    {
+        let confirmed = match client
+            .terminal_get(TerminalParams {
+                terminal: terminal.clone(),
+                caller: None,
+            })
+            .await
+        {
+            Ok(record) => record.state == "finished",
+            Err(error) => error.is_not_found() || error.is_kind("removed"),
+        };
+        if !confirmed {
+            // An extra live or unverified leaf means the topology cannot match.
+            return edit.apply(document);
+        }
+        gone.insert(terminal);
+    }
+    edit.apply_verified(document, &gone)
 }
 
 pub(super) async fn run(
@@ -133,9 +182,15 @@ pub(super) async fn run(
         }
     }
     match request.action {
-        Action::Edit(edit) => update(client, |document| edit.apply(document))
-            .await
-            .map(|w| Outcome::Written(Box::new(w))),
+        Action::Edit(edit) => update_with(client, |mut document| {
+            let edit = &edit;
+            async move {
+                apply_edit(client, edit, &mut document).await?;
+                Ok(document)
+            }
+        })
+        .await
+        .map(|w| Outcome::Written(Box::new(w))),
         Action::Create(mut creation) => {
             super::adoption::prepare(client, &mut creation).await?;
             let current = client

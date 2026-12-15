@@ -3,6 +3,7 @@
 use crate::layout::NavDirection;
 use crate::structure::{Document, Tree};
 use ratatui::layout::{Direction, Rect};
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone)]
 pub struct Edit {
@@ -54,6 +55,14 @@ pub enum Change {
 
 impl Edit {
     pub fn apply(&self, document: &mut Document) -> Result<(), String> {
+        self.apply_verified(document, &BTreeSet::new())
+    }
+
+    pub(super) fn apply_verified(
+        &self,
+        document: &mut Document,
+        gone: &BTreeSet<String>,
+    ) -> Result<(), String> {
         let (tab, space) = super::rebase::canonical(document, &self.tab, &self.space);
         let mut edit = self.clone();
         edit.tab = tab;
@@ -70,10 +79,14 @@ impl Edit {
             *tab_id = map(tab_id);
             *fallback = fallback.iter().map(|id| map(id)).collect();
         }
-        edit.apply_current(document)
+        edit.apply_current(document, gone)
     }
 
-    fn apply_current(&self, document: &mut Document) -> Result<(), String> {
+    fn apply_current(
+        &self,
+        document: &mut Document,
+        gone: &BTreeSet<String>,
+    ) -> Result<(), String> {
         if let Change::MoveTab {
             tab_id,
             direction,
@@ -107,11 +120,21 @@ impl Edit {
             }
             return Ok(());
         }
-        let root = super::rebase::merge(
+        let mut root = super::rebase::merge(
             self,
             document,
             document.tabs.get(&self.tab).and_then(|t| t.root.as_ref()),
         )?;
+        if let Change::Ratio { expected, .. } = &self.change {
+            if !gone.is_empty()
+                && let Some(pruned) = root.retain(&|id| !gone.contains(id))
+            {
+                root = pruned;
+            }
+            if !super::rebase::same_topology(&root, expected) {
+                return Err("Split topology changed; start the drag again".into());
+            }
+        }
         let tab = document.tabs.entry(self.tab.clone()).or_default();
         let (mut layout, mut ids) = root.layout(tab.focused.as_deref());
         let find = |terminal: &str| {
@@ -171,14 +194,7 @@ impl Edit {
                 }
                 layout.resize_pane(id, *direction, *delta, *area);
             }
-            Change::Ratio {
-                expected,
-                path,
-                ratio,
-            } => {
-                if !super::rebase::same_topology(&root, expected) {
-                    return Err("Split topology changed; start the drag again".into());
-                }
+            Change::Ratio { path, ratio, .. } => {
                 if !layout.set_ratio_at(path, *ratio) {
                     return Err("Split no longer exists".into());
                 }
