@@ -10,8 +10,8 @@ use ratatui::{
 
 use super::endpoints::collapsed_groups_for_endpoint;
 use super::render::{
-    MachineHit, ShellHitMap, ShellRenderState, WORKSPACE_HEADER_ROWS, WorkspaceHit, display_width,
-    put_right_text, put_text, put_version_badge,
+    MachineHit, ShellHitMap, ShellRenderState, WORKSPACE_HEADER_ROWS, WorkspaceHit, put_text,
+    put_version_badge,
 };
 use super::sidebar_render::{
     displayed_workspace_status, render_parent_group_toggle, render_workspace_rows,
@@ -317,53 +317,13 @@ pub(crate) fn render_expanded(
         super::scroll::render_list_scrollbar(buffer, track, metrics, palette);
     }
 
-    let footer_y = workspace_area.bottom().saturating_sub(1);
-    if config.mouse_capture {
-        let label = format!(
-            " new · {}",
-            super::endpoint_sidebar_row::active_endpoint_label(state)
-        );
-        hits.new_workspace = Rect::new(
-            workspace_area.x,
-            footer_y,
-            display_width(&label).min(workspace_area.width),
-            u16::from(workspace_area.height > 0),
-        );
-        put_text(
-            buffer,
-            workspace_area.x,
-            footer_y,
-            workspace_area.width,
-            &label,
-            Style::default().fg(palette.overlay0),
-        );
-        let dot = state.update_badge.accent_style(palette);
-        let width = if dot.is_some() { 8 } else { 6 };
-        let width = width.min(workspace_area.width);
-        hits.global_launcher = Rect::new(
-            workspace_area.right().saturating_sub(width),
-            footer_y,
-            width,
-            1,
-        );
-        put_right_text(
-            buffer,
-            workspace_area,
-            footer_y,
-            "menu",
-            Style::default().fg(palette.overlay0),
-        );
-        if let Some(style) = dot.filter(|_| workspace_area.width >= 6) {
-            put_text(
-                buffer,
-                workspace_area.right().saturating_sub(6),
-                footer_y,
-                2,
-                "● ",
-                style,
-            );
-        }
-    }
+    super::endpoint_sidebar_footer::render_machines_footer(
+        buffer,
+        workspace_area,
+        config,
+        state,
+        hits,
+    );
     super::endpoint_agents::render_expanded(
         buffer,
         detail_area,

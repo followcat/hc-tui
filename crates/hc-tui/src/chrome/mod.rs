@@ -24,6 +24,7 @@ mod elevation_tests;
 pub mod endpoint_agents;
 pub mod endpoint_sidebar;
 pub mod endpoint_sidebar_expanded;
+mod endpoint_sidebar_footer;
 pub mod endpoint_sidebar_row;
 pub mod endpoints;
 pub(crate) mod extra_hits;
