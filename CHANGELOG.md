@@ -6,18 +6,20 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+## 0.1.35 — 2026-12-15
+
 ### Added
 
-- hc-tui only: a machines popup on `prefix+m` (`keys.machines`) lists every machine with its live state. `Enter` or a click on a remote machine that is not online runs `hc machine login`, which also connects it, in a popup terminal on the core's machine; a failed login stays on screen until `Enter`. The terminal spans the window so a login URL stays on one line and can be copied. This covers machines that `hc` reports as unreachable while ssh waits for you, as with Tailscale SSH check mode. Machines added with `--via` are connected directly.
-- hc-tui only: the right-click menu of a remote machine that is not online and was not added with `--via` has a `Log in` item, which does what `Enter` does on it in the machines popup without opening the popup. Neither offers a login while hc-tui's own link to the core is down.
+- hc-tui only: a machines popup on `prefix+m` (`keys.machines`) lists every machine with its live state. `Enter` or a click on a remote machine that is not online runs `hc machine login`, which also connects it, in a popup terminal on the core's machine; a failed login stays on screen until `Enter`. The terminal spans the window so a login URL stays on one line and can be copied. This covers machines that `hc` reports as unreachable while ssh waits for you, as with Tailscale SSH check mode. Machines added with `--via` are connected directly (#130).
+- hc-tui only: the right-click menu of a remote machine that is not online and was not added with `--via` has a `Log in` item, which does what `Enter` does on it in the machines popup without opening the popup. Neither offers a login while hc-tui's own link to the core is down (#130).
 
 ### Changed
 
-- hc-tui only: a remote machine that is down now shows its state in the sidebar, for example `! needs login` or `· unreachable` in grey, instead of `! error`.
+- hc-tui only: a remote machine that is down now shows its state in the sidebar, for example `! needs login` or `· unreachable` in grey, instead of `! error` (#130).
 
 ### Fixed
 
-- Route host-committed input-method text (`host_text_commit` under Kitty report-all) to any open popup terminal (ephemeral one-shot popups and persistent floats, not only worker and machine-login popups), and stop committed text or paste from leaking through non-text modal overlays (`popup_pending`, `peek`, context/global menus, update modal) to the pane behind.
+- Route host-committed input-method text (`host_text_commit` under Kitty report-all) to any open popup terminal (ephemeral one-shot popups and persistent floats, not only worker and machine-login popups), and stop committed text or paste from leaking through non-text modal overlays (`popup_pending`, `peek`, context/global menus, update modal) to the pane behind (#135).
 
 ## 0.1.34 — 2026-12-14
 
