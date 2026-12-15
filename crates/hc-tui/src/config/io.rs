@@ -28,6 +28,10 @@ mod machines_key_tests;
 #[path = "terminal_tests.rs"]
 mod terminal_tests;
 
+#[cfg(test)]
+#[path = "tab_rows_key_tests.rs"]
+mod tab_rows_key_tests;
+
 /// Top-level sections the reference config model recognizes. Sections
 /// hc-tui does not consume still count as known — they are ignored
 /// silently like the reference ignores sections this client skips, never

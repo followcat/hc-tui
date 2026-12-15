@@ -17,6 +17,7 @@ use super::sidebar_render::{
     displayed_workspace_status, render_parent_group_toggle, render_workspace_rows,
     workspace_entries, workspace_rows,
 };
+use super::sidebar_tab_rows::{ChildArea, draw_children, entry_height};
 use super::snapshot::{ClientEndpointStatus, ClientShellSnapshot};
 use super::spans::{expanded_sidebar_sections, sidebar_section_divider_rect};
 use super::workspace::WorkspaceEntry;
@@ -127,17 +128,12 @@ pub(crate) fn render_expanded(
                     .as_deref()
                     .and_then(|snapshot| {
                         let workspace = snapshot.workspaces.get(entry.index)?;
-                        Some(
-                            workspace_rows(
-                                workspace,
-                                displayed_workspace_status(snapshot, workspace, collapsed_groups),
-                                entry.indented,
-                                &config.spaces,
-                            )
-                            .len()
-                            .max(1)
-                            .min(u16::MAX as usize) as u16,
-                        )
+                        let status =
+                            displayed_workspace_status(snapshot, workspace, collapsed_groups);
+                        let rows =
+                            workspace_rows(workspace, status, entry.indented, &config.spaces);
+                        let own = rows.len().max(1).min(u16::MAX as usize) as u16;
+                        Some(entry_height(config, snapshot, workspace, own, body.height).0)
                     })
                     .unwrap_or(1)
             }
@@ -255,7 +251,9 @@ pub(crate) fn render_expanded(
                 let status = displayed_workspace_status(snapshot, workspace, collapsed_groups);
                 let tokens = workspace_rows(workspace, status, entry.indented, &config.spaces);
                 let height = (tokens.len().max(1).min(u16::MAX as usize) as u16).min(body.height);
-                if y.saturating_add(height) > body.bottom() {
+                let (total, children) =
+                    entry_height(config, snapshot, workspace, height, body.height);
+                if y.saturating_add(total) > body.bottom() {
                     break;
                 }
                 let rect = Rect::new(body.x, y, content_width, height);
@@ -290,6 +288,14 @@ pub(crate) fn render_expanded(
                             .add_modifier(Modifier::DIM),
                     );
                 }
+                let area = ChildArea {
+                    draw: nested,
+                    hit: rect,
+                    entry,
+                    endpoint_id: &endpoint.endpoint_id,
+                    dim: endpoint.status != ClientEndpointStatus::Online,
+                };
+                draw_children(buffer, hits, &children, area, config);
                 let group_toggle = render_parent_group_toggle(
                     buffer,
                     rect,
@@ -306,7 +312,7 @@ pub(crate) fn render_expanded(
                     group_toggle,
                 });
                 y = y
-                    .saturating_add(height)
+                    .saturating_add(total)
                     .saturating_add(gaps.get(row_index).copied().unwrap_or(0));
             }
         }
