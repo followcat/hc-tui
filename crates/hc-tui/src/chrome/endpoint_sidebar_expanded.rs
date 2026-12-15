@@ -17,10 +17,10 @@ use super::sidebar_render::{
     displayed_workspace_status, render_parent_group_toggle, render_workspace_rows,
     workspace_entries, workspace_rows,
 };
-use super::sidebar_tab_rows::{ChildArea, draw_children, entry_height};
+use super::sidebar_tab_rows::{ChildArea, child_takes_focus, draw_children, entry_height};
 use super::snapshot::{ClientEndpointStatus, ClientShellSnapshot};
 use super::spans::{expanded_sidebar_sections, sidebar_section_divider_rect};
-use super::workspace::WorkspaceEntry;
+use super::workspace::{WorkspaceEntry, workspace_active_background as active_background};
 
 enum Row {
     Endpoint(usize),
@@ -263,7 +263,9 @@ pub(crate) fn render_expanded(
                     rect.width.saturating_sub(2),
                     rect.height,
                 );
-                let endpoint_active = &endpoint.endpoint_id == state.active_endpoint_id;
+                let current =
+                    &endpoint.endpoint_id == state.active_endpoint_id && workspace.focused;
+                let navigating = state.selected_workspace_id.is_some();
                 let selected = state.selected_workspace_id.is_some_and(|target| {
                     target.matches(&endpoint.endpoint_id, &workspace.workspace_id)
                 });
@@ -274,9 +276,9 @@ pub(crate) fn render_expanded(
                     config.status_indicators,
                     entry,
                     tokens,
-                    endpoint_active && workspace.focused,
+                    (current, !child_takes_focus(&children)),
                     selected,
-                    state.selected_workspace_id.is_some(),
+                    navigating,
                     false,
                     palette,
                 );
@@ -294,6 +296,7 @@ pub(crate) fn render_expanded(
                     entry,
                     endpoint_id: &endpoint.endpoint_id,
                     dim: endpoint.status != ClientEndpointStatus::Online,
+                    highlight: current.then(|| active_background(palette, navigating)),
                 };
                 draw_children(buffer, hits, &children, area, config);
                 let group_toggle = render_parent_group_toggle(

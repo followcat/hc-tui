@@ -43,6 +43,10 @@ pub(crate) struct ChildRow {
     pub last: bool,
     /// For an agent row: its tab is the last tab row shown.
     pub parent_last: bool,
+    /// The focused place inside the workspace: the focused pane's agent
+    /// row when its tab lists agents, else the active tab's row. Only the
+    /// workspace the user is in draws it highlighted (`ChildArea::highlight`).
+    pub focused: bool,
 }
 
 impl ChildRow {
@@ -110,6 +114,7 @@ pub(crate) fn child_rows(
             active,
             last: false,
             parent_last: false,
+            focused: active && !(listed && agents.iter().any(|agent| agent.focused)),
         });
         if listed {
             rows.extend(agents.into_iter().map(|agent| ChildRow {
@@ -121,6 +126,7 @@ pub(crate) fn child_rows(
                 active: false,
                 last: false,
                 parent_last: false,
+                focused: agent.focused,
             }));
         }
     }
@@ -166,6 +172,7 @@ pub(crate) fn fit_children(
                 active: false,
                 last: false,
                 parent_last: false,
+                focused: false,
             });
         }
     }
@@ -204,6 +211,12 @@ pub(crate) fn entry_height(
     (height, children)
 }
 
+/// Whether one of the `children` shown takes the workspace's focus
+/// highlight: then the workspace's own rows draw without it.
+pub(crate) fn child_takes_focus(children: &[ChildRow]) -> bool {
+    children.iter().any(|row| row.focused)
+}
+
 /// The workspace's own rows the children go below: `draw` is the area those
 /// rows were drawn in, `hit` their clickable rect.
 pub(crate) struct ChildArea<'a> {
@@ -213,6 +226,9 @@ pub(crate) struct ChildArea<'a> {
     pub endpoint_id: &'a ClientEndpointId,
     /// An endpoint that is not online dims its rows like its workspaces.
     pub dim: bool,
+    /// The focus background, set only for the workspace the user is in:
+    /// its focused child row draws it across the draw area's width.
+    pub highlight: Option<ratatui::style::Color>,
 }
 
 /// Draw `children` one per row below the workspace's own rows, which the
@@ -261,6 +277,12 @@ pub(crate) fn draw_children(
                 Style::default().fg(palette.subtext0)
             };
             put_segment(buffer, x, y, right, &row.label, style);
+        }
+        if let (true, Some(background)) = (row.focused, area.highlight) {
+            buffer.set_style(
+                Rect::new(area.draw.x, y, area.draw.width, 1),
+                Style::default().bg(background),
+            );
         }
         let hit = Rect::new(area.hit.x, y, area.hit.width, 1);
         if area.dim {

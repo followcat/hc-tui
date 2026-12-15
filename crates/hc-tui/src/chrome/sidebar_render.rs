@@ -15,7 +15,7 @@ use super::render::{
     ShellHitMap, ShellRenderState, WORKSPACE_HEADER_ROWS, WorkspaceHit, put_right_text,
     put_segment, put_text, put_version_badge,
 };
-use super::sidebar_tab_rows::{ChildArea, draw_children, entry_height};
+use super::sidebar_tab_rows::{ChildArea, child_takes_focus, draw_children, entry_height};
 use super::snapshot::{ClientEndpointId, ClientShellSnapshot, ClientShellWorkspace};
 use super::spans::{expanded_sidebar_sections, resolved_token_spans, sidebar_section_divider_rect};
 use super::status::{AgentStatus, status_color, status_icon, status_priority, status_text};
@@ -165,11 +165,13 @@ pub(crate) fn render_sidebar(
             target.matches(state.active_endpoint_id, &workspace.workspace_id)
         });
         let dragged = state.dragged_workspace_id == Some(workspace.workspace_id.as_str());
+        // A focused child row (`workspace_tab_rows`) takes the focus fill.
+        let focus_fill = !child_takes_focus(&children);
         if selected {
             buffer.set_style(rect, Style::default().bg(palette.selection_bg));
         } else if dragged {
             buffer.set_style(rect, Style::default().bg(palette.surface1));
-        } else if workspace.focused {
+        } else if workspace.focused && focus_fill {
             buffer.set_style(rect, Style::default().bg(palette.active_row_bg));
         }
         render_workspace_rows(
@@ -179,7 +181,7 @@ pub(crate) fn render_sidebar(
             config.status_indicators,
             entry,
             rows,
-            workspace.focused,
+            (workspace.focused, focus_fill),
             selected,
             state.selected_workspace_id.is_some(),
             dragged,
@@ -191,6 +193,9 @@ pub(crate) fn render_sidebar(
             entry,
             endpoint_id: &ClientEndpointId::Local,
             dim: false,
+            highlight: workspace.focused.then(|| {
+                workspace_active_background(palette, state.selected_workspace_id.is_some())
+            }),
         };
         draw_children(buffer, hits, &children, area, config);
         let group_toggle = render_parent_group_toggle(

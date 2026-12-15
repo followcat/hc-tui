@@ -313,6 +313,7 @@ fn draw_lines(children: &[ChildRow], entry: WorkspaceEntry) -> Vec<String> {
         entry: &entry,
         endpoint_id: &ClientEndpointId::Local,
         dim: false,
+        highlight: None,
     };
     draw_children(&mut buffer, &mut hits, children, area, &config);
     assert_eq!(hits.extra.workspace_children.len(), children.len());
