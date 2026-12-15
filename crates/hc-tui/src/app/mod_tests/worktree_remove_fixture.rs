@@ -1,5 +1,5 @@
 //! Shared fixtures for the remove worktree action's fake-`hc` tests (issue #129).
-use super::branch_probe::{Answers, publish, ran};
+use super::branch_probe_support::{Answers, publish, ran};
 use super::waiting::waiting_app;
 use super::worktree::settle;
 use super::*;
@@ -203,8 +203,8 @@ pub(super) fn serve_answers(state: Arc<RemoveAnswers>) -> Answers {
 /// Open the remove confirmation through the keybind. The probe's
 /// checkout facts must land first: the linked-only gate reads them.
 pub(super) async fn open_remove(app: &mut App) {
-    super::branch_probe::next_reply(app).await;
-    super::branch_probe::next_reply(app).await;
+    super::branch_probe_support::next_reply(app).await;
+    super::branch_probe_support::next_reply(app).await;
     app.on_action(A::RemoveWorktree, 120);
     assert_eq!(app.pending_actions, 1);
     settle(app).await;

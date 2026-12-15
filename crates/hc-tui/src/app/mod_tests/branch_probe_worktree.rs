@@ -1,6 +1,6 @@
 //! Dynamic Git worktree grouping via the workspace branch probe on official
 //! `hc` and workspace context-menu `Collapse` / `Expand`.
-use super::branch_probe::{
+use super::branch_probe_support::{
     Answers, METHODS, execs, next_reply, publish, ran, serve, workspace_menu,
 };
 use super::waiting::waiting_app;

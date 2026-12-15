@@ -1,7 +1,9 @@
 //! The workspace branch probe's ahead/behind counts on a fake core: a
 //! branch also asks for its counts against the upstream, and a counts
 //! failure never blanks the branch.
-use super::branch_probe::{Answers, METHODS, all_execs, denied, next_reply, publish, ran, serve};
+use super::branch_probe_support::{
+    Answers, METHODS, all_execs, denied, next_reply, publish, ran, serve,
+};
 use super::waiting::waiting_app;
 use crate::sidebar::fixture::term;
 use serde_json::{Value, json};

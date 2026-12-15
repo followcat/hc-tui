@@ -5,6 +5,7 @@ mod agent_folds;
 mod branch_probe;
 mod branch_probe_counts;
 mod branch_probe_lanes;
+mod branch_probe_support;
 mod branch_probe_worktree;
 mod cases_1;
 mod cases_2;

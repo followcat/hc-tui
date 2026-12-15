@@ -1,7 +1,7 @@
 //! The worktree overlays as modals (issue #129): they eat paste and IME
 //! text, own Ctrl+G and the clipboard, and a refused submit never wedges
 //! the busy state.
-use super::branch_probe::{Answers, ran, rpc_error, serve};
+use super::branch_probe_support::{Answers, ran, rpc_error, serve};
 use super::floats::{pending, publish};
 use super::worktree::WORKTREE_METHODS;
 use super::*;
@@ -198,7 +198,7 @@ fn exec_app() -> (App, mpsc::Receiver<crate::testcore::FakeCore>) {
     let (mut app, rpc_rx) = super::waiting::waiting_app();
     let mut t = term("t1");
     t.cwd = REPO.into();
-    super::branch_probe::publish(&mut app, vec![t], &[]);
+    super::branch_probe_support::publish(&mut app, vec![t], &[]);
     app.view.core.as_mut().unwrap().id = "core-fake-1".into();
     app.focused = Some("t1".into());
     app.refresh_projection();

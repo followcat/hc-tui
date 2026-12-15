@@ -3,7 +3,7 @@
 //! flow alone, how a timed-out wait waits for the user, and what the
 //! confirmation must show before Enter deletes anything.
 use super::agent_fixtures::{grouped_app, spaced, workspace_of};
-use super::branch_probe::serve;
+use super::branch_probe_support::serve;
 use super::worktree::{WORKTREE_METHODS, settle};
 use super::worktree_remove_fixture::*;
 use super::*;
@@ -107,8 +107,8 @@ async fn prepare_refuses_remove_when_the_folder_is_the_main_checkout() {
         WORKTREE_METHODS,
         serve_answers(Arc::new(state)),
     );
-    super::branch_probe::next_reply(&mut app).await;
-    super::branch_probe::next_reply(&mut app).await;
+    super::branch_probe_support::next_reply(&mut app).await;
+    super::branch_probe_support::next_reply(&mut app).await;
     app.on_action(A::RemoveWorktree, 120);
     settle(&mut app).await;
     assert!(app.worktree.is_none());
@@ -189,8 +189,8 @@ async fn an_unexpected_submodule_config_failure_blocks_the_removal() {
             WORKTREE_METHODS,
             serve_answers(Arc::new(state)),
         );
-        super::branch_probe::next_reply(&mut app).await;
-        super::branch_probe::next_reply(&mut app).await;
+        super::branch_probe_support::next_reply(&mut app).await;
+        super::branch_probe_support::next_reply(&mut app).await;
         app.on_action(A::RemoveWorktree, 120);
         settle(&mut app).await;
         assert!(

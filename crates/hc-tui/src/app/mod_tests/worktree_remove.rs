@@ -1,7 +1,7 @@
 //! The remove worktree action end to end on a fake official `hc`: the
 //! confirmation, herdr-app's safety checks, the close-and-wait, and the
 //! branch-preserving removal (issue #129).
-use super::branch_probe::serve;
+use super::branch_probe_support::serve;
 use super::worktree::{WORKTREE_METHODS, settle};
 use super::worktree_remove_fixture::*;
 use super::*;

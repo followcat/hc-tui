@@ -1,7 +1,7 @@
 //! The remove action's third review round (issue #129): the origin
 //! machine, real key routing, dismissal cleanup, step correlation, the
 //! close-then-exit order and the consent the screen must show.
-use super::branch_probe::serve;
+use super::branch_probe_support::serve;
 use super::worktree::{WORKTREE_METHODS, settle};
 use super::worktree_remove_fixture::*;
 use super::*;
@@ -57,8 +57,8 @@ macro_rules! fake_core {
 #[tokio::test]
 async fn the_overlay_keeps_the_machine_the_action_started_on() {
     fake_core!(app, recorded, serve, RemoveAnswers::new());
-    super::branch_probe::next_reply(&mut app).await;
-    super::branch_probe::next_reply(&mut app).await;
+    super::branch_probe_support::next_reply(&mut app).await;
+    super::branch_probe_support::next_reply(&mut app).await;
     app.on_action(crate::input::KeybindAction::RemoveWorktree, 120);
     app.worktree_origin.as_mut().expect("origin").machine = Some("host-a".into());
     settle(&mut app).await;
@@ -71,8 +71,8 @@ async fn the_overlay_keeps_the_machine_the_action_started_on() {
 #[tokio::test]
 async fn a_workspace_that_vanished_during_prepare_cancels_the_action() {
     fake_core!(app, recorded, serve, RemoveAnswers::new());
-    super::branch_probe::next_reply(&mut app).await;
-    super::branch_probe::next_reply(&mut app).await;
+    super::branch_probe_support::next_reply(&mut app).await;
+    super::branch_probe_support::next_reply(&mut app).await;
     app.on_action(crate::input::KeybindAction::RemoveWorktree, 120);
     exit_linked(&mut app);
     settle(&mut app).await;

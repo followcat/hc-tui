@@ -1,7 +1,7 @@
 //! The worktree new/open actions end to end on a fake official `hc`:
 //! the keybind/menu entry, the machine.exec git sequences, the overlays,
 //! and the unnamed workspace the checkout opens (issue #129).
-use super::branch_probe::{Answers, publish, ran, rpc_error, serve};
+use super::branch_probe_support::{Answers, publish, ran, rpc_error, serve};
 use super::waiting::waiting_app;
 use super::*;
 use crate::chrome::worktree::WorktreeOverlay;
@@ -373,7 +373,7 @@ async fn new_and_open_refuse_a_linked_worktree_source() {
     let answers = git_answers(|_| None);
     let serve = serve(rpc_rx, requests, WORKTREE_METHODS, answers);
     // Let the probe derive the linked identity first.
-    super::branch_probe::next_reply(&mut app).await;
+    super::branch_probe_support::next_reply(&mut app).await;
     for action in [A::NewWorktree, A::OpenWorktree] {
         app.on_action(action, 120);
         assert_eq!(app.pending_actions, 0);
@@ -443,7 +443,7 @@ async fn the_context_menu_row_opens_the_same_overlay() {
     let (requests, _recorded) = mpsc::channel(64);
     let serve = serve(rpc_rx, requests, WORKTREE_METHODS, git_answers(|_| None));
     // The probe's checkout facts offer the menu items (issue #129).
-    super::branch_probe::next_reply(&mut app).await;
+    super::branch_probe_support::next_reply(&mut app).await;
     draw_to(&mut app, 120, 40);
     let hit = app.hit_map.workspaces[0].clone();
     app.context_menu_press((hit.rect.x, hit.rect.y));

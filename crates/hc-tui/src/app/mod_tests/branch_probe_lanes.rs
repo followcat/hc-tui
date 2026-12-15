@@ -2,7 +2,7 @@
 //! machine that hangs never holds up another machine's answer, a machine
 //! that errs for a moment is asked again on the next trigger, and the
 //! home rule uses this client's own home, never a lookup on the core.
-use super::branch_probe::{
+use super::branch_probe_support::{
     Answers, CONNECT, HOME, METHODS, execs, hang, local_branch, next_reply, publish, ran,
     rpc_error, serve,
 };
