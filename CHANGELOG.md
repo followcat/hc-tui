@@ -9,6 +9,7 @@ All notable changes to hc-tui are documented here. The format follows
 ### Fixed
 
 - A pane no longer claims to support images. Its VT answered a kitty graphics query with `OK` and kept the picture, so programs sent images that never appeared. It now stores none and answers as a terminal without image support, so programs fall back to text.
+- The navigator's `w` (`working`) filter now lists agents shown as `◌ waiting`. They matched no filter before.
 
 ## 0.1.39 — 2026-12-16
 

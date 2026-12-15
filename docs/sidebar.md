@@ -70,6 +70,10 @@ it and it creates no alert. An unseen completion still shows `Done` until
 visited (herdr's rule); once acknowledged, the same evidence overlays the
 then-idle presentation.
 
+In the navigator (`Go to`), the `w` (`working`) filter lists waiting agents
+too: Waiting is work still in flight, which `fold_idle_agents` also keeps out
+of the idle group. The `i` (`idle`) filter lists only idle agents.
+
 ## Program lifecycle
 
 Lifecycle is separate from a program's last report:

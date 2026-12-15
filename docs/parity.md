@@ -1034,9 +1034,10 @@ Everything else on the compared surfaces still diffs normally.
   ~3 s apart while a candidate or verdict is live, ~10 s once a listing
   finds nothing. Seen, attention, notifications and raw
   status are untouched; an unseen completion stays `Done` until
-  visited. On a core that offers neither `machine.exec` nor
-  `file.read`, or for agents with no background work in flight, every
-  rendered cell is identical to the reference.
+  visited. The navigator's `working` filter lists waiting agents too. On
+  a core that offers neither `machine.exec` nor `file.read`, or for
+  agents with no background work in flight, every rendered cell is
+  identical to the reference.
 - **`Shift+left-drag` selection bypass in mouse-reporting tiled panes.**
   Deliberate client usability enhancement (`AD-7`): inside a tiled
   mouse-reporting pane's inner rect, pressing the left button with exact

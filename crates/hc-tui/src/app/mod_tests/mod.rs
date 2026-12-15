@@ -46,6 +46,7 @@ mod machines_login;
 mod machines_popup;
 mod mouse_selection;
 mod narrow;
+mod navigator_waiting;
 mod observer_policy_tests;
 mod page_keys;
 mod pane_cache;
