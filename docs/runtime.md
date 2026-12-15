@@ -140,6 +140,15 @@ active phone viewer. When that viewer detaches, the remaining desktop viewers
 restore their size automatically. Real tab entry, focus or allocation changes
 can take sizing back. If allocation changes during attach, the requested size
 is synchronized before focus even when another viewer already has that grid.
+The active pane's core grid comes from inventory size events, a round trip
+behind its resize requests. The pane remembers each request until the core
+reports that size, since the core applies requests in order and a drag can
+return to an earlier size. The size ownership warning waits until every request
+has come back, or for one second when a report never arrives, so lag over SSH
+cannot pass for another viewer. A new attach also waits for the inventory to
+reach the grid in its reply, so a workspace switch does not show the warning for
+the grid the inventory had before the attach. A foreign grid is flagged at once when no
+request is in flight.
 
 The default layout controls follow herdr: Ctrl+B then `c` creates a tab,
 `v` splits right, `-` splits down, `h/j/k/l` focuses a neighbour, and

@@ -81,6 +81,7 @@ impl Pane {
             // allocation changed while opening, that does not update the
             // size registered by this attach's original request.
             sent_size: (requested_grid != self.allocated).then_some(requested_grid),
+            resize_echoes: Default::default(),
             desired_size: None,
             desired_focus: if silent {
                 None
@@ -95,6 +96,22 @@ impl Pane {
             pending_reply: VecDeque::new(),
             vt_broken: None,
         }));
+        // The inventory reports an attach's grid later than the reply does.
+        // A user-initiated attach claims its requested grid, which a relayed
+        // reply can predate. A resumed attach claims nothing, so expect the
+        // reply's grid. Until the report lands, the older inventory grid
+        // must not look like another viewer.
+        if let State::Live(live) = &mut self.state
+            && live.spec.role == Role::Active
+        {
+            let reported = self.inventory_grid.unwrap_or(live.core_grid);
+            let expected = if resumed {
+                live.core_grid
+            } else {
+                requested_grid
+            };
+            live.resize_echoes.sent(expected, reported, Instant::now());
+        }
         // Only a user-initiated attach claims our allocation when the
         // grid differs — a real change of ownership, not synthetic
         // activity on a resumed wire.

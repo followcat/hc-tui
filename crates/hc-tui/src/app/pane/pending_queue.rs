@@ -110,6 +110,13 @@ impl Pane {
                         Out::Facts(facts) => live.sent_facts = Some(facts),
                         Out::Resize(cols, rows) => {
                             live.sent_size = Some((cols, rows));
+                            if live.spec.role == Role::Active {
+                                live.resize_echoes.sent(
+                                    (cols, rows),
+                                    live.core_grid,
+                                    Instant::now(),
+                                );
+                            }
                             if !live.paint_gate.await_paint()
                                 && let Some(vt) = &mut self.vt
                                 && let Err(error) = vt.resize(cols, rows)

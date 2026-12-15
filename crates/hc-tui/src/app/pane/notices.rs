@@ -13,7 +13,19 @@ impl Pane {
     pub(super) fn has_size_mismatch(&self) -> bool {
         matches!(&self.state, State::Live(live)
             if live.spec.role == Role::Active
+                && !live.resize_echoes.waiting()
                 && live.core_grid != live.sent_size.unwrap_or(self.allocated))
+    }
+
+    /// Gives up on resize echoes past the backstop: `true` when that
+    /// reveals a mismatch to draw.
+    pub(super) fn settle_resize_notice(&mut self, now: Instant) -> bool {
+        if let State::Live(live) = &mut self.state
+            && live.resize_echoes.expire(now)
+        {
+            return self.has_size_mismatch();
+        }
+        false
     }
 
     pub(crate) fn notice(&self) -> Option<PaneNotice> {

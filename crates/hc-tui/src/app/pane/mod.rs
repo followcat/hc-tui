@@ -31,6 +31,7 @@ mod pending_lifecycle;
 mod pending_queue;
 mod render_cache;
 mod repaint;
+mod resize_echo;
 mod staging;
 mod tasks;
 
@@ -102,6 +103,8 @@ struct Live {
     repaint: Option<repaint::Repaint>,
     /// The size we last successfully asked the core for.
     sent_size: Option<(u16, u16)>,
+    /// Our resize requests the core grid has not reported back yet.
+    resize_echoes: resize_echo::ResizeEchoes,
     /// Latest allocated size awaiting a send (coalesced on Full).
     desired_size: Option<(u16, u16)>,
     /// Focus awaiting a send (coalesced on Full).
@@ -275,6 +278,9 @@ pub struct Pane {
     allocation_changed_disconnected: bool,
     incarnation: Option<(u64, Option<u32>)>,
     inventory_incarnation: Option<(u64, Option<u32>)>,
+    /// The target's grid in the latest inventory, which can trail the grid
+    /// an attach reply reports.
+    inventory_grid: Option<(u16, u16)>,
     /// The `view.generation` this pane last published against: its bump
     /// means a fresh subscription epoch replaced the link a Down pane
     /// was backing off on — reason to retry at once, not to keep
@@ -359,6 +365,7 @@ impl Pane {
             allocation_changed_disconnected: false,
             incarnation: None,
             inventory_incarnation: None,
+            inventory_grid: None,
             view_generation: None,
             pending: VecDeque::new(),
             pending_bytes: 0,

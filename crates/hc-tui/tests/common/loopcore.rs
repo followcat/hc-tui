@@ -182,6 +182,27 @@ impl Session {
         }
     }
 
+    /// Move the active wire to a resize responder. Get other wire indices
+    /// after calling this, as removing the active wire can move an entry.
+    pub fn echo_active_resizes(&mut self, terminal: &str) -> tokio::task::JoinHandle<()> {
+        use hc_proto::frame::Kind;
+        let index = self.active_wire(terminal);
+        let mut wire = self.wires.swap_remove(index);
+        tokio::spawn(async move {
+            while let Some(frame) = wire.core.try_read_frame().await {
+                if frame.channel == wire.channel
+                    && frame.kind == Kind::Resize
+                    && !wire
+                        .core
+                        .try_send_stream(wire.channel, Kind::Resize.to_u8(), &frame.payload)
+                        .await
+                {
+                    break;
+                }
+            }
+        })
+    }
+
     /// One DATA chunk on a served conn.
     pub async fn send_data(&mut self, wire: usize, bytes: &[u8]) {
         let wire = &mut self.wires[wire];

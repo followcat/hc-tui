@@ -210,6 +210,7 @@ impl Pane {
                     }
                 }
                 live.core_grid = grid;
+                live.resize_echoes.reported(grid);
                 self.vt_grid = grid;
                 if let Some(vt) = &mut self.vt
                     && !live.paint_gate.await_paint()

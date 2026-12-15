@@ -78,6 +78,7 @@ impl Pane {
             self.render_cache = None;
             self.incarnation = None;
             self.inventory_incarnation = None;
+            self.inventory_grid = None;
             self.close_error = None;
             self.dropped_drain = None;
         } else {
@@ -137,6 +138,7 @@ impl Pane {
             return;
         };
         let term = view.inventory.get(&spec.terminal);
+        self.inventory_grid = term.map(|term| (term.cols.max(1), term.rows.max(1)));
         let next = term.map(|term| (term.created_ms, term.pid));
         let changed = self.inventory_incarnation.is_some() && self.inventory_incarnation != next;
         self.inventory_incarnation = next;
@@ -166,6 +168,7 @@ impl Pane {
             let grid = (term.cols.max(1), term.rows.max(1));
             if grid != live.core_grid {
                 live.core_grid = grid;
+                live.resize_echoes.reported(grid);
                 self.vt_grid = grid;
                 if let Some(vt) = &mut self.vt
                     && !live.paint_gate.await_paint()
@@ -250,8 +253,7 @@ impl Pane {
     }
 
     /// The next instant the pane needs the loop awake: a Down retry,
-    /// a live wire's armed paint fallback deadline, or a held
-    /// synchronized frame's bounded release.
+    /// a live wire's paint deadline, or the resize echo backstop.
     pub fn next_wake(&self) -> Option<Instant> {
         match &self.state {
             State::Down { retry_at, .. } => Some(*retry_at),
@@ -259,6 +261,7 @@ impl Pane {
                 live.paint_gate.wake(),
                 live.repaint.as_ref().map(repaint::Repaint::deadline),
                 self.sync_output.wake(),
+                live.resize_echoes.wake(),
             ]
             .into_iter()
             .flatten()
@@ -269,8 +272,7 @@ impl Pane {
 
     /// Fires a due retry: a fresh attach for the same spec — `resumed`,
     /// since nothing about the user's ownership changed. On a live
-    /// wire, due paint fallback deadlines release instead. `true` when
-    /// a `Down` pane moved to `Opening` or a paint fallback released.
+    /// wire, due paint or resize echo deadlines may change the display.
     pub fn fire_retry(&mut self, now: Instant) -> bool {
         if let State::Down {
             spec,
@@ -285,7 +287,7 @@ impl Pane {
             return true;
         }
         let released = self.fire_paint_fallback(now);
-        released | self.fire_sync_output(now)
+        released | self.fire_sync_output(now) | self.settle_resize_notice(now)
     }
 
     /// The retained screen, if any — the draw layer clips/pads it.
