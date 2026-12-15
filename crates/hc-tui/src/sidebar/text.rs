@@ -59,6 +59,47 @@ pub fn clean_lines(text: &str) -> String {
     text.lines().map(clean_ansi).collect::<Vec<_>>().join("\n")
 }
 
+/// An agent's reported status message as one line of plain text for a
+/// sidebar row, or `None` when nothing is left.
+///
+/// Only the first non-blank line is kept. The message is a headline; later
+/// lines are detail (a stack trace, a pasted block) that must not spread
+/// over a row, and joining them would let any line the program sends pass
+/// as part of the headline. Within that line, complete CSI and OSC
+/// sequences are dropped whole, every other control (C0, ESC, DEL, C1) is
+/// dropped, and so are invisible format characters (zero-width and
+/// bidirectional overrides) that could reorder or hide the text. The
+/// result is trimmed.
+pub fn clean_status_message(text: &str) -> Option<String> {
+    text.split(is_line_break)
+        .map(|line| {
+            clean_ansi(line)
+                .chars()
+                .filter(|c| !is_invisible_format(*c))
+                .collect::<String>()
+        })
+        .map(|line| line.trim().to_owned())
+        .find(|line| !line.is_empty())
+}
+
+/// What ends a line: LF, CR, VT, FF, NEL, LS and PS.
+fn is_line_break(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+    )
+}
+
+/// Zero-width and bidirectional format characters: they print nothing but
+/// change how the rest of the line reads.
+fn is_invisible_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'
+            | '\u{2066}'..='\u{2069}' | '\u{feff}'
+    )
+}
+
 /// The text after a complete CSI sequence: `0x20–0x3F` parameter and
 /// intermediate bytes, then one `0x40–0x7E` final byte. `None` when the
 /// sequence runs out before its final byte.
@@ -123,6 +164,47 @@ mod tests {
             !clean_lines(body)
                 .chars()
                 .any(|c| c.is_control() && c != '\n')
+        );
+    }
+
+    #[test]
+    fn status_message_is_the_first_non_blank_line_of_plain_text() {
+        let msg = clean_status_message;
+        assert_eq!(
+            msg("2 shells still running").as_deref(),
+            Some("2 shells still running")
+        );
+        assert_eq!(msg("  padded \t").as_deref(), Some("padded"));
+        // One line: the first non-blank one, whatever breaks the lines.
+        assert_eq!(msg("first\nsecond").as_deref(), Some("first"));
+        assert_eq!(msg("\n \r\nfirst\r\nsecond").as_deref(), Some("first"));
+        assert_eq!(msg("a\u{2028}b\u{85}c\u{b}d").as_deref(), Some("a"));
+        // Escape sequences go whole, so no `[31m` is left behind.
+        assert_eq!(
+            msg("\x1b[1;31mFix\x1b[0m the parser").as_deref(),
+            Some("Fix the parser")
+        );
+        assert_eq!(msg("\x1b]0;evil\x07ok").as_deref(), Some("ok"));
+        assert_eq!(msg("\x1b]8;;http://x\x1b\\link").as_deref(), Some("link"));
+        assert_eq!(msg("\x1b[2J\x1b[Hwiped").as_deref(), Some("wiped"));
+        // A line that is only a sequence is blank: the next one shows.
+        assert_eq!(msg("\x1b[2J\nreal").as_deref(), Some("real"));
+        // Lone controls, DEL and C1 (including CSI `\u{9b}`) are dropped.
+        assert_eq!(
+            msg("a\x00b\x07c\x7fd\u{9b}e\u{9d}f").as_deref(),
+            Some("abcdef")
+        );
+        assert_eq!(msg("trunc\x1b[1;3").as_deref(), Some("trunc[1;3"));
+        // Invisible format characters are dropped.
+        assert_eq!(msg("a\u{202e}b\u{200b}c\u{feff}d").as_deref(), Some("abcd"));
+        // Nothing left: no message.
+        for blank in ["", "  \t ", "\n\n", "\x1b[0m", "\x07\u{200b}"] {
+            assert_eq!(msg(blank), None, "{blank:?}");
+        }
+        // Wide text is kept as it is; width is the renderer's job.
+        assert_eq!(
+            msg("日本語のメッセージ").as_deref(),
+            Some("日本語のメッセージ")
         );
     }
 }

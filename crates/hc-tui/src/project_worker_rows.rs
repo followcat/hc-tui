@@ -50,6 +50,15 @@ pub(super) fn agent_row(
         terminal_title_stripped: crate::chrome::title_text::stripped_terminal_title(
             &crate::sidebar::clean(&term.title),
         ),
+        // The shown record's message, else the root's; a message that
+        // cleans to nothing counts as none, so the root's still shows.
+        status_msg: record
+            .and_then(|s| crate::sidebar::clean_status_message(&s.msg))
+            .or_else(|| {
+                term.status
+                    .as_ref()
+                    .and_then(|root| crate::sidebar::clean_status_message(&root.msg))
+            }),
         agent_status: status,
         status_ms: term.status_ms.filter(|_| selected_is_root),
         // Presentation supplies a rank from origin clocks;

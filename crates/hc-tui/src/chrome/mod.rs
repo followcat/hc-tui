@@ -10,6 +10,8 @@ pub(crate) mod agent_pins;
 pub(crate) mod agent_reveal;
 pub(crate) mod agent_rows;
 #[cfg(test)]
+mod agent_status_message_tests;
+#[cfg(test)]
 mod agent_tree_fixture;
 mod agent_urgency;
 mod agent_worker_names;
