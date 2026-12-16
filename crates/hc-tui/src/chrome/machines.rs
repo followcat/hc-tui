@@ -12,10 +12,16 @@ use super::render::{display_width, put_right_text, put_text};
 use super::snapshot::{ClientEndpointId, ClientShellEndpoint};
 
 const TITLE: &str = "machines";
-/// `n` on a row: the machine menu's New workspace.
-const CONNECT_HINT: &str = "n workspace · enter connect · esc close";
-const LOGIN_HINT: &str = "n workspace · enter log in · esc close";
-const CLOSE_HINT: &str = "n workspace · esc close";
+/// `n` on a row: the machine menu's New workspace. The hint for a machine
+/// that takes one, where Enter does nothing (`Local`, an online machine).
+const NEW_WORKSPACE_HINT: &str = "n workspace · esc close";
+/// The hint for an offline machine, where `n` does nothing and Enter is
+/// the way in.
+const CONNECT_HINT: &str = "enter connect · esc close";
+const LOGIN_HINT: &str = "enter log in · esc close";
+/// The hint when neither `n` nor Enter does anything (the core link is
+/// down).
+const CLOSE_HINT: &str = "esc close";
 const WIDTH: u16 = 40;
 /// The title, the blank row above the hint and the hint.
 const FIXED_ROWS: u16 = 3;
@@ -38,6 +44,7 @@ pub(crate) fn render(
     endpoints: &[ClientShellEndpoint],
     selected: &ClientEndpointId,
     enter: EnterAction,
+    can_new_workspace: bool,
     palette: &Palette,
     shadow: bool,
 ) -> MachineRows {
@@ -70,9 +77,13 @@ pub(crate) fn render(
         .position(|endpoint| &endpoint.endpoint_id == selected)
         .unwrap_or(0);
     if framed {
+        // `n` is only advertised on a machine that can take a new
+        // workspace; on an offline machine Enter is the way in, and with
+        // the core link down neither does anything.
         let hint = match enter {
             EnterAction::LogIn => LOGIN_HINT,
             EnterAction::Connect => CONNECT_HINT,
+            EnterAction::Nothing if can_new_workspace => NEW_WORKSPACE_HINT,
             EnterAction::Nothing => CLOSE_HINT,
         };
         put_text(

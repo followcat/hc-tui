@@ -113,6 +113,7 @@ config, for example `machines = "prefix+f"`; a binding you set on `prefix+m` win
 | Keys | Action |
 |---|---|
 | `Up`, `Down`, `k`, `j` | Move the highlight |
+| `n` | New workspace on the highlighted machine (`Local` or online machines) |
 | `Enter`, or a click on a row | Log in to or connect the machine |
 | `Esc` | Close |
 

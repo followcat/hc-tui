@@ -114,6 +114,21 @@ impl App {
         }
     }
 
+    /// Whether `n` on `id` can open a new workspace: the core link up,
+    /// and the machine `Local` or online. Offline machines have Enter (log
+    /// in) as their way in instead.
+    fn machine_takes_new_workspace(&self, id: &ClientEndpointId) -> bool {
+        if !self.core_link_online() {
+            return false;
+        }
+        match id {
+            ClientEndpointId::Local => true,
+            ClientEndpointId::Remote(_) => self.projection.endpoints.iter().any(|listed| {
+                &listed.endpoint_id == id && listed.status == ClientEndpointStatus::Online
+            }),
+        }
+    }
+
     /// `n` on the highlighted machine: New workspace on it. Closing first,
     /// so the name prompt, when enabled, shows on its own; a machine that
     /// is not online, and a core link that is down, do nothing — `Enter`
@@ -121,21 +136,14 @@ impl App {
     fn new_terminal_on_selected(&mut self) {
         let selected = self.machines.as_ref().map(|popup| popup.selected.clone());
         match selected {
-            Some(ClientEndpointId::Local) => {
+            Some(id) if self.machine_takes_new_workspace(&id) => {
                 self.machines = None;
-                self.new_workspace_on_machine(None);
-            }
-            Some(ClientEndpointId::Remote(name)) => {
-                let online = self.projection.endpoints.iter().any(|listed| {
-                    listed.endpoint_id == ClientEndpointId::Remote(name.clone())
-                        && listed.status == ClientEndpointStatus::Online
-                });
-                if online {
-                    self.machines = None;
-                    self.new_workspace_on_machine(Some(&name));
+                match id {
+                    ClientEndpointId::Local => self.new_workspace_on_machine(None),
+                    ClientEndpointId::Remote(name) => self.new_workspace_on_machine(Some(&name)),
                 }
             }
-            None => {}
+            _ => {}
         }
     }
 
@@ -237,11 +245,13 @@ impl App {
         self.want_cursor.pos = None;
         self.want_cursor.anchor = None;
         let enter = self.machine_enter_action(&machines.selected);
+        let can_new_workspace = self.machine_takes_new_workspace(&machines.selected);
         self.hit_map.machine_rows = crate::chrome::machines::render(
             buf,
             &self.projection.endpoints,
             &machines.selected,
             enter,
+            can_new_workspace,
             &self.shell.palette,
             self.shell.popup_shadow,
         );

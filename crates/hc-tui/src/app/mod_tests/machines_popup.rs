@@ -90,9 +90,10 @@ fn hint(app: &mut App, steps: usize) -> &'static str {
     let screen = screen_lines(&draw_to(app, 80, 24)).join("\n");
     press(app, Key::Escape);
     [
-        "n workspace · enter log in · esc close",
-        "n workspace · enter connect · esc close",
         "n workspace · esc close",
+        "enter log in · esc close",
+        "enter connect · esc close",
+        "esc close",
     ]
     .into_iter()
     .find(|hint| screen.contains(hint))
@@ -110,11 +111,12 @@ async fn the_hint_says_what_enter_does_on_the_highlighted_machine() {
             "row {steps}"
         );
     }
-    // host-b (unreachable), host-c (needs a login), host-d (connecting).
+    // host-b (unreachable), host-c (needs a login), host-d (connecting):
+    // `n` does nothing there, so the hint leaves it out.
     for steps in [2, 3, 4] {
         assert_eq!(
             hint(&mut app, steps),
-            "n workspace · enter log in · esc close",
+            "enter log in · esc close",
             "row {steps}"
         );
     }
@@ -122,7 +124,23 @@ async fn the_hint_says_what_enter_does_on_the_highlighted_machine() {
     via.via = true;
     app.view.machines = Some(vec![via]);
     app.refresh_projection();
-    assert_eq!(hint(&mut app, 1), "n workspace · enter connect · esc close");
+    assert_eq!(hint(&mut app, 1), "enter connect · esc close");
+}
+
+#[tokio::test]
+async fn the_hint_leaves_n_out_while_the_core_link_is_down() {
+    let mut app = fleet();
+    // A down stream link makes every remote read as reconnecting and
+    // takes `n` with it, on Local and the remotes.
+    app.view.rpc = hc_proto::watch::Link::Offline {
+        attempt: 2,
+        error: "closed".into(),
+    };
+    app.refresh_projection();
+    open_popup(&mut app);
+    let screen = screen_lines(&draw_to(&mut app, 80, 24)).join("\n");
+    assert!(screen.contains("esc close"), "{screen}");
+    assert!(!screen.contains("n workspace"), "{screen}");
 }
 
 #[tokio::test]
