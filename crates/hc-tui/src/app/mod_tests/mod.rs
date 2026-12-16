@@ -78,6 +78,7 @@ mod sidebar_space_marks;
 mod sidebar_space_marks_captures;
 mod sidebar_space_marks_matrix;
 mod sidebar_tab_rows;
+mod sidebar_tab_rows_collapse;
 mod sidebar_tab_rows_focus;
 mod sidebar_tab_rows_worktree;
 mod size_notice_retarget;
