@@ -23,6 +23,7 @@ pub(crate) enum ResolvedTokenKind {
     TerminalTitle(String),
     Branch(String),
     GitStatus { ahead: usize, behind: usize },
+    StatusMessage(String),
     Custom(String),
 }
 
@@ -37,6 +38,7 @@ impl ResolvedTokenKind {
             | Self::Agent(value)
             | Self::TerminalTitle(value)
             | Self::Branch(value)
+            | Self::StatusMessage(value)
             | Self::Custom(value) => Some(value),
             Self::StateIcon | Self::GitStatus { .. } => None,
         }
@@ -58,6 +60,9 @@ pub(crate) struct AgentTokenContext<'a> {
     pub(crate) terminal_title: Option<&'a str>,
     pub(crate) terminal_title_stripped: Option<&'a str>,
     pub(crate) canonical_agent: Option<crate::chrome::detect::Agent>,
+    /// hc-tui only: the agent's reported status message, already one line
+    /// of plain text (see `sidebar::clean_status_message`).
+    pub(crate) status_message: Option<&'a str>,
     pub(crate) tokens: &'a std::collections::HashMap<String, String>,
 }
 
@@ -100,6 +105,9 @@ pub(crate) fn agent_rows(
                         AgentSidebarToken::TerminalTitleStripped => context
                             .terminal_title_stripped
                             .map(|value| ResolvedTokenKind::TerminalTitle(value.to_string())),
+                        AgentSidebarToken::StatusMessage => context
+                            .status_message
+                            .map(|value| ResolvedTokenKind::StatusMessage(value.to_string())),
                         AgentSidebarToken::Custom(name) => context
                             .tokens
                             .get(name)

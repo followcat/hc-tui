@@ -1,6 +1,5 @@
-//! hc-tui only: `[ui] agent_row_status_message` shows the agent's reported
-//! status message after its app name in the agent panel rows. Off, every
-//! row draws exactly as before.
+//! hc-tui only: an agent's reported status message in the snapshot, one clean
+//! line of plain text.
 
 use super::snapshot::ClientShellSnapshot;
 use hc_proto::terminal::{Status, Terminal};

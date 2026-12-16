@@ -26,6 +26,27 @@ renderer consumes herdr's status vocabulary, with the exact mapping recorded
 in [parity](parity.md#status-vocabulary). Record names, `source` extensions,
 progress and blocked-kind fields do not add hc-tui-specific badges.
 
+hc-tui only: the `status_message` token. Rows of `[ui.sidebar.agents]`
+(`rows` and `rows_by_agent`) accept `status_message`, the agent's reported
+status message (`msg`), for example `2 shells still running`, or the task
+title while Claude Code works. It comes from the record the row shows, else
+the root record. It is placed and styled like `agent` or `terminal_title`:
+it takes `fg`, `bold`, `dim` and `rules`, it drops out when the agent has no
+message, and a narrow sidebar truncates it with `…` on its line. Rows without
+the token draw as before.
+
+```toml
+[ui.sidebar.agents]
+rows = [["state_icon", "workspace"], ["agent", { token = "status_message", dim = true }]]
+```
+
+The message is program output, so hc-tui reduces it to one line of plain text
+before any row sees it. It keeps the first non-blank line, not all lines
+joined: the message is a headline, and joining would let later lines (a
+stack trace, a pasted block) pass as part of it. It drops escape sequences
+whole and every control character (C0, ESC, DEL, C1), drops invisible
+zero-width and text-direction characters, and trims the result.
+
 There is one deliberate exception to "no inferred status": **Waiting**, an
 overlay that stands in for a shown `Idle` — and, for Claude Code, a shown
 `Working` — never a core word, never a core state change, and no agent's
