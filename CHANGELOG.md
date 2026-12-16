@@ -10,6 +10,7 @@ All notable changes to hc-tui are documented here. The format follows
 
 - A pane no longer claims to support images. Its VT answered a kitty graphics query with `OK` and kept the picture, so programs sent images that never appeared. It now stores none and answers as a terminal without image support, so programs fall back to text.
 - The navigator's `w` (`working`) filter now lists agents shown as `◌ waiting`. They matched no filter before.
+- A Claude Code agent whose turn is over but whose background shells, monitors or sub agents still run now shows `◌ waiting` instead of `working`, also when a background task record is the most urgent one. Claude keeps reporting `working` in that case; hc-tui reads its session file, which says `shell`, on local and remote machines. A new turn shows `working` again within a few seconds, about a second after its message changes, and a changing shell count never blinks `working`. Blocked still wins, a working agent in the same tab still sets the tab and workspace dot, and no notification fires.
 
 ## 0.1.39 — 2026-12-16
 

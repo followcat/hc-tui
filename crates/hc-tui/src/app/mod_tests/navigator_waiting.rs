@@ -30,16 +30,20 @@ fn agent(address: &str, word: &str, space: &str) -> hc_proto::terminal::Terminal
 /// `t1` works, `t2` is idle with background work still running (shown
 /// Waiting), `t3` is idle.
 fn app_waiting() -> App {
+    app_waiting_with(vec![])
+}
+
+/// `app_waiting` plus `extra` agents in the view.
+fn app_waiting_with(extra: Vec<hc_proto::terminal::Terminal>) -> App {
     let mut app = app();
     let waiting = agent("t2", "idle", "bg");
-    app.view = crate::sidebar::fixture::view(
-        vec![
-            agent("t1", "working", "work"),
-            waiting.clone(),
-            agent("t3", "idle", "rest"),
-        ],
-        vec![],
-    );
+    let mut terms = vec![
+        agent("t1", "working", "work"),
+        waiting.clone(),
+        agent("t3", "idle", "rest"),
+    ];
+    terms.extend(extra);
+    app.view = crate::sidebar::fixture::view(terms, vec![]);
     app.focused = Some("t1".into());
     app.open_attach = Arc::new(|_| Box::pin(std::future::pending()));
     app.pane = pane::Pane::new(app.pane_tx.clone(), app.open_attach.clone());
@@ -90,4 +94,14 @@ async fn the_working_filter_lists_waiting_agents_and_idle_only_idle_ones() {
     assert_eq!(listed(&mut app, 'w'), ["t1", "t2"]);
     assert_eq!(listed(&mut app, 'i'), ["t3"]);
     assert!(listed(&mut app, 'b').is_empty());
+}
+
+#[tokio::test]
+async fn the_working_filter_lists_a_claude_agent_waiting_on_background_tasks() {
+    let claude = super::waiting_working::claude("t4", "working", "1 shell still running", 4242);
+    let mut app = app_waiting_with(vec![claude.clone()]);
+    super::waiting_working::land(&mut app, &claude, true);
+    app.on_action(A::OpenNavigator, 120);
+    assert_eq!(listed(&mut app, 'w'), ["t1", "t2", "t4"]);
+    assert_eq!(listed(&mut app, 'i'), ["t3"]);
 }
