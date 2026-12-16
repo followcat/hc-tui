@@ -2,6 +2,7 @@
 //! its live state. What `Enter` does there is in `machines_login`.
 use super::endpoint_nav::{app_multi, remote, spaced_term};
 use super::m4s2::{operations, pending};
+use super::machine_new_workspace::{serve_create, settle};
 use super::*;
 use crate::sidebar::fixture::machine;
 use hc_vt::{Action, Key, Mods};
@@ -89,9 +90,9 @@ fn hint(app: &mut App, steps: usize) -> &'static str {
     let screen = screen_lines(&draw_to(app, 80, 24)).join("\n");
     press(app, Key::Escape);
     [
-        "enter log in · esc close",
-        "enter connect · esc close",
-        "esc close",
+        "n workspace · enter log in · esc close",
+        "n workspace · enter connect · esc close",
+        "n workspace · esc close",
     ]
     .into_iter()
     .find(|hint| screen.contains(hint))
@@ -103,13 +104,17 @@ async fn the_hint_says_what_enter_does_on_the_highlighted_machine() {
     let mut app = fleet();
     // Local and host-a (online): nothing to do.
     for steps in [0, 1] {
-        assert_eq!(hint(&mut app, steps), "esc close", "row {steps}");
+        assert_eq!(
+            hint(&mut app, steps),
+            "n workspace · esc close",
+            "row {steps}"
+        );
     }
     // host-b (unreachable), host-c (needs a login), host-d (connecting).
     for steps in [2, 3, 4] {
         assert_eq!(
             hint(&mut app, steps),
-            "enter log in · esc close",
+            "n workspace · enter log in · esc close",
             "row {steps}"
         );
     }
@@ -117,7 +122,7 @@ async fn the_hint_says_what_enter_does_on_the_highlighted_machine() {
     via.via = true;
     app.view.machines = Some(vec![via]);
     app.refresh_projection();
-    assert_eq!(hint(&mut app, 1), "enter connect · esc close");
+    assert_eq!(hint(&mut app, 1), "n workspace · enter connect · esc close");
 }
 
 #[tokio::test]
@@ -210,4 +215,54 @@ async fn a_notice_raised_while_the_popup_is_open_is_drawn_undimmed_above_it() {
     open_popup(&mut app);
     let over_popup = cells_of(&draw_to(&mut app, 80, 24), "Action failed");
     assert_eq!(over_popup, plain);
+}
+
+#[tokio::test]
+async fn n_on_a_connected_machine_creates_a_workspace_on_it_and_closes() {
+    let mut app = fleet();
+    let rx = operations(&mut app);
+    open_popup(&mut app);
+    // host-a is one step down and online.
+    select(&mut app, 1);
+    press(&mut app, Key::Char('n'));
+    assert!(app.machines.is_none(), "the popup closes for the prompt");
+    let server = tokio::spawn(serve_create(rx));
+    settle(&mut app).await;
+    assert_eq!(app.pending_actions, 0);
+    assert!(app.notice.is_none());
+
+    let params = server.await.unwrap();
+    assert_eq!(params["on"], "host-a", "created on the machine: {params}");
+}
+
+#[tokio::test]
+async fn n_on_local_creates_without_a_target_machine() {
+    let mut app = fleet();
+    let rx = operations(&mut app);
+    open_popup(&mut app);
+    press(&mut app, Key::Char('n'));
+    assert!(app.machines.is_none());
+    let server = tokio::spawn(serve_create(rx));
+    settle(&mut app).await;
+    assert_eq!(app.pending_actions, 0);
+    assert!(app.notice.is_none());
+
+    let params = server.await.unwrap();
+    assert!(params.get("on").is_none(), "Local has no `on`: {params}");
+}
+
+#[tokio::test]
+async fn n_on_a_machine_that_is_not_online_does_nothing() {
+    // host-b (unreachable), host-c (needs a login), host-d (connecting):
+    // log in with Enter is the way in, not a workspace on a dead link.
+    for steps in [2usize, 3, 4] {
+        let mut app = fleet();
+        let _rx = operations(&mut app);
+        open_popup(&mut app);
+        select(&mut app, steps);
+        press(&mut app, Key::Char('n'));
+        assert!(app.machines.is_some(), "row {steps}");
+        assert_eq!(app.pending_actions, 0, "row {steps}");
+        assert!(app.notice.is_none(), "row {steps}");
+    }
 }

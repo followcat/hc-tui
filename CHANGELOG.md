@@ -6,6 +6,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- hc-tui only: `n` on a machine row in the machines popup (`prefix+m`) creates a new workspace — a terminal — on that machine, like the machine menu's `New workspace`. It works on Local and online machines; on a machine that is not online, `Enter` (log in) remains the way in. The hint line of the popup names it (`n workspace`).
+
 ## 0.1.36 — 2026-12-15
 
 ### Fixed

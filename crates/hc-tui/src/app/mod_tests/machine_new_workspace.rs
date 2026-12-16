@@ -29,7 +29,7 @@ fn operations(app: &mut App) -> mpsc::Receiver<testcore::FakeCore> {
     rx
 }
 
-async fn settle(app: &mut App) {
+pub(super) async fn settle(app: &mut App) {
     let result = tokio::time::timeout(
         testcore::DEADLINE,
         App::operation_result(&mut app.operations),
@@ -40,7 +40,7 @@ async fn settle(app: &mut App) {
 }
 
 /// Serves the create sequence and returns the `terminal.run` params.
-async fn serve_create(mut rx: mpsc::Receiver<testcore::FakeCore>) -> serde_json::Value {
+pub(super) async fn serve_create(mut rx: mpsc::Receiver<testcore::FakeCore>) -> serde_json::Value {
     let mut core = rx.recv().await.unwrap();
     core.read_hello().await;
     core.answer_hello(true, &["doc.get", "doc.set", "terminal.run"], &[])

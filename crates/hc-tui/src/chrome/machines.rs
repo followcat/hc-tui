@@ -12,9 +12,10 @@ use super::render::{display_width, put_right_text, put_text};
 use super::snapshot::{ClientEndpointId, ClientShellEndpoint};
 
 const TITLE: &str = "machines";
-const CONNECT_HINT: &str = "enter connect · esc close";
-const LOGIN_HINT: &str = "enter log in · esc close";
-const CLOSE_HINT: &str = "esc close";
+/// `n` on a row: the machine menu's New workspace.
+const CONNECT_HINT: &str = "n workspace · enter connect · esc close";
+const LOGIN_HINT: &str = "n workspace · enter log in · esc close";
+const CLOSE_HINT: &str = "n workspace · esc close";
 const WIDTH: u16 = 40;
 /// The title, the blank row above the hint and the hint.
 const FIXED_ROWS: u16 = 3;

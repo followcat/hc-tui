@@ -114,6 +114,31 @@ impl App {
         }
     }
 
+    /// `n` on the highlighted machine: New workspace on it. Closing first,
+    /// so the name prompt, when enabled, shows on its own; a machine that
+    /// is not online, and a core link that is down, do nothing — `Enter`
+    /// (log in) is the way in for those.
+    fn new_terminal_on_selected(&mut self) {
+        let selected = self.machines.as_ref().map(|popup| popup.selected.clone());
+        match selected {
+            Some(ClientEndpointId::Local) => {
+                self.machines = None;
+                self.new_workspace_on_machine(None);
+            }
+            Some(ClientEndpointId::Remote(name)) => {
+                let online = self.projection.endpoints.iter().any(|listed| {
+                    listed.endpoint_id == ClientEndpointId::Remote(name.clone())
+                        && listed.status == ClientEndpointStatus::Online
+                });
+                if online {
+                    self.machines = None;
+                    self.new_workspace_on_machine(Some(&name));
+                }
+            }
+            None => {}
+        }
+    }
+
     /// Enter on the highlighted machine.
     fn activate_machine(&mut self) {
         let selected = self.machines.as_ref().map(|popup| popup.selected.clone());
@@ -231,6 +256,10 @@ impl App {
             KeyCode::Up | KeyCode::Char('k') => self.move_machine_selection(-1),
             KeyCode::Down | KeyCode::Char('j') => self.move_machine_selection(1),
             KeyCode::Enter => self.activate_machine(),
+            // `n` on a row: the machine menu's New workspace, from the
+            // popup — a workspace with a terminal on that machine, even an
+            // empty one. Local and online machines only.
+            KeyCode::Char('n') => self.new_terminal_on_selected(),
             _ => {}
         }
         self.sched.mark_dirty(Instant::now());
