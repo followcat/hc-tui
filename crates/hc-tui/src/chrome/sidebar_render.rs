@@ -193,6 +193,10 @@ pub(crate) fn render_sidebar(
             entry,
             endpoint_id: &ClientEndpointId::Local,
             dim: false,
+            rail: !entry.indented
+                && entries
+                    .get(entry_position + 1)
+                    .is_some_and(|next| next.indented),
             highlight: workspace.focused.then(|| {
                 workspace_active_background(palette, state.selected_workspace_id.is_some())
             }),

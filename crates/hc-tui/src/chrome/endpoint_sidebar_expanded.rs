@@ -239,7 +239,8 @@ pub(crate) fn render_expanded(
                     .saturating_add(gaps.get(row_index).copied().unwrap_or(0));
             }
             Row::Workspace { endpoint, entry } => {
-                let endpoint = &state.endpoints[*endpoint];
+                let endpoint_index = *endpoint;
+                let endpoint = &state.endpoints[endpoint_index];
                 let Some(snapshot) = endpoint.snapshot.as_deref() else {
                     continue;
                 };
@@ -296,6 +297,12 @@ pub(crate) fn render_expanded(
                     entry,
                     endpoint_id: &endpoint.endpoint_id,
                     dim: endpoint.status != ClientEndpointStatus::Online,
+                    rail: !entry.indented
+                        && matches!(
+                            rows.get(row_index + 1),
+                            Some(Row::Workspace { endpoint: next_endpoint, entry: next })
+                                if *next_endpoint == endpoint_index && next.indented
+                        ),
                     highlight: current.then(|| active_background(palette, navigating)),
                 };
                 draw_children(buffer, hits, &children, area, config);

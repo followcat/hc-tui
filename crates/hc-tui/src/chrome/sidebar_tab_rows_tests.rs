@@ -296,7 +296,7 @@ fn entry_children_are_empty_while_the_setting_is_off_and_fit_the_body_when_on() 
 }
 
 /// The lines `children` draw under `entry` in a 20-wide area.
-fn draw_lines(children: &[ChildRow], entry: WorkspaceEntry) -> Vec<String> {
+fn draw_lines(children: &[ChildRow], entry: WorkspaceEntry, rail: bool) -> Vec<String> {
     let config = crate::chrome::ClientShellConfig::from_config(
         &crate::config::Config::default(),
         None,
@@ -313,6 +313,7 @@ fn draw_lines(children: &[ChildRow], entry: WorkspaceEntry) -> Vec<String> {
         entry: &entry,
         endpoint_id: &ClientEndpointId::Local,
         dim: false,
+        rail,
         highlight: None,
     };
     draw_children(&mut buffer, &mut hits, children, area, &config);
@@ -347,7 +348,7 @@ fn children_draw_tree_connectors_and_nest_under_an_indented_worktree() {
         last_child: false,
     };
     assert_eq!(
-        draw_lines(&rows, top),
+        draw_lines(&rows, top, false),
         ["   ├ ● web", "   │ ├ ○ n-p1", "   │ └ ● n-p2", "   └ · api"]
     );
     let nested = WorkspaceEntry {
@@ -356,7 +357,7 @@ fn children_draw_tree_connectors_and_nest_under_an_indented_worktree() {
         last_child: false,
     };
     assert_eq!(
-        draw_lines(&rows, nested),
+        draw_lines(&rows, nested, false),
         [
             "   │    ├ ● web",
             "   │    │ ├ ○ n-p1",

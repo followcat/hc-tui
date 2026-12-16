@@ -226,6 +226,10 @@ pub(crate) struct ChildArea<'a> {
     pub endpoint_id: &'a ClientEndpointId,
     /// An endpoint that is not online dims its rows like its workspaces.
     pub dim: bool,
+    /// A linked worktree is listed right below this workspace: its rows
+    /// keep a rail at the worktree connectors' column, so the worktree
+    /// reads as a sibling of the workspace's rows, not of its tabs.
+    pub rail: bool,
     /// The focus background, set only for the workspace the user is in:
     /// its focused child row draws it across the draw area's width.
     pub highlight: Option<ratatui::style::Color>,
@@ -255,6 +259,9 @@ pub(crate) fn draw_children(
             x = put_segment(buffer, x, y, right, rail, connector);
         } else {
             x = x.saturating_add(3);
+            if area.rail {
+                x = put_segment(buffer, x, y, right, "│ ", connector);
+            }
         }
         let branch = if row.last { "└ " } else { "├ " };
         let prefix = match row.depth() {
