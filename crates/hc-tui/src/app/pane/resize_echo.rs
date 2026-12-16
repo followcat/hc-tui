@@ -11,6 +11,10 @@ use std::time::{Duration, Instant};
 /// applied without reporting a change.
 pub(super) const ECHO_BACKSTOP: Duration = Duration::from_secs(1);
 
+/// Bounds the requests remembered during a long drag over a slow link.
+/// Dropping the oldest is safe: a later match settles it anyway.
+pub(super) const MAX_PENDING: usize = 64;
+
 /// Sizes the core may still report on behalf of our own requests.
 #[derive(Debug, Default)]
 pub(super) struct ResizeEchoes {
@@ -26,6 +30,9 @@ impl ResizeEchoes {
         let last = self.pending.back().copied().unwrap_or(core_grid);
         if size == last {
             return;
+        }
+        if self.pending.len() == MAX_PENDING {
+            self.pending.pop_front();
         }
         self.pending.push_back(size);
         self.expires = Some(now + ECHO_BACKSTOP);
@@ -114,6 +121,19 @@ mod tests {
         echoes.sent((81, 24), (80, 24), now);
         echoes.reported((81, 24));
         assert!(!echoes.waiting(), "a repeated request expects one echo");
+    }
+
+    #[test]
+    fn a_long_drag_keeps_only_the_latest_requests() {
+        let now = Instant::now();
+        let mut echoes = ResizeEchoes::default();
+        for cols in 0..MAX_PENDING as u16 + 10 {
+            echoes.sent((100 + cols, 24), (80, 24), now);
+        }
+        assert_eq!(echoes.pending.len(), MAX_PENDING);
+        assert_eq!(echoes.pending.front(), Some(&(110, 24)));
+        echoes.reported((100 + MAX_PENDING as u16 + 9, 24));
+        assert!(!echoes.waiting());
     }
 
     #[test]

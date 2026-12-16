@@ -138,6 +138,7 @@ impl Pane {
             return;
         };
         let term = view.inventory.get(&spec.terminal);
+        let previous_inventory_grid = self.inventory_grid;
         self.inventory_grid = term.map(|term| (term.cols.max(1), term.rows.max(1)));
         let next = term.map(|term| (term.created_ms, term.pid));
         let changed = self.inventory_incarnation.is_some() && self.inventory_incarnation != next;
@@ -166,9 +167,14 @@ impl Pane {
             && let Some(term) = term
         {
             let grid = (term.cols.max(1), term.rows.max(1));
+            // Every new inventory grid is a report, even one the attach
+            // reply already gave us. A repeated publish is not: during an
+            // 81 → 82 → 81 drag it would settle the second 81 early.
+            if previous_inventory_grid != Some(grid) {
+                live.resize_echoes.reported(grid);
+            }
             if grid != live.core_grid {
                 live.core_grid = grid;
-                live.resize_echoes.reported(grid);
                 self.vt_grid = grid;
                 if let Some(vt) = &mut self.vt
                     && !live.paint_gate.await_paint()

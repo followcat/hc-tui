@@ -110,6 +110,7 @@ impl App {
             );
         }
         self.pane.want(desired);
+        self.pane.seed_inventory_grid(&self.view);
         // Focus restores (navigate cancel, sidebar clicks) re-arm Copy
         // when the copy pane is focused again — the reference's
         // `apply_active_snapshot` arm.

@@ -69,6 +69,7 @@ mod sidebar_rail_interactions;
 mod sidebar_space_marks;
 mod sidebar_space_marks_captures;
 mod sidebar_space_marks_matrix;
+mod size_notice_retarget;
 mod sync_output;
 mod update_card;
 mod update_source;

@@ -104,7 +104,13 @@ impl Pane {
         if let State::Live(live) = &mut self.state
             && live.spec.role == Role::Active
         {
-            let reported = self.inventory_grid.unwrap_or(live.core_grid);
+            // A negotiated path reports through the stream, so the
+            // inventory is no baseline there.
+            let reported = if live.negotiated {
+                live.core_grid
+            } else {
+                self.inventory_grid.unwrap_or(live.core_grid)
+            };
             let expected = if resumed {
                 live.core_grid
             } else {
