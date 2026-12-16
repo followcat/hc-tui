@@ -47,6 +47,24 @@ stack trace, a pasted block) pass as part of it. It drops escape sequences
 whole and every control character (C0, ESC, DEL, C1), drops invisible
 zero-width and text-direction characters, and trims the result.
 
+hc-tui only: `[ui] agent_row_status_message = true` (default `false`) is a
+shortcut for that token on the default rows. It makes the second line of the
+agent row `claude-code · 2 shells still running`, the same as writing
+`rows = [["state_icon", "machine", "workspace", "tab"], ["agent",
+"status_message"]]`. How it combines with other settings:
+
+- Custom `[ui.sidebar.agents] rows` or `rows_by_agent` win. The shortcut
+  never edits them and does nothing for the agents they cover: add
+  `status_message` to those rows to show the message. A row set that equals
+  the defaults counts as the defaults. The token shows the message whether
+  or not the shortcut is on.
+- `compact_sidebar` draws one fixed line per agent and ignores
+  `[ui.sidebar.agents]` rows, so the token has no effect there. The shortcut
+  does: the message is the last ` · ` segment of an ordinary row, after the
+  tab and machine, and truncates with the row. Hidden worker rows keep only
+  their name there.
+- An agent with no message keeps today's text.
+
 There is one deliberate exception to "no inferred status": **Waiting**, an
 overlay that stands in for a shown `Idle` — and, for Claude Code, a shown
 `Working` — never a core word, never a core state change, and no agent's

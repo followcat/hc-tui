@@ -2,6 +2,7 @@
 // hc-tui never writes the user config, so Serialize impls are dropped.
 
 mod rules;
+mod status_message;
 
 pub use rules::SidebarTokenRule;
 pub(crate) use rules::matching_style;

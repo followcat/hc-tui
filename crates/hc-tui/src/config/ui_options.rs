@@ -93,6 +93,11 @@ pub struct UiConfig {
     /// holding two or more, as child rows under the workspace in the expanded
     /// sidebar. Default: false.
     pub workspace_tab_rows: bool,
+    /// hc-tui's own key: show each agent's reported status message (what it
+    /// is doing) in the agent panel rows. With the default `[ui.sidebar.agents]`
+    /// rows it adds a `status_message` token after `agent`; custom rows ignore
+    /// it. In `compact_sidebar` it ends the single-line row. Default: false.
+    pub agent_row_status_message: bool,
     /// Opt-in compact single-line sidebar density (spaces, agents, and chrome). Default: false.
     pub compact_sidebar: bool,
     /// Opt-in top search/jump trigger cue inside `compact_sidebar`. Inert when `compact_sidebar` is false. Default: false.
@@ -155,6 +160,7 @@ impl Default for UiConfig {
             fold_idle_agents: false,
             pinned_agents: false,
             workspace_tab_rows: false,
+            agent_row_status_message: false,
             compact_sidebar: false,
             sidebar_search_bar: false,
             space_identity_marks: SpaceIdentityMarkStyle::None,

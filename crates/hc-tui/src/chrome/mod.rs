@@ -8,6 +8,8 @@ pub(crate) mod agent_idle_folds;
 pub(crate) mod agent_nesting;
 pub(crate) mod agent_pins;
 pub(crate) mod agent_reveal;
+#[cfg(test)]
+mod agent_row_status_message_tests;
 pub(crate) mod agent_rows;
 #[cfg(test)]
 mod agent_status_message_tests;
@@ -138,6 +140,10 @@ pub struct ClientShellConfig {
     /// `ui.workspace_tab_rows` — tab and agent child rows under each
     /// workspace in the expanded sidebar.
     pub workspace_tab_rows: bool,
+    /// `ui.agent_row_status_message`: the `status_message` token on the
+    /// default agent rows (already applied to `agents`) and, with
+    /// `compact_sidebar`, the last segment of the compact row.
+    pub agent_row_status_message: bool,
     pub compact_sidebar: bool,
     pub sidebar_search_bar: bool,
     pub space_identity_marks: SpaceIdentityMarkStyle,
@@ -236,7 +242,10 @@ impl ClientShellConfig {
             tab_bar_position: ui.tab_bar_position,
             hide_tab_bar_when_single_tab: ui.hide_tab_bar_when_single_tab,
             spaces: ui.sidebar.spaces.clone(),
-            agents: ui.sidebar.agents.clone(),
+            agents: ui
+                .sidebar
+                .agents
+                .with_status_message_shortcut(ui.agent_row_status_message),
             agent_panel_sort: ui.agent_panel_sort,
             agent_panel_space_headers: ui.agent_panel_space_headers,
             nest_worker_terminals: ui.nest_worker_terminals,
@@ -244,6 +253,7 @@ impl ClientShellConfig {
             fold_idle_agents: ui.fold_idle_agents,
             pinned_agents: ui.pinned_agents,
             workspace_tab_rows: ui.workspace_tab_rows,
+            agent_row_status_message: ui.agent_row_status_message,
             compact_sidebar: ui.compact_sidebar,
             sidebar_search_bar: ui.sidebar_search_bar,
             space_identity_marks: ui.space_identity_marks,
