@@ -41,11 +41,17 @@ rows = [["state_icon", "workspace"], ["agent", { token = "status_message", dim =
 ```
 
 The message is program output, so hc-tui reduces it to one line of plain text
-before any row sees it. It keeps the first non-blank line, not all lines
-joined: the message is a headline, and joining would let later lines (a
-stack trace, a pasted block) pass as part of it. It drops escape sequences
-whole and every control character (C0, ESC, DEL, C1), drops invisible
-zero-width and text-direction characters, and trims the result.
+before any row sees it. It keeps the first line with a visible character,
+not all lines joined: the message is a headline, and joining would let later
+lines (a stack trace, a pasted block) pass as part of it. It drops escape
+sequences whole, in both the 7-bit (`ESC [`, `ESC ]`) and the 8-bit C1 forms
+(`U+009B`, `U+009D`, `U+009C`); an OSC sequence that never ends hides the rest
+of its line. It also drops every other control character (C0, ESC, DEL, C1),
+drops invisible zero-width and text-direction characters, and trims the
+result. A line with no visible base character, such as a lone combining
+accent, counts as empty, so the root message shows instead. Accents on
+visible letters stay. Only the first 4 KiB of a message is read, in one
+pass, so a long or hostile message costs a fixed amount of work.
 
 hc-tui only: `[ui] agent_row_status_message = true` (default `false`) is a
 shortcut for that token on the default rows. It makes the second line of the

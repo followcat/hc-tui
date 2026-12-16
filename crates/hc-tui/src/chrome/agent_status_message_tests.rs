@@ -59,3 +59,23 @@ fn the_row_carries_the_shown_records_message_else_the_roots() {
     term.records.get_mut("task-1").unwrap().msg = "\x1b[0m".into();
     assert_eq!(msg(term).as_deref(), Some("1 shell still running"));
 }
+
+#[test]
+fn a_message_with_no_visible_character_counts_as_none() {
+    let msg = |term: Terminal| snapshot(term).agents[0].status_msg.clone();
+    // Only a combining mark: nothing to show, so no row text and no
+    // separator.
+    assert_eq!(msg(claude("working", "\u{0301}")), None);
+    // A record message like that falls back to the root's.
+    let mut term = claude("done", "1 shell still running");
+    term.records.insert(
+        "task-1".into(),
+        Status {
+            state: "working".into(),
+            app: "claude-code".into(),
+            msg: "\u{0301}".into(),
+            ..Status::default()
+        },
+    );
+    assert_eq!(msg(term).as_deref(), Some("1 shell still running"));
+}

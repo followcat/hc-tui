@@ -9,10 +9,12 @@
 //! renderers.
 
 pub mod status;
+pub(crate) mod status_message;
 pub(crate) mod text;
 
 pub(crate) use status::{Life, classify, effective};
-pub(crate) use text::{clean, clean_status_message};
+pub(crate) use status_message::clean_status_message;
+pub(crate) use text::clean;
 
 /// Minimal core-shaped records for tests; tweak fields as needed.
 /// Mirrors `tests/common` for unit tests inside the crate — the
