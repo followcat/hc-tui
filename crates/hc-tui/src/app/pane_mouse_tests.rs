@@ -113,3 +113,6 @@ fn native_mouse_modes_change_live_and_untracked_motion_stays_quiet() {
 
 #[path = "pane_mouse_shift_tests.rs"]
 mod shift_bypass;
+
+#[path = "pane_mouse_graphics_tests.rs"]
+mod graphics;

@@ -162,6 +162,18 @@ impl Session {
             .expect("no active attach conn arrived")
     }
 
+    /// Reads the next stream DATA payload on `wire`, skipping control frames.
+    pub async fn next_input(&mut self, wire: usize) -> Vec<u8> {
+        let served = &mut self.wires[wire];
+        let channel = served.channel;
+        loop {
+            let frame = served.core.read_frame().await;
+            if frame.channel == channel && frame.kind == hc_proto::frame::Kind::Data {
+                return frame.payload;
+            }
+        }
+    }
+
     /// Reads `wire` until a stream DATA payload contains `needle` —
     /// the bytes the program itself would see, in wire order. Other
     /// channel and control frames are skipped.

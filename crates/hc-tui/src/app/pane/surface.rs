@@ -21,6 +21,7 @@ impl Pane {
         {
             color_error = Some(error);
         }
+        self.send_host_fact_replies();
         if let State::Live(live) = &mut self.state {
             if let Some(staging::Staging::Cold(cold)) = &mut live.staging
                 && let Err(error) =
@@ -32,6 +33,24 @@ impl Pane {
             if let Some(error) = color_error {
                 live.vt_broken = Some(format!("host colors: {error}"));
             }
+        }
+    }
+
+    /// A new cell pitch resizes the VT, which can answer a program that
+    /// asked for in-band size reports. Those replies take the normal
+    /// automatic-reply path; only the active viewer answers.
+    pub(super) fn send_host_fact_replies(&mut self) {
+        let State::Live(live) = &mut self.state else {
+            return;
+        };
+        let Some(vt) = self.vt.as_mut() else {
+            return;
+        };
+        match vt.take_replies() {
+            Ok(replies) if replies.is_empty() => {}
+            Ok(replies) if live.spec.role == Role::Active => self.push_reply(replies),
+            Ok(_) => {}
+            Err(error) => live.vt_broken = Some(format!("replies: {error}")),
         }
     }
 

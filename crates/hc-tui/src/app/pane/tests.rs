@@ -194,6 +194,12 @@ fn release(c: char) -> crate::app::input::TerminalKey {
 #[path = "host_tests.rs"]
 mod host_tests;
 
+#[path = "graphics_tests.rs"]
+mod graphics_tests;
+
+#[path = "warm_graphics_tests.rs"]
+mod warm_graphics_tests;
+
 #[path = "input_bounds_tests.rs"]
 mod input_bounds_tests;
 

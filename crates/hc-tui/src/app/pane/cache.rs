@@ -102,6 +102,7 @@ impl Pane {
     /// The wire ended: its VT may have missed bytes, so it is no longer
     /// current and no attach may continue it.
     pub(super) fn wire_lost(&mut self) {
+        self.sync_output.clear();
         self.vt_current = false;
         self.await_warm = false;
         self.warm_expect = None;

@@ -32,6 +32,14 @@ impl App {
             diagnostics.push(format!("{diagnostic}; keeping previous [ui] settings"));
             next = previous.clone();
         }
+        // Inline images come from `[terminal]` (or the older `[experimental]`
+        // key). An invalid section keeps the running value, and neither an
+        // invalid `[ui]` section nor its fallback above can discard it.
+        next.kitty_graphics = match loaded.config.terminal.kitty_graphics {
+            Some(enabled) if !invalid("terminal") => enabled,
+            _ if invalid("terminal") || invalid("experimental") => previous.kitty_graphics,
+            _ => loaded.config.kitty_graphics_enabled(),
+        };
         // Reload does not reset startup preferences or a user's current collapse state.
         next.sidebar_start_collapsed = previous.sidebar_start_collapsed;
         // The endpoint's preferences file and its loaded choices carry
@@ -75,6 +83,9 @@ impl App {
             next.agent_panel_sort = previous.agent_panel_sort;
         }
         self.shell = next;
+        if previous.kitty_graphics != self.shell.kitty_graphics {
+            self.apply_kitty_graphics();
+        }
         self.prefix.reset();
         self.release_pane_mouse();
         self.chrome_drag = None;
@@ -90,5 +101,16 @@ impl App {
         self.popup_resize();
         self.sync_pixel_mouse();
         self.sched.mark_dirty(Instant::now());
+    }
+
+    /// Hands the reloaded `terminal.kitty_graphics` to every pane that is
+    /// drawn in the layout, so attaches to come and panes already open
+    /// agree with what the next frame shows.
+    fn apply_kitty_graphics(&mut self) {
+        let enabled = self.shell.kitty_graphics;
+        self.pane.set_kitty_graphics(enabled);
+        for observer in self.observers.values_mut() {
+            observer.set_kitty_graphics(enabled);
+        }
     }
 }

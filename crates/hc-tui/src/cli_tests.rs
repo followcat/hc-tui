@@ -60,6 +60,10 @@ fn upgrade_is_a_parse_action() {
         parse(vec!["--upgrade".to_owned()]).unwrap(),
         Action::Upgrade
     ));
+    assert!(matches!(
+        parse(vec!["--skill".to_owned()]).unwrap(),
+        Action::Skill
+    ));
     assert!(parse(vec!["--upgrde".to_owned()]).is_err());
     assert!(INSTALL_COMMAND.contains("install.sh"));
 }

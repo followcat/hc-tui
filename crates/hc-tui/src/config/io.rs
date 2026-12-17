@@ -24,6 +24,10 @@ mod rail_tests;
 #[path = "machines_key_tests.rs"]
 mod machines_key_tests;
 
+#[cfg(test)]
+#[path = "terminal_tests.rs"]
+mod terminal_tests;
+
 /// Top-level sections the reference config model recognizes. Sections
 /// hc-tui does not consume still count as known — they are ignored
 /// silently like the reference ignores sections this client skips, never
@@ -45,7 +49,7 @@ const KNOWN_TOP_LEVEL_CONFIG_KEYS: &[&str] = &[
 
 /// Top-level sections hc-tui actually models. A `serde_ignored` path under
 /// one of these means a real typo worth diagnosing; a path under a known
-/// section this client does not consume (`terminal`, `server`, `remote`,
+/// section this client does not consume (`server`, `remote`,
 /// `session`) is a scoped deferral, not an unknown key.
 const CONSUMED_TOP_LEVEL_CONFIG_KEYS: &[&str] = &[
     "advanced",
@@ -56,6 +60,7 @@ const CONSUMED_TOP_LEVEL_CONFIG_KEYS: &[&str] = &[
     "ui",
     "worktrees",
     "experimental",
+    "terminal",
 ];
 
 #[derive(Debug)]

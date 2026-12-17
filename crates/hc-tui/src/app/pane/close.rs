@@ -29,6 +29,7 @@ impl Pane {
             vt,
             mut pending_input,
             pending_reply,
+            writer_progress: _,
             reader,
             writer,
         } = parked;

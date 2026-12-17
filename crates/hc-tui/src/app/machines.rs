@@ -114,6 +114,39 @@ impl App {
         }
     }
 
+    /// Whether `n` on `id` can open a new workspace: the core link up,
+    /// and the machine `Local` or online. Offline machines have Enter (log
+    /// in) as their way in instead.
+    fn machine_takes_new_workspace(&self, id: &ClientEndpointId) -> bool {
+        if !self.core_link_online() {
+            return false;
+        }
+        match id {
+            ClientEndpointId::Local => true,
+            ClientEndpointId::Remote(_) => self.projection.endpoints.iter().any(|listed| {
+                &listed.endpoint_id == id && listed.status == ClientEndpointStatus::Online
+            }),
+        }
+    }
+
+    /// `n` on the highlighted machine: New workspace on it. Closing first,
+    /// so the name prompt, when enabled, shows on its own; a machine that
+    /// is not online, and a core link that is down, do nothing — `Enter`
+    /// (log in) is the way in for those.
+    fn new_terminal_on_selected(&mut self) {
+        let selected = self.machines.as_ref().map(|popup| popup.selected.clone());
+        match selected {
+            Some(id) if self.machine_takes_new_workspace(&id) => {
+                self.machines = None;
+                match id {
+                    ClientEndpointId::Local => self.new_workspace_on_machine(None),
+                    ClientEndpointId::Remote(name) => self.new_workspace_on_machine(Some(&name)),
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Enter on the highlighted machine.
     fn activate_machine(&mut self) {
         let selected = self.machines.as_ref().map(|popup| popup.selected.clone());
@@ -212,11 +245,13 @@ impl App {
         self.want_cursor.pos = None;
         self.want_cursor.anchor = None;
         let enter = self.machine_enter_action(&machines.selected);
+        let can_new_workspace = self.machine_takes_new_workspace(&machines.selected);
         self.hit_map.machine_rows = crate::chrome::machines::render(
             buf,
             &self.projection.endpoints,
             &machines.selected,
             enter,
+            can_new_workspace,
             &self.shell.palette,
             self.shell.popup_shadow,
         );
@@ -231,6 +266,10 @@ impl App {
             KeyCode::Up | KeyCode::Char('k') => self.move_machine_selection(-1),
             KeyCode::Down | KeyCode::Char('j') => self.move_machine_selection(1),
             KeyCode::Enter => self.activate_machine(),
+            // `n` on a row: the machine menu's New workspace, from the
+            // popup — a workspace with a terminal on that machine, even an
+            // empty one. Local and online machines only.
+            KeyCode::Char('n') => self.new_terminal_on_selected(),
             _ => {}
         }
         self.sched.mark_dirty(Instant::now());

@@ -34,6 +34,7 @@ mod repaint;
 mod resize_echo;
 mod staging;
 mod tasks;
+mod warm_images;
 
 pub(crate) use render_cache::PaneRenderCache;
 #[allow(unused_imports)]
@@ -114,6 +115,8 @@ struct Live {
     sent_facts: Option<hc_proto::terminal::Display>,
     /// Automatic replies the writer queue couldn't take yet.
     pending_reply: VecDeque<Vec<u8>>,
+    /// Coalesces `WriterProgress` wakes so at most one is in flight on `ev`.
+    writer_progress: Arc<std::sync::atomic::AtomicBool>,
     /// A VT failure worth surfacing (never fatal).
     vt_broken: Option<String>,
 }
@@ -190,6 +193,7 @@ struct Parked {
     /// in order before the wire drops; bounded like a live queue.
     pending_input: VecDeque<Out>,
     pending_reply: VecDeque<Vec<u8>>,
+    writer_progress: Arc<std::sync::atomic::AtomicBool>,
     reader: JoinHandle<()>,
     writer: JoinHandle<Result<(), String>>,
 }
@@ -316,6 +320,9 @@ pub struct Pane {
     /// `[advanced] attach_history_lines` — the scrollback a cold attach
     /// asks the core to replay. A warm attach asks for the screen only.
     attach_history: u64,
+    /// `terminal.kitty_graphics` — whether the VT this pane builds stores
+    /// images. Off, programs see a terminal without image support.
+    kitty_graphics: bool,
     /// Synchronized-output frames: bytes between `2026h` and `2026l` are
     /// held here until the frame closes, so the VT never shows half of
     /// one.
@@ -377,6 +384,7 @@ impl Pane {
             pacing: pacing::Pacing::default(),
             scrollback_bytes: crate::config::DEFAULT_SCROLLBACK_LIMIT_BYTES,
             attach_history: crate::config::DEFAULT_ATTACH_HISTORY_LINES,
+            kitty_graphics: false,
             sync_output: sync_output::SyncOutput::default(),
             attaches: 0,
         }
@@ -389,10 +397,56 @@ impl Pane {
         self.scrollback_bytes = bytes;
     }
 
+    /// `terminal.kitty_graphics`: applies to the VT the next first paint
+    /// builds and, at once, to the VT the pane already holds, so the answer
+    /// a program gets always matches what the app will draw.
+    pub(crate) fn set_kitty_graphics(&mut self, enabled: bool) {
+        if self.kitty_graphics == enabled {
+            return;
+        }
+        self.kitty_graphics = enabled;
+        let mut failure = None;
+        let staged = match &mut self.state {
+            State::Live(live) => match live.staging.as_mut() {
+                Some(staging::Staging::Cold(cold)) => Some(&mut cold.vt),
+                _ => None,
+            },
+            _ => None,
+        };
+        for vt in self.vt.iter_mut().chain(staged) {
+            let result = if enabled {
+                vt.enable_kitty_graphics()
+            } else {
+                vt.disable_kitty_graphics()
+            };
+            if let Err(error) = result {
+                failure = Some(format!("kitty graphics: {error}"));
+            }
+        }
+        if let (Some(failure), State::Live(live)) = (failure, &mut self.state) {
+            live.vt_broken = Some(failure);
+        }
+        if !enabled
+            && let Some(bytes) = self
+                .sync_output
+                .enforce_cap(sync_output::SYNC_OUTPUT_MAX_HELD)
+        {
+            self.apply_released_sync(&bytes, Instant::now());
+        }
+        // A VT that took the cell pitch can answer an in-band size report.
+        self.send_host_fact_replies();
+    }
+
     /// `[advanced] attach_history_lines`: the scrollback a cold attach
     /// asks the core for.
     pub(crate) fn set_attach_history(&mut self, lines: u64) {
         self.attach_history = lines;
+    }
+
+    /// Whether this pane's VT stores images, for tests.
+    #[cfg(test)]
+    pub(crate) fn kitty_graphics_enabled(&self) -> bool {
+        self.kitty_graphics
     }
 
     /// The configured VT budget and cold-open history, for tests.

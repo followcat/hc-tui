@@ -315,7 +315,7 @@ pub(super) fn active_lifecycle_banner(
 /// `true` when the active machine is a remote that is not Online and has no
 /// snapshot (herdr's unavailable composition). An endpoint missing from the
 /// projection counts as Connecting, like herdr's `endpoint_status` fallback.
-fn machine_placeholder_shows(app: &App) -> bool {
+pub(super) fn machine_placeholder_shows(app: &App) -> bool {
     use crate::chrome::snapshot::{ClientEndpointId, ClientEndpointStatus};
     if !matches!(
         app.projection.active_endpoint_id,

@@ -595,6 +595,22 @@ impl App {
                 return true;
             }
             if super::mouse::contains(hit.inner_rect, (mouse.col, mouse.row)) {
+                if super::pane_mouse::is_link_activation_press(*mouse)
+                    && let Some(url) = self
+                        .popup
+                        .as_ref()
+                        .and_then(|popup| popup.pane.vt_ref())
+                        .and_then(|vt| {
+                            crate::hyperlinks::resolve_pane_url(
+                                vt,
+                                mouse.col.saturating_sub(hit.inner_rect.x),
+                                mouse.row.saturating_sub(hit.inner_rect.y),
+                            )
+                        })
+                {
+                    self.open_resolved_url(&url);
+                    return true;
+                }
                 match mouse.kind {
                     MouseEventKind::Down(button) => {
                         self.send_popup_mouse(&hit, *mouse);

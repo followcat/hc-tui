@@ -4,6 +4,7 @@
 //! work retries when capacity frees).
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use hc_proto::client::{Attach, AttachError};
 use hc_proto::terminal::AttachParams;
@@ -60,6 +61,7 @@ pub(crate) async fn writer_task(
     mut rx: mpsc::Receiver<Out>,
     ev: mpsc::Sender<PaneEv>,
     generation: u64,
+    progress_queued: Arc<AtomicBool>,
 ) -> Result<(), String> {
     while let Some(out) = rx.recv().await {
         // Controls use the protocol's priority queue. Cross the DATA write
@@ -74,7 +76,14 @@ pub(crate) async fn writer_task(
             (Err(error), _) => Err(error),
             (Ok(()), Out::Input(bytes)) => attach.send_input(&bytes).await,
             (Ok(()), Out::Release(bytes)) => attach.send_release(&bytes).await,
-            (Ok(()), Out::Reply(bytes)) => attach.reply(&bytes).await,
+            (Ok(()), Out::Reply(bytes)) => {
+                let bytes = if attach.automatic_input() {
+                    bytes
+                } else {
+                    crate::kitty_graphics::without_graphics_answers(&bytes)
+                };
+                attach.reply(&bytes).await
+            }
             (Ok(()), Out::Resize(c, r)) => attach.resize(c, r).await,
             (Ok(()), Out::Focus(f)) => attach.focus(f).await,
             (Ok(()), Out::Facts(facts)) => attach.facts(&facts).await,
@@ -87,7 +96,11 @@ pub(crate) async fn writer_task(
             Ok(()) => {
                 // Closing the UI receiver on exit releases backpressure here;
                 // accepted input still drains before the write fence and CLOSE.
-                let _ = ev.send(PaneEv::WriterProgress { generation }).await;
+                // Coalesce wakes so mouse bursts cannot flood `pane_rx` with
+                // duplicate `WriterProgress` events ahead of child `DATA`.
+                if !progress_queued.swap(true, Ordering::AcqRel) {
+                    let _ = ev.send(PaneEv::WriterProgress { generation }).await;
+                }
             }
             Err(e) => {
                 let _ = ev

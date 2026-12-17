@@ -384,3 +384,18 @@ fn scroll_to_bottom_never_pins_the_top() {
     let bar = parked.scrollbar().unwrap();
     assert_eq!(bar.offset, bar.total - bar.len, "must unpin the top");
 }
+
+#[test]
+fn a_terminal_answers_an_image_query_as_one_without_image_support() {
+    // libghostty stores kitty images unless told not to, and answers `OK`
+    // to the query a program sends to learn whether images work. hc-tui
+    // draws none, so programs must fall back to text.
+    let mut t = vt(80, 24);
+    t.feed(b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\");
+    t.feed(b"\x1b[c");
+    let reply = String::from_utf8(t.take_replies().unwrap()).unwrap();
+    assert!(
+        !reply.contains("OK"),
+        "must not claim image support: {reply:?}"
+    );
+}

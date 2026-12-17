@@ -2,8 +2,10 @@
 use super::*;
 
 impl App {
-    /// One neutral input event.
-    pub(super) fn on_input(&mut self, ev: UiEvent, width: u16) {
+    /// One neutral input event. Returns `true` when client visual state may
+    /// have changed (pass-through mouse moves/wheels that only forward bytes
+    /// to a tracking pane return `false`).
+    pub(super) fn on_input(&mut self, ev: UiEvent, width: u16) -> bool {
         // While an image read is in flight, terminal-directed input —
         // keys, pastes, IME text — queues behind it in order; mouse,
         // resize and focus keep running. Replayed events from the
@@ -13,9 +15,11 @@ impl App {
             && let Some(read) = self.image_read.as_mut()
         {
             read.held.push_back(ev);
-            return;
+            return true;
         }
         let before = self.focused.clone();
+        let mode_before = self.mode.clone();
+        let mut dirty = true;
         match ev {
             UiEvent::Resize { cols, rows } => {
                 self.area = (cols, rows);
@@ -112,15 +116,20 @@ impl App {
                     self.pane.input_encoded(text.into_bytes());
                 }
             }
-            UiEvent::Mouse(mouse) => self.on_host_mouse(mouse),
-            UiEvent::Unsupported => {}
+            UiEvent::Mouse(mouse) => {
+                dirty = self.on_host_mouse(mouse) == pane_mouse::MouseOutcome::Changed;
+            }
+            UiEvent::Unsupported => {
+                dirty = false;
+            }
             UiEvent::InputRejected(reason) => self.reject_input(reason),
         }
         self.resume_mobile_switcher_if_ready();
         if self.focused != before && self.mode != Mode::Navigate {
-            self.previous_pane = before;
+            self.previous_pane = before.clone();
             self.persist_focus();
         }
+        dirty || self.focused != before || self.mode != mode_before
     }
 
     /// Overlays with no text field that sit over the pane (when no popup

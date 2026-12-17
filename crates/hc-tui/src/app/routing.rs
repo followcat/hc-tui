@@ -78,7 +78,7 @@ impl App {
                     || self.observer_mru.contains(&old_target))
                 && let Some(retained) = self.pane.take_retained()
             {
-                let mut observer = self.new_pane();
+                let mut observer = self.new_tiled_pane();
                 observer.want_retained(
                     Some(Spec {
                         terminal: old_target.clone(),

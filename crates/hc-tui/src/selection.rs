@@ -314,31 +314,37 @@ pub(crate) fn osc52_sequence(bytes: &[u8]) -> String {
     format!("\x1b]52;c;{}\x07", base64_encode(bytes))
 }
 
-/// Standard-alphabet base64 with padding — the `base64` crate's
-/// `engine::general_purpose::STANDARD` output, kept local so the crate
-/// carries no extra dependency for one short encoding.
-pub(crate) fn base64_encode(bytes: &[u8]) -> String {
+/// Appends standard-alphabet base64 with padding directly into `out`.
+pub(crate) fn base64_encode_into(out: &mut Vec<u8>, bytes: &[u8]) {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    out.reserve(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let b0 = u32::from(chunk[0]);
         let b1 = u32::from(*chunk.get(1).unwrap_or(&0));
         let b2 = u32::from(*chunk.get(2).unwrap_or(&0));
         let n = (b0 << 16) | (b1 << 8) | b2;
-        out.push(ALPHABET[(n >> 18) as usize & 0x3f] as char);
-        out.push(ALPHABET[(n >> 12) as usize & 0x3f] as char);
+        out.push(ALPHABET[(n >> 18) as usize & 0x3f]);
+        out.push(ALPHABET[(n >> 12) as usize & 0x3f]);
         out.push(if chunk.len() > 1 {
-            ALPHABET[(n >> 6) as usize & 0x3f] as char
+            ALPHABET[(n >> 6) as usize & 0x3f]
         } else {
-            '='
+            b'='
         });
         out.push(if chunk.len() > 2 {
-            ALPHABET[n as usize & 0x3f] as char
+            ALPHABET[n as usize & 0x3f]
         } else {
-            '='
+            b'='
         });
     }
-    out
+}
+
+/// Standard-alphabet base64 with padding — the `base64` crate's
+/// `engine::general_purpose::STANDARD` output, kept local so the crate
+/// carries no extra dependency for one short encoding.
+pub(crate) fn base64_encode(bytes: &[u8]) -> String {
+    let mut out = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
+    base64_encode_into(&mut out, bytes);
+    String::from_utf8(out).expect("base64 output is ASCII")
 }
 
 /// Standard-alphabet base64 decode — `ExecResult.stdout` arrives

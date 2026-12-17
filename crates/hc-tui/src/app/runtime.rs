@@ -110,9 +110,30 @@ impl App {
             let mut frame = term.get_frame();
             draw::draw(self, &mut frame, now);
         }
+        let frame_links = std::mem::take(&mut self.frame_hyperlinks);
+        if term.backend().clear_owed() {
+            self.emitted_hyperlinks.clear();
+        }
+        let link_repaints: Vec<(u16, u16, ratatui::buffer::Cell)> = {
+            let buf = term.current_buffer_mut();
+            frame_links
+                .changed_coords(&self.emitted_hyperlinks)
+                .into_iter()
+                .filter_map(|(x, y)| {
+                    let cell = buf.cell((x, y))?;
+                    (cell.diff_option != ratatui::buffer::CellDiffOption::Skip)
+                        .then(|| (x, y, cell.clone()))
+                })
+                .collect()
+        };
+        term.backend_mut()
+            .set_frame_hyperlinks(frame_links.clone(), link_repaints);
+        let graphics = self.frame_graphics(term.backend().clear_owed());
+        term.backend_mut().set_frame_graphics(graphics);
         term.backend_mut()
             .set_frame_cursor(self.resolve_host_cursor());
         term.apply_buffer_with_cursor(None)?;
+        self.emitted_hyperlinks = frame_links;
         if term.backend().emitted() {
             self.sched.drew(now);
             self.probe
@@ -125,6 +146,42 @@ impl App {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         Ok(())
+    }
+
+    /// The kitty graphics commands that bring the host's images in line
+    /// with the composed frame. `host_cleared` is true when the frame
+    /// clears the host screen, which drops its images.
+    pub(super) fn frame_graphics(&mut self, host_cleared: bool) -> Vec<u8> {
+        let mut graphics = std::mem::take(&mut self.graphics);
+        let mut commands = Vec::new();
+        let wanted = std::mem::take(&mut self.graphics_frame);
+        if host_cleared || !self.shell.kitty_graphics {
+            graphics.release_all_into(&mut commands);
+        }
+        if self.shell.kitty_graphics {
+            graphics.encode_into(&mut commands, &wanted, |want, visit| {
+                let Some(vt) = self.displayed_pane(&want.pane).and_then(|p| p.vt_ref()) else {
+                    return;
+                };
+                // The program may have replaced the picture since this frame
+                // read its details: wait for the next frame.
+                vt.with_kitty_image_bytes(want.image.id, |info, bytes| {
+                    if info == want.image {
+                        visit(info, bytes);
+                    }
+                });
+            });
+        }
+        self.graphics = graphics;
+        commands
+    }
+
+    /// Frees the images this client uploaded to the host terminal.
+    pub(super) fn release_host_images(&mut self) {
+        let images = self.graphics.release_all();
+        if !images.is_empty() {
+            let _ = (self.host_control)(&images);
+        }
     }
 
     /// Resolves the frame's cursor wish into the host-cursor state the
@@ -198,6 +255,8 @@ impl App {
         let mut image_read_done_open = true;
         let mut update_open = true;
         let mut need_pane_sync = true;
+        let mut pending_event: Option<UiEvent> = None;
+        let mut consecutive_mouse_turns: u8 = 0;
         while !self.quitting {
             let wake = self.wake_deadline();
             self.probe
@@ -215,13 +274,24 @@ impl App {
             // `on_operation` and `show_notice` mark the scheduler
             // themselves (seen-ack, published projection, notices).
             let mut dirty = false;
+            let mut serviced_pane = false;
+            let mut yield_after = false;
             let mut kind = WakeKind::None;
             tokio::select! {
                 biased;
-                ev = events.recv() => match ev {
+                ev = wake::recv_event(&mut pending_event, events) => match ev {
                     Some(ev) => {
-                        self.on_input(ev, self.area.0);
-                        dirty = true;
+                        let batch = self.drain_input_batch(
+                            ev,
+                            wake,
+                            events,
+                            &mut pending_event,
+                            &mut pane_open,
+                            &mut consecutive_mouse_turns,
+                        );
+                        dirty |= batch.dirty;
+                        serviced_pane = batch.serviced_pane;
+                        yield_after = batch.yield_after;
                         kind = WakeKind::Input;
                     }
                     None => break, // input source ended: clean exit
@@ -293,7 +363,13 @@ impl App {
                 },
                 ev = self.pane_rx.recv(), if pane_open => match ev {
                     Some(first) => {
-                        dirty |= self.drain_pane_events(first, wake, events, &mut pane_open);
+                        dirty |= self.drain_pane_events(
+                            first,
+                            wake,
+                            events,
+                            &pending_event,
+                            &mut pane_open,
+                        );
                         kind = WakeKind::Pane;
                     }
                     None => pane_open = false,
@@ -328,7 +404,10 @@ impl App {
             if matches!(kind, WakeKind::None) {
                 continue;
             }
-            self.housekeeping(kind, wake, dirty);
+            if !matches!(kind, WakeKind::Input) {
+                consecutive_mouse_turns = 0;
+            }
+            self.housekeeping(kind, wake, dirty, serviced_pane);
             self.maybe_draw(term, Instant::now())?;
             self.post_draw_sync(kind, &mut need_pane_sync);
             self.probe.dirty_marks[kind as usize].fetch_add(
@@ -342,6 +421,9 @@ impl App {
                 self.probe
                     .attaches
                     .store(self.pane.attaches, std::sync::atomic::Ordering::Relaxed);
+            }
+            if yield_after {
+                tokio::task::yield_now().await;
             }
         }
         // The input source can end while a coalesced draw still waits
@@ -357,6 +439,9 @@ impl App {
         // The source server drains delivered presses on detach, independently
         // of client leases subsequently consumed by UI bindings.
         self.release_pane_mouse();
+        // The host keeps uploaded images after this client leaves its
+        // alternate screen: free them while the terminal is still ours.
+        self.release_host_images();
         self.pane_rx.close();
         self.shutdown_panes().await;
         Ok(())

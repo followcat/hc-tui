@@ -582,6 +582,13 @@ multi-machine chronology claim.
 These are measured behavioral differences, not bugs waived by annotation.
 Everything else on the compared surfaces still diffs normally.
 
+- **Kitty graphics are off by default.** herdr 0.9.5 shows inline images by default; hc-tui shows them only with
+  `terminal.kitty_graphics = true` (or the legacy `experimental.kitty_graphics`). The first version does not hide
+  images behind popups or floating panes, so a default-on setting would draw them over modals. It does not set
+  `TERM_PROGRAM` for panes, which `hc` owns, and it has no host probe: herdr 0.9.5 has none either. Without the
+  setting a pane's VT now stores no images and answers image queries as unsupported; before, it answered `OK` and
+  drew nothing. See [runtime](runtime.md#inline-images-kitty-graphics).
+
 - **Mobile placeholder row.** The active-machine banner (herdr
   `endpoint_notices.rs`) and the "Select a connected machine." placeholder
   (herdr `composition.rs`) match herdr 0.9.5 on desktop: with no snapshot the
@@ -1023,20 +1030,23 @@ Everything else on the compared surfaces still diffs normally.
 - **Waiting status overlay.** Deliberate: the reference has no Waiting
   state. hc-tui adds `AgentStatus::Waiting` between Working and Idle in
   display priority — `◌`/`waiting`/peach in every status surface — but
-  never as a core word: it overlays a *shown* `Idle` only while probe
+  never as a core word: it overlays a *shown* `Idle` (and, for
+  `claude-code`, a shown `Working`) only while probe
   evidence says background work outlives the agent's turn (a `-c` tool
   shell still a descendant of the foreground pid past a ~20 s start
   window, via one `machine.exec` `ps` listing per machine per cycle —
   the same shell pid must appear in two of the terminal's own
   consecutive listings before it counts — and for `claude-code`,
   `file.read` of
-  `~/.claude/sessions/<pid>.json` with `status` `shell`). Cycles run
-  ~3 s apart while a candidate or verdict is live, ~10 s once a listing
-  finds nothing. Seen, attention, notifications and raw
+  `~/.claude/sessions/<pid>.json` with `status` `shell`, which also
+  covers Claude's `working` word while only background tasks run). Cycles
+  run ~3 s apart while a candidate, a verdict or a `working` word is live,
+  ~10 s once a listing finds nothing. Seen, attention, notifications and raw
   status are untouched; an unseen completion stays `Done` until
-  visited. On a core that offers neither `machine.exec` nor
-  `file.read`, or for agents with no background work in flight, every
-  rendered cell is identical to the reference.
+  visited. The navigator's `working` filter lists waiting agents too. On
+  a core that offers neither `machine.exec` nor `file.read`, or for
+  agents with no background work in flight, every rendered cell is
+  identical to the reference.
 - **`Shift+left-drag` selection bypass in mouse-reporting tiled panes.**
   Deliberate client usability enhancement (`AD-7`): inside a tiled
   mouse-reporting pane's inner rect, pressing the left button with exact

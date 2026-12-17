@@ -202,6 +202,19 @@ impl AdvancedConfig {
     }
 }
 
+/// `[terminal]`: herdr's key set. hc-tui acts on `kitty_graphics` only; the
+/// pane shell keys belong to herdr's own pane spawning, which `hc` owns, so
+/// they parse and are ignored.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct TerminalConfig {
+    pub default_shell: Option<toml::Value>,
+    pub shell_mode: Option<toml::Value>,
+    pub new_cwd: Option<toml::Value>,
+    /// Show inline images from pane programs in the host terminal.
+    pub kitty_graphics: Option<bool>,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct ExperimentalConfig {

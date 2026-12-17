@@ -109,6 +109,15 @@ mouse packets to the child program, even if `Shift` is lifted before the drag en
 `Shift+Middle`, `Shift+Right`, and wheel events keep their normal child/menu behavior, and
 floating or popup terminals keep existing mouse-reporting forwarding.
 
+## Hyperlinks
+
+OSC 8 hyperlinks emitted by pane and popup programs are forwarded to the host terminal so native
+terminal hover and click handling works (including over SSH). `Ctrl+Left-Click` (or `Super+Left-Click`)
+inside a pane or popup opens an `http://` or `https://` link under the cursor directly on the client
+host via `xdg-open` (Linux) or `open` (macOS), checking OSC 8 links first and falling back to
+plain-text `http(s)://` URLs (including soft-wrapped lines). If there is no link under the cursor,
+the click keeps its normal pane behavior.
+
 ## Alt shortcuts
 
 None of these are bound by default. Add the ones you want to `~/.config/herdr/config.toml`, then press `Ctrl+B Shift+R`
@@ -129,6 +138,7 @@ config, for example `machines = "prefix+f"`; a binding you set on `prefix+m` win
 | Keys | Action |
 |---|---|
 | `Up`, `Down`, `k`, `j` | Move the highlight |
+| `n` | New workspace on the highlighted machine (`Local` or online machines) |
 | `Enter`, or a click on a row | Log in to or connect the machine |
 | `Esc` | Close |
 

@@ -8,6 +8,14 @@ impl Pane {
     /// so a parked attach whose generation still equals the current
     /// one (no respawn yet) is never mistaken for live output.
     pub fn on_event(&mut self, ev: PaneEv, now: Instant) {
+        let _ = self.on_event_applied(ev, now);
+    }
+
+    /// Processes a pane event and reports whether an `Output::Data` chunk
+    /// applied bytes to the visible VT (as opposed to remaining held in
+    /// staging or synchronized output, or belonging to a parked route).
+    pub(crate) fn on_event_applied(&mut self, ev: PaneEv, now: Instant) -> bool {
+        let mut applied = false;
         match ev {
             PaneEv::Out { generation, out } if self.parked_has(generation) => {
                 self.on_parked_out(generation, out)
@@ -18,6 +26,9 @@ impl Pane {
             PaneEv::WriterProgress { generation } if self.parked_has(generation) => {
                 // Queued parked releases retry in order.
                 if let Some(parked) = self.parked.iter_mut().find(|p| p.route == generation) {
+                    parked
+                        .writer_progress
+                        .store(false, std::sync::atomic::Ordering::Release);
                     while let Some(bytes) = parked.pending_reply.pop_front() {
                         if let Err(error) = parked.out.try_send(Out::Reply(bytes)) {
                             if let Out::Reply(bytes) = error.into_inner() {
@@ -49,7 +60,7 @@ impl Pane {
                 self.on_opened(attach)
             }
             PaneEv::Out { generation, out } if generation == self.generation => {
-                self.on_output(out, now)
+                applied = self.on_output(out, now)
             }
             PaneEv::Failed {
                 generation,
@@ -61,6 +72,8 @@ impl Pane {
                 // Parked replies retry first — automatic answers the
                 // program waits on take precedence over human input.
                 if let State::Live(live) = &mut self.state {
+                    live.writer_progress
+                        .store(false, std::sync::atomic::Ordering::Release);
                     while let Some(reply) = live.pending_reply.pop_front() {
                         match live.out.try_send(Out::Reply(reply)) {
                             Ok(()) => {}
@@ -108,6 +121,7 @@ impl Pane {
         // Paint/state transitions move the paced flag: a completed
         // `?9001` release arms pacing, a Down/Gone disarms it.
         self.sync_pacing();
+        applied
     }
 
     /// One parked-lease-drain stream event: DATA feeds that wire's VT
@@ -162,7 +176,8 @@ impl Pane {
     }
 
     /// Decode in wire order; only the complete mode barrier releases queued input.
-    pub(super) fn on_output(&mut self, out: Output, now: Instant) {
+    /// Returns `true` when visible output or state changed.
+    pub(super) fn on_output(&mut self, out: Output, now: Instant) -> bool {
         // A warm attach whose promised screen never arrived (the observer
         // failed, was evicted, or belongs to another incarnation) would
         // apply a screen-only paint to nothing and lose the scrollback it
@@ -173,19 +188,18 @@ impl Pane {
             && matches!(&self.state, State::Live(live) if !live.paint_started)
         {
             let Some(spec) = self.spec().cloned() else {
-                return;
+                return false;
             };
             self.wire_lost();
             self.teardown(false);
             self.spawn(spec, false, 0);
-            return;
+            return true;
         }
         if let Output::Data(bytes) = out {
-            self.on_data(&bytes, now);
-            return;
+            return self.on_data(&bytes, now) == sync_output::FeedOutcome::Applied;
         }
         let State::Live(live) = &mut self.state else {
-            return;
+            return false;
         };
         match out {
             Output::Data(_) => unreachable!("handled above"),
@@ -247,6 +261,7 @@ impl Pane {
             }
             Output::Control { .. } => {}
         }
+        true
     }
 
     /// Queues an automatic reply; a Full writer parks it (bounded) and

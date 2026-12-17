@@ -56,24 +56,20 @@ fn step_core_prefix(matching: Option<usize>, bytes: &[u8]) -> PrefixStep {
 }
 
 impl Pane {
-    /// `true` while initial-paint bytes are still staged offscreen and have
-    /// not modified the displayed VT.
-    pub(crate) fn is_staging_paint(&self) -> bool {
-        matches!(&self.state, State::Live(live) if live.staging.is_some())
-    }
-
     /// `true` when the live wire has a VT diagnostic worth surfacing.
     pub(crate) fn has_vt_error(&self) -> bool {
         matches!(&self.state, State::Live(live) if live.vt_broken.is_some())
     }
 
-    /// Handles one `Output::Data` chunk on the live attach.
-    pub(super) fn on_data(&mut self, bytes: &[u8], now: Instant) {
+    /// Handles one `Output::Data` chunk on the live attach. Returns whether
+    /// any bytes reached the visible VT (`Applied`) or remained held in
+    /// staging / synchronized output (`Held`).
+    pub(super) fn on_data(&mut self, bytes: &[u8], now: Instant) -> sync_output::FeedOutcome {
         let Some(role) = (match &self.state {
             State::Live(live) => Some(live.spec.role),
             _ => None,
         }) else {
-            return;
+            return sync_output::FeedOutcome::Held;
         };
         // Defensive: attach_task consumes size-holder DATA at the wire and
         // never forwards it — a stray chunk still returns its credit here
@@ -84,15 +80,15 @@ impl Pane {
             {
                 live.vt_broken = Some(format!("credit: {error}"));
             }
-            return;
+            return sync_output::FeedOutcome::Held;
         }
         self.begin_paint_if_needed();
         let awaiting = matches!(&self.state, State::Live(live) if live.paint_gate.await_paint());
-        if awaiting {
-            self.on_initial_paint_data(bytes, now);
+        let outcome = if awaiting {
+            self.on_initial_paint_data(bytes, now)
         } else {
-            self.feed_live_data(bytes, now);
-        }
+            self.feed_live_data(bytes, now)
+        };
         if let State::Live(live) = &mut self.state
             && let Err(error) = live.attach.consume(bytes.len())
         {
@@ -101,6 +97,7 @@ impl Pane {
         // Fresh VT built (or live bytes landed): input queued for this
         // incarnation encodes once, under the fresh post-paint modes.
         self.flush_pending();
+        outcome
     }
 
     /// Initializes cold or warm staging on the attach's first DATA chunk.
@@ -125,6 +122,11 @@ impl Pane {
             });
         } else {
             let mut vt = Vt::new(live.core_grid.0, live.core_grid.1, self.scrollback_bytes);
+            if self.kitty_graphics
+                && let Err(error) = vt.enable_kitty_graphics()
+            {
+                live.vt_broken = Some(format!("kitty graphics: {error}"));
+            }
             let initial = events::seed_host(&mut vt, &self.host);
             live.staging = Some(Staging::Cold(Box::new(ColdStaging { vt, initial })));
         }
@@ -133,10 +135,10 @@ impl Pane {
     /// Feeds one DATA chunk while `paint_gate` is shut, promoting staging
     /// atomically on `?9001h/l` or bounded fallback and forwarding any
     /// post-marker live tail through `SyncOutput`.
-    fn on_initial_paint_data(&mut self, bytes: &[u8], now: Instant) {
+    fn on_initial_paint_data(&mut self, bytes: &[u8], now: Instant) -> sync_output::FeedOutcome {
         let released = {
             let State::Live(live) = &mut self.state else {
-                return;
+                return sync_output::FeedOutcome::Held;
             };
             live.paint_gate.feed(bytes, now)
         };
@@ -144,25 +146,29 @@ impl Pane {
             Some(paint_gate::GateEnd::Marker(at)) => (&bytes[..at], &bytes[at..]),
             Some(paint_gate::GateEnd::Fallback) | None => (bytes, &[][..]),
         };
-        self.feed_paint_bytes(paint_bytes, now);
+        let mut outcome = self.feed_paint_bytes(paint_bytes, now);
         if let Some(end) = released {
             self.promote_staging(matches!(end, paint_gate::GateEnd::Fallback));
+            outcome = sync_output::FeedOutcome::Applied;
             if !live_tail.is_empty() {
-                self.feed_live_data(live_tail, now);
+                let _ = self.feed_live_data(live_tail, now);
             }
         }
+        outcome
     }
 
     /// Absorbs initial-paint bytes into cold/warm staging (or directly into
     /// the warm VT once a non-core stream diverges from `\x18\x1b[!p`).
-    fn feed_paint_bytes(&mut self, paint_bytes: &[u8], now: Instant) {
+    fn feed_paint_bytes(&mut self, paint_bytes: &[u8], now: Instant) -> sync_output::FeedOutcome {
+        let max_held = self.sync_output_max_held();
         let mut replies_to_send = Vec::new();
         let mut bells = 0u64;
         let mut direct_warm: Option<Vec<u8>> = None;
+        let mut outcome = sync_output::FeedOutcome::Held;
         let active_role;
         {
             let State::Live(live) = &mut self.state else {
-                return;
+                return sync_output::FeedOutcome::Held;
             };
             active_role = live.spec.role == Role::Active;
             match live.staging.as_mut() {
@@ -192,7 +198,14 @@ impl Pane {
                 }
                 None => {
                     // Already dropped out of warm staging on an earlier chunk.
-                    sync_output::feed(&mut self.sync_output, live, &mut self.vt, paint_bytes, now);
+                    outcome = sync_output::feed(
+                        &mut self.sync_output,
+                        live,
+                        &mut self.vt,
+                        paint_bytes,
+                        now,
+                        max_held,
+                    );
                     if let Some(vt) = self.vt.as_mut() {
                         drain_paint_vt(
                             vt,
@@ -210,7 +223,14 @@ impl Pane {
             self.vt_current = true;
             if let State::Live(live) = &mut self.state {
                 resize_to_core_grid(&mut self.vt, live);
-                sync_output::feed(&mut self.sync_output, live, &mut self.vt, &bytes, now);
+                outcome = sync_output::feed(
+                    &mut self.sync_output,
+                    live,
+                    &mut self.vt,
+                    &bytes,
+                    now,
+                    max_held,
+                );
                 if let Some(vt) = self.vt.as_mut() {
                     drain_paint_vt(
                         vt,
@@ -226,6 +246,7 @@ impl Pane {
         for reply in replies_to_send {
             self.push_reply(reply);
         }
+        outcome
     }
 
     /// Atomically commits staged initial paint to `self.vt` when the paint
@@ -268,7 +289,9 @@ impl Pane {
                     self.vt_current = true;
                     resize_to_core_grid(&mut self.vt, live);
                     if let Some(vt) = self.vt.as_mut() {
-                        vt.feed(&bytes);
+                        // The replay carries no pixels: erase around the
+                        // images the program is still showing.
+                        vt.feed(&warm_images::keep_images(vt, &bytes));
                         drain_paint_vt(
                             vt,
                             active_role,
@@ -290,15 +313,26 @@ impl Pane {
     }
 
     /// Feeds post-paint live program bytes through `SyncOutput` into `self.vt`.
-    fn feed_live_data(&mut self, bytes: &[u8], now: Instant) {
+    fn feed_live_data(&mut self, bytes: &[u8], now: Instant) -> sync_output::FeedOutcome {
+        let max_held = self.sync_output_max_held();
         let mut replies_to_send = Vec::new();
-        let (bells, clipboard) = {
+        let (outcome, bells, clipboard) = {
             let State::Live(live) = &mut self.state else {
-                return;
+                return sync_output::FeedOutcome::Held;
             };
-            sync_output::feed(&mut self.sync_output, live, &mut self.vt, bytes, now);
+            let outcome = sync_output::feed(
+                &mut self.sync_output,
+                live,
+                &mut self.vt,
+                bytes,
+                now,
+                max_held,
+            );
+            if outcome == sync_output::FeedOutcome::Held {
+                return outcome;
+            }
             let Some(vt) = self.vt.as_mut() else {
-                return;
+                return outcome;
             };
             let bells = vt.take_bell_count();
             let clipboard = vt.take_clipboard_writes();
@@ -311,13 +345,14 @@ impl Pane {
                 Ok(_) => {}
                 Err(error) => live.vt_broken = Some(format!("replies: {error}")),
             }
-            (bells, clipboard)
+            (outcome, bells, clipboard)
         };
         self.pending_bells = self.pending_bells.saturating_add(bells);
         self.pending_clipboard.extend(clipboard);
         for reply in replies_to_send {
             self.push_reply(reply);
         }
+        outcome
     }
 }
 

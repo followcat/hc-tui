@@ -56,11 +56,13 @@ impl Pane {
         } else {
             None
         };
+        let writer_progress = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let writer = tokio::spawn(writer_task(
             attach.clone(),
             out_rx,
             self.ev.clone(),
             generation,
+            writer_progress.clone(),
         ));
         let silent = spec.role != Role::Active;
         self.state = State::Live(Box::new(Live {
@@ -94,6 +96,7 @@ impl Pane {
             desired_facts,
             sent_facts: None,
             pending_reply: VecDeque::new(),
+            writer_progress,
             vt_broken: None,
         }));
         // The inventory reports an attach's grid later than the reply does.

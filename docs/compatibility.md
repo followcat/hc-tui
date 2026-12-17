@@ -26,6 +26,7 @@ A version suffix is never a capability check: `hello.result.features` and field 
 | `quiet_human_release`: attach flag | advertised | absent | The flag isn't sent. |
 | Agent status read from the screen | present | absent | Agents show a status only if they report OSC 7501. |
 | `automatic_input`, `resize_notifications`: attach results | may be absent | present | Accepted. Unknown result fields are ignored. |
+| `automatic_input`: answers to image commands | may be absent | present | The VT's answer to a kitty graphics command goes out as `AUTOMATIC_INPUT`. Without it the answer is dropped, so it is never typed into the program; other terminal answers still go out as ordinary input. |
 | `put_chunks`: `terminal.put_begin`/`put_chunk`/`put_finish` | advertised | absent until 0.1.21 | The image paste sends one `terminal.put`. |
 | `events.subscribe` `docs` (named documents) | n/a | 0.1.21 and later | Not named: hc-tui reads every terminal, and naming documents alone silences terminal events (and returns empty terminal snapshots from 0.1.22). |
 | `terminal.list`'s `machines` | n/a | 0.1.21 always sends it | An empty list means no machines; older cores omit it, which reads the same. |

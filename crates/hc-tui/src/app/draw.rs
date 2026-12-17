@@ -224,6 +224,9 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
     // Cache-blitted pane surfaces — their wide-tail slots arrive
     // pre-marked, so the final marking pass can skip their interiors.
     let mut cached_rects = Vec::with_capacity(pane_infos.len());
+    let mut frame_links = crate::hyperlinks::ScreenHyperlinks::default();
+    let show_images = app.shell.kitty_graphics;
+    let mut graphics_frame = Vec::new();
     for info in &pane_infos {
         let Some((content, track, scroll)) = app
             .displayed_pane(&info.id)
@@ -249,7 +252,13 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
         let (wish, cells_read, used_cache) =
             draw_terminal_counted(pane, content, buf, now, suppressed);
         probe.cells_painted.fetch_add(cells_read, Ordering::Relaxed);
+        if show_images && let Some(vt) = pane.vt_ref() {
+            crate::kitty_graphics::collect(&mut graphics_frame, &info.id, content, vt);
+        }
         if used_cache {
+            for span in pane.cached_hyperlinks() {
+                frame_links.insert_span(content, span);
+            }
             cached_rects.push(content);
         }
         // The reference paints non-current matches over the already
@@ -317,6 +326,17 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
             info.is_focused,
         );
     }
+    // A retained VT keeps its picture while its machine is away; the
+    // placeholder draws over it, so the host must show none.
+    app.graphics_frame = if super::notices::machine_placeholder_shows(app) {
+        Vec::new()
+    } else {
+        graphics_frame
+    };
+    let link_cells_before: Vec<(u16, u16, ratatui::buffer::Cell)> = frame_links
+        .coords()
+        .filter_map(|(x, y)| buf.cell((x, y)).map(|c| (x, y, c.clone())))
+        .collect();
     super::notices::active_machine_placeholder(app, buf, layout.pane_surface);
     let (mode_bar, overlay_painted) = draw_overlays::render_overlays_and_cursor(
         app,
@@ -328,6 +348,47 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
         cursor,
         pane_overlay_flatten,
     );
+    let mobile_switcher = !layout.mobile_header.is_empty()
+        && app.mode == Mode::Navigate
+        && !app.mobile_switcher_suspended;
+    let fullscreen_modal = app.help
+        || app.dialog.is_some()
+        || app.worktree.is_some()
+        || app.navigator.is_some()
+        || app.settings.is_some()
+        || app.update_modal.is_some()
+        || app.machines.is_some()
+        || mobile_switcher
+        || super::notices::machine_placeholder_shows(app);
+    if fullscreen_modal {
+        frame_links.clear();
+    } else {
+        if overlay_painted || mode_bar.is_some() {
+            for (x, y, before) in &link_cells_before {
+                if let Some(after) = buf.cell((*x, *y))
+                    && (after.symbol() != before.symbol()
+                        || after.fg != before.fg
+                        || after.bg != before.bg)
+                {
+                    frame_links.remove_cell(*x, *y);
+                }
+            }
+        }
+        if let Some(bar) = mode_bar {
+            frame_links.clear_rect(bar);
+        }
+        if let Some(hit) = app.hit_map.popup.as_ref()
+            && app.menu.is_none()
+            && app.global_menu.is_none()
+            && let Some(popup) = app.popup.as_ref()
+        {
+            frame_links.clear_rect(hit.rect);
+            for span in popup.pane.cached_hyperlinks() {
+                frame_links.insert_span(hit.inner_rect, span);
+            }
+        }
+    }
+    app.frame_hyperlinks = frame_links;
     // Any overlay composited over a pane surface may have written over a
     // wide-tail slot — a full rescan is required. Without overlays the
     // cache-blitted interiors are already marked and the walk skips them.
