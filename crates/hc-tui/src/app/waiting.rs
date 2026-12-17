@@ -10,7 +10,7 @@
 //! for the semantics).
 
 use super::agent_presentation::project_aggregate_status;
-use super::waiting_wire::{exec_stdout, home_of, read_file};
+use super::waiting_wire::{HomeCache, exec_stdout, home_of, read_file};
 use super::*;
 use crate::waiting::{self, Fingerprint, Layer2, ProbePlan, Verdict};
 use hc_proto::client::Client;
@@ -77,7 +77,7 @@ fn spawn_waiting_worker(
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut client = None;
-        let mut homes: BTreeMap<Option<String>, Option<String>> = BTreeMap::new();
+        let mut homes = HomeCache::default();
         // One listing's tool shells are candidates: a shell becomes
         // evidence only when the same pid shows in two consecutive
         // listings for the same terminal identity — a transient

@@ -52,8 +52,8 @@ lost):
   record's `app` holds entries verified against the program's own binary or
   docs — today only Claude Code: `file.read` of
   `<home>/.claude/sessions/<pid>.json` (home resolved once per machine by
-  `machine.exec`), where a parse whose `pid` equals the foreground pid and
-  whose `status` is `shell` means background tasks outlive the turn. Only
+  `machine.exec`, retried every 30 s if it fails), where a parse whose `pid`
+  equals the foreground pid and whose `status` is `shell` means background tasks outlive the turn. Only
   `pid` and `status` are read; the file's other fields are never stored or
   shown. Claude Code keeps reporting `working` while its background shells,
   monitors or sub agents still run after the turn (its message reads, for
