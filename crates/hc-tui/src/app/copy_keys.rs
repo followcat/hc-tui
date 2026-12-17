@@ -198,6 +198,7 @@ impl App {
     pub(super) fn insert_copy_search_text(&mut self, text: &str) -> bool {
         if self.mode != super::Mode::Copy
             || self.dialog.is_some()
+            || self.worktree.is_some()
             || self.menu.is_some()
             || self.global_menu.is_some()
             || self.machines.is_some()

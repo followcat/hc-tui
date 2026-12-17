@@ -13,7 +13,32 @@ impl Pane {
     pub(super) fn has_size_mismatch(&self) -> bool {
         matches!(&self.state, State::Live(live)
             if live.spec.role == Role::Active
+                && !live.resize_echoes.waiting()
                 && live.core_grid != live.sent_size.unwrap_or(self.allocated))
+    }
+
+    /// Seeds the target's inventory grid right after a retarget. The
+    /// attach reply can beat the next watcher publication, and without a
+    /// baseline a stale inventory grid would then look like another viewer.
+    /// A known grid stays: `on_view` must still see the next change.
+    pub(crate) fn seed_inventory_grid(&mut self, view: &View) {
+        if self.inventory_grid.is_none()
+            && let Some(spec) = self.spec()
+            && let Some(term) = view.inventory.get(&spec.terminal)
+        {
+            self.inventory_grid = Some((term.cols.max(1), term.rows.max(1)));
+        }
+    }
+
+    /// Gives up on resize echoes past the backstop: `true` when that
+    /// reveals a mismatch to draw.
+    pub(super) fn settle_resize_notice(&mut self, now: Instant) -> bool {
+        if let State::Live(live) = &mut self.state
+            && live.resize_echoes.expire(now)
+        {
+            return self.has_size_mismatch();
+        }
+        false
     }
 
     pub(crate) fn notice(&self) -> Option<PaneNotice> {

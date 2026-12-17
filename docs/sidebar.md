@@ -27,13 +27,15 @@ in [parity](parity.md#status-vocabulary). Record names, `source` extensions,
 progress and blocked-kind fields do not add hc-tui-specific badges.
 
 There is one deliberate exception to "no inferred status": **Waiting**, an
-overlay that stands in for a shown `Idle` — never a core word, never a core
-state change, and no agent's record maps to it. While evidence says an
-agent's own turn is quiet but work it started still runs, the shown `Idle`
-presents as `waiting`. In one line: `◌ waiting` comes from a process check
-every few seconds and Claude Code's own session file. The evidence, per
-eligible terminal (live, a foreground pid, a current `idle` or `done`
-effective word — never blocked, error, unknown, finished or lost):
+overlay that stands in for a shown `Idle` — and, for Claude Code, a shown
+`Working` — never a core word, never a core state change, and no agent's
+record maps to it. While evidence says an agent's own turn is quiet but work
+it started still runs, the shown status presents as `waiting`. In one line:
+`◌ waiting` comes from a process check every few seconds and Claude Code's
+own session file. The evidence, per eligible terminal (live, a foreground
+pid, a current `idle` or `done` effective word, or `working` for an agent
+with an exact entry below — never blocked, error, unknown, finished or
+lost):
 
 - **Process tree, every agent.** Once per machine per cycle, `machine.exec`
   runs `ps -A -o pid=,ppid=,etime=,args=` (the `on` field routes to the
@@ -53,22 +55,39 @@ effective word — never blocked, error, unknown, finished or lost):
   `machine.exec`), where a parse whose `pid` equals the foreground pid and
   whose `status` is `shell` means background tasks outlive the turn. Only
   `pid` and `status` are read; the file's other fields are never stored or
-  shown. Agents without an entry — including Devin, Codex, Cursor Agent,
+  shown. Claude Code keeps reporting `working` while its background shells,
+  monitors or sub agents still run after the turn (its message reads, for
+  example, `2 shells still running`), so this entry also covers the
+  `working` word, by the session file alone: `shell` shows Waiting, `busy`
+  (the turn itself still runs) keeps Working. It applies to the root record
+  and to a winning background record alike, for example a `done` root with
+  `working` task records. Agents without an entry — including Devin, Codex, Cursor Agent,
   agy and OpenCode — get the process layer only; nothing about them was
   verified as a wire-visible "waiting on sub agents" message.
 
 A verdict is dropped the moment its terminal stops matching the
 fingerprint it was probed for — state word, foreground pid, incarnation or
-winning record — and re-probes on a two-speed cadence: ~3 s while the
-terminal has a candidate shell or a Waiting verdict (so the row shows and
-clears quickly), ~10 s once a listing found nothing. Probe calls are
+winning record, and on a `working` word also the root record's state —
+and re-probes on a two-speed cadence: ~3 s while the terminal has a
+candidate shell, a Waiting verdict or a `working` word (so the row shows and
+clears quickly), ~10 s once a listing found nothing. On a `working` word a
+moved root message (Claude Code moves it to the task title when a new turn
+starts, or from `2 shells` to `1 shell`) keeps the verdict shown and
+re-probes at most once a second; the answer replaces it, so a new turn
+shows Working within about a second and a shell count change never blinks. Probe calls are
 bound to ~5 s, run off the event loop and share the operations opener; a
 connection opens only when a cycle has an eligible terminal, and a method
 the core does not offer turns its layer off quietly. Waiting never mutates
 core state, seen state, attention or notifications: no status word maps to
 it and it creates no alert. An unseen completion still shows `Done` until
 visited (herdr's rule); once acknowledged, the same evidence overlays the
-then-idle presentation.
+then-idle presentation. `Blocked` always wins over Waiting, and in the tab,
+workspace, parent and rail aggregates a genuinely working agent outranks a
+waiting one.
+
+In the navigator (`Go to`), the `w` (`working`) filter lists waiting agents
+too: Waiting is work still in flight, which `fold_idle_agents` also keeps out
+of the idle group. The `i` (`idle`) filter lists only idle agents.
 
 ## Program lifecycle
 
@@ -218,7 +237,7 @@ aggregation, matching `herdr-app`.
 
 Herdr's display priority is `Blocked > Done > Working > Idle > Unknown`;
 hc-tui inserts the Waiting overlay between Working and Idle (it never
-outranks real work). Workspace and tab aggregates use that priority. The
+outranks real work, even where it stands in for a reported `working`). Workspace and tab aggregates use that priority. The
 default agent sort is
 `priority` (an hc-tui difference from herdr, whose configured default is
 space order); an explicit `agent_panel_sort = "spaces"` keeps space order.
@@ -233,8 +252,8 @@ numbering; moving to an agent of a folded space with the agent keys, the
 mobile switcher or the endpoint walk unfolds that space first.
 The priority sort uses the activity chronology and deterministic receipt
 rule below. Chrome choices the user makes by hand — the sort toggle,
-sidebar width, section split, collapse state, workspace group
-collapses and folded agent-panel spaces — persist per endpoint under
+sidebar width, section split, collapse state, machine-section collapses,
+workspace group collapses and folded agent-panel spaces — persist per endpoint under
 `$XDG_STATE_HOME/hc-tui/client-shell/` and win over config at the next
 start, as herdr does.
 

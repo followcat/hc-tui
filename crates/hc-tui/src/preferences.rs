@@ -77,6 +77,12 @@ pub struct ClientChromePreferences {
     /// Manual toggle state for the collapsible `pinned` group (`None` = expanded default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_pinned_group_expanded: Option<bool>,
+    /// Whether the `Local` machine section is collapsed in the machines sidebar.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_endpoint_collapsed: bool,
+    /// Remote machine names collapsed in the machines sidebar (herdr-app `machines.folded`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collapsed_endpoints: Vec<String>,
 }
 
 /// The resolved state root: `$XDG_STATE_HOME`, else `~/.local/state` —

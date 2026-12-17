@@ -16,6 +16,7 @@ pub(super) struct Context {
     help: bool,
     locked: bool,
     dialog: bool,
+    worktree: bool,
     menu: bool,
     global_menu: bool,
     machines: bool,
@@ -31,6 +32,7 @@ impl App {
             help: self.help,
             locked: self.keyboard_locked,
             dialog: self.dialog.is_some(),
+            worktree: self.worktree.is_some(),
             menu: self.menu.is_some(),
             global_menu: self.global_menu.is_some(),
             machines: self.machines.is_some(),
@@ -225,6 +227,7 @@ impl App {
             && (self.keyboard_locked
                 || (!self.help
                     && self.dialog.is_none()
+                    && self.worktree.is_none()
                     && self.menu.is_none()
                     && self.global_menu.is_none()
                     && self.machines.is_none()
@@ -257,6 +260,10 @@ impl App {
         }
         if self.dialog.is_some() {
             self.dialog_key(&press);
+            return None;
+        }
+        if self.worktree.is_some() {
+            self.worktree_key(key);
             return None;
         }
         if self.global_menu.is_some() {

@@ -175,7 +175,8 @@ Unofficial. Not affiliated with or endorsed by the Herdr project.
 
 ## Out of scope for v1
 - herdr mods and plugins, and the file panel.
-- Creating/removing worktrees; read-only repository/worktree facts are required for parity.
 - Writing the herdr-app document.
-- Inline images (kitty graphics), which come later.
+- Inline images (kitty graphics) beyond the first version, which needs a host terminal that supports them: images behind
+  popups and floating panes, Unicode-placeholder images, and hosts without shared-file
+  transport. See [runtime](runtime.md#inline-images-kitty-graphics).
 - Windows.

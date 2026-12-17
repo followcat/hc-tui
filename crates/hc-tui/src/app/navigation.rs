@@ -34,6 +34,9 @@ impl App {
             // Workspace-level actions don't require a focused workspace to
             // exist (new_workspace is valid with an empty shell too).
             A::NewWorkspace => self.new_workspace(),
+            A::NewWorktree | A::OpenWorktree | A::RemoveWorktree => {
+                self.begin_worktree_action(action);
+            }
             A::RenameWorkspace => self.rename_workspace(),
             A::CloseWorkspace => {
                 if let Some(id) = self.projection.snapshot.focused_workspace_id.clone() {
@@ -128,9 +131,13 @@ impl App {
     /// workspace's collapsed group and position its sidebar entry
     /// on-screen (the reference's `workspace_scroll = pos.min(max)`).
     pub(super) fn reveal_workspace(&mut self, target: &WorkspaceNavigationTarget) {
-        self.shell_state
+        if self
+            .shell_state
             .collapsed_endpoints
-            .remove(&target.endpoint_id);
+            .remove(&target.endpoint_id)
+        {
+            self.persist_chrome_preferences();
+        }
         if target.endpoint_id.is_local() {
             self.shell_state
                 .collapsed_groups
@@ -361,6 +368,7 @@ impl App {
     pub(super) fn resume_mobile_switcher_if_ready(&mut self) {
         let overlay = self.help
             || self.dialog.is_some()
+            || self.worktree.is_some()
             || self.menu.is_some()
             || self.global_menu.is_some()
             || self.machines.is_some()

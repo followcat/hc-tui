@@ -379,7 +379,7 @@ pub(super) fn workspace_menu(app: &mut App) -> Vec<&'static str> {
 }
 
 #[tokio::test]
-async fn only_the_cores_branch_offers_the_worktree_items() {
+async fn checkout_facts_offer_the_worktree_items_on_every_core() {
     let (mut app, rpc_rx) = waiting_app();
     let (requests, _recorded) = mpsc::channel(64);
     let answers: Answers = Arc::new(|_| {
@@ -391,14 +391,15 @@ async fn only_the_cores_branch_offers_the_worktree_items() {
         )
     });
     let serve = serve(rpc_rx, requests, METHODS, answers);
-    // Official `hc`: the probe's branch shows, the menu stays as before.
+    let git = ["Rename", "Close", "New worktree", "Open worktree..."];
+    // Official `hc`: the probe's checkout facts offer the items too —
+    // the actions run git through machine.exec (issue #129).
     publish(&mut app, vec![term("t1")], &[]);
     next_reply(&mut app).await;
     assert_eq!(local_branch(&app).as_deref(), Some("main"));
-    assert_eq!(workspace_menu(&mut app), ["Rename", "Close"]);
+    assert_eq!(workspace_menu(&mut app), git);
     // The core's own facts, advertised or on a fork record behind an
     // official core: the worktree items as before.
-    let git = ["Rename", "Close", "New worktree", "Open worktree..."];
     let fork = hc_proto::hello::feature::REPOSITORY_FACTS;
     for features in [&[fork][..], &[]] {
         publish(&mut app, vec![fork_term()], features);

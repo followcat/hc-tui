@@ -21,6 +21,7 @@ impl Pane {
         {
             color_error = Some(error);
         }
+        self.send_host_fact_replies();
         if let State::Live(live) = &mut self.state {
             if let Some(staging::Staging::Cold(cold)) = &mut live.staging
                 && let Err(error) =
@@ -32,6 +33,24 @@ impl Pane {
             if let Some(error) = color_error {
                 live.vt_broken = Some(format!("host colors: {error}"));
             }
+        }
+    }
+
+    /// A new cell pitch resizes the VT, which can answer a program that
+    /// asked for in-band size reports. Those replies take the normal
+    /// automatic-reply path; only the active viewer answers.
+    pub(super) fn send_host_fact_replies(&mut self) {
+        let State::Live(live) = &mut self.state else {
+            return;
+        };
+        let Some(vt) = self.vt.as_mut() else {
+            return;
+        };
+        match vt.take_replies() {
+            Ok(replies) if replies.is_empty() => {}
+            Ok(replies) if live.spec.role == Role::Active => self.push_reply(replies),
+            Ok(_) => {}
+            Err(error) => live.vt_broken = Some(format!("replies: {error}")),
         }
     }
 
@@ -78,6 +97,7 @@ impl Pane {
             self.render_cache = None;
             self.incarnation = None;
             self.inventory_incarnation = None;
+            self.inventory_grid = None;
             self.close_error = None;
             self.dropped_drain = None;
         } else {
@@ -137,6 +157,8 @@ impl Pane {
             return;
         };
         let term = view.inventory.get(&spec.terminal);
+        let previous_inventory_grid = self.inventory_grid;
+        self.inventory_grid = term.map(|term| (term.cols.max(1), term.rows.max(1)));
         let next = term.map(|term| (term.created_ms, term.pid));
         let changed = self.inventory_incarnation.is_some() && self.inventory_incarnation != next;
         self.inventory_incarnation = next;
@@ -164,6 +186,12 @@ impl Pane {
             && let Some(term) = term
         {
             let grid = (term.cols.max(1), term.rows.max(1));
+            // Every new inventory grid is a report, even one the attach
+            // reply already gave us. A repeated publish is not: during an
+            // 81 → 82 → 81 drag it would settle the second 81 early.
+            if previous_inventory_grid != Some(grid) {
+                live.resize_echoes.reported(grid);
+            }
             if grid != live.core_grid {
                 live.core_grid = grid;
                 self.vt_grid = grid;
@@ -250,8 +278,7 @@ impl Pane {
     }
 
     /// The next instant the pane needs the loop awake: a Down retry,
-    /// a live wire's armed paint fallback deadline, or a held
-    /// synchronized frame's bounded release.
+    /// a live wire's paint deadline, or the resize echo backstop.
     pub fn next_wake(&self) -> Option<Instant> {
         match &self.state {
             State::Down { retry_at, .. } => Some(*retry_at),
@@ -259,6 +286,7 @@ impl Pane {
                 live.paint_gate.wake(),
                 live.repaint.as_ref().map(repaint::Repaint::deadline),
                 self.sync_output.wake(),
+                live.resize_echoes.wake(),
             ]
             .into_iter()
             .flatten()
@@ -269,8 +297,7 @@ impl Pane {
 
     /// Fires a due retry: a fresh attach for the same spec — `resumed`,
     /// since nothing about the user's ownership changed. On a live
-    /// wire, due paint fallback deadlines release instead. `true` when
-    /// a `Down` pane moved to `Opening` or a paint fallback released.
+    /// wire, due paint or resize echo deadlines may change the display.
     pub fn fire_retry(&mut self, now: Instant) -> bool {
         if let State::Down {
             spec,
@@ -285,7 +312,7 @@ impl Pane {
             return true;
         }
         let released = self.fire_paint_fallback(now);
-        released | self.fire_sync_output(now)
+        released | self.fire_sync_output(now) | self.settle_resize_notice(now)
     }
 
     /// The retained screen, if any — the draw layer clips/pads it.

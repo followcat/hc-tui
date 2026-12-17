@@ -78,7 +78,7 @@ impl App {
                     || self.observer_mru.contains(&old_target))
                 && let Some(retained) = self.pane.take_retained()
             {
-                let mut observer = self.new_pane();
+                let mut observer = self.new_tiled_pane();
                 observer.want_retained(
                     Some(Spec {
                         terminal: old_target.clone(),
@@ -110,6 +110,7 @@ impl App {
             );
         }
         self.pane.want(desired);
+        self.pane.seed_inventory_grid(&self.view);
         // Focus restores (navigate cancel, sidebar clicks) re-arm Copy
         // when the copy pane is focused again — the reference's
         // `apply_active_snapshot` arm.

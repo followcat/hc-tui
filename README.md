@@ -66,6 +66,9 @@ hc-tui --session work
 hc-tui --remote host-a --session work   # over SSH
 ```
 
+Coding agents that run in an hc terminal can read `hc-tui --skill` for how the person sees their terminals. To install
+it as a skill, copy [`skills/hc-tui`](skills/hc-tui/SKILL.md) into your agent's skills folder.
+
 hc-tui starts the `hc` core itself when nothing answers on the session socket. `Ctrl+B q` detaches and leaves the
 core and your terminals running; run `hc-tui` again to reattach.
 

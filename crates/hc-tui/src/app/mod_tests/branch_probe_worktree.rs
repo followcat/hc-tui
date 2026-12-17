@@ -45,8 +45,18 @@ async fn group_worktrees_on_official_core_nests_linked_worktree_under_main() {
         expanded.contains("acme-shop") && expanded.contains("main") && expanded.contains("feat-x"),
         "expected grouped spaces in expanded sidebar:\n{expanded}"
     );
-    assert_eq!(workspace_menu(&mut app), ["Rename", "Close", "Collapse"]);
-    // Linked child row on official `hc` does not expose core-only delete stub.
+    assert_eq!(
+        workspace_menu(&mut app),
+        [
+            "Rename",
+            "Close",
+            "New worktree",
+            "Open worktree...",
+            "Collapse"
+        ]
+    );
+    // The linked child row offers the delete action on official `hc` too:
+    // git runs through machine.exec (issue #129).
     let child_hit = app.hit_map.workspaces[1].clone();
     app.context_menu_press((child_hit.rect.x, child_hit.rect.y));
     let child_labels: Vec<_> = app
@@ -57,7 +67,10 @@ async fn group_worktrees_on_official_core_nests_linked_worktree_under_main() {
         .iter()
         .map(|item| item.label)
         .collect();
-    assert_eq!(child_labels, ["Rename", "Close"]);
+    assert_eq!(
+        child_labels,
+        ["Rename", "Close", "Delete worktree checkout..."]
+    );
 
     // Activating "Collapse" in the parent's menu actually collapses the group.
     let parent_hit = app.hit_map.workspaces[0].clone();
@@ -68,8 +81,10 @@ async fn group_worktrees_on_official_core_nests_linked_worktree_under_main() {
         hc_vt::Action::Press,
     );
     let enter = term_key(hc_vt::Key::Enter, hc_vt::Mods::NONE, hc_vt::Action::Press);
-    app.menu_key(&down);
-    app.menu_key(&down);
+    // Collapse is the fifth item now that the worktree actions are live.
+    for _ in 0..4 {
+        app.menu_key(&down);
+    }
     app.menu_key(&enter);
     assert!(
         app.notice.is_none(),
@@ -77,12 +92,22 @@ async fn group_worktrees_on_official_core_nests_linked_worktree_under_main() {
         app.notice.as_ref().map(|n| &n.title)
     );
     assert!(!app.shell_state.collapsed_groups.is_empty());
-    assert_eq!(workspace_menu(&mut app), ["Rename", "Close", "Expand"]);
+    assert_eq!(
+        workspace_menu(&mut app),
+        [
+            "Rename",
+            "Close",
+            "New worktree",
+            "Open worktree...",
+            "Expand"
+        ]
+    );
 
     // Expanding it back restores the grouped child in the compact sidebar.
     app.context_menu_press((parent_hit.rect.x, parent_hit.rect.y));
-    app.menu_key(&down);
-    app.menu_key(&down);
+    for _ in 0..4 {
+        app.menu_key(&down);
+    }
     app.menu_key(&enter);
     assert!(app.shell_state.collapsed_groups.is_empty());
 

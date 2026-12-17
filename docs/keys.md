@@ -28,6 +28,22 @@ The defaults you'll use most:
 
 `Ctrl+B Ctrl+B` sends a literal `Ctrl+B` to the program. Custom commands bound in your Herdr config work here too.
 
+## Worktrees
+
+On a Git checkout, `Ctrl+B G` (`new_worktree`) opens the new-worktree overlay: type a branch name (a
+`worktree/…` name is pre-filled), watch the checkout path preview under `[worktrees] directory`
+(default `~/.herdr/worktrees`), and press `Enter` to create the checkout and open a workspace on it.
+An existing branch is checked out; a new one starts from `HEAD`. `open_worktree` (unset by default,
+like Herdr) lists the repo's worktrees — `/` focuses the filter, `Up`/`Down` choose, `Enter` opens —
+and focuses the workspace already on that checkout when there is one. The workspace context menu's
+`New worktree`, `Open worktree...` and `Delete worktree checkout...` rows do the same on the
+right-clicked workspace. New/open start from the repo's main checkout, not a linked worktree. Git
+runs on the workspace's machine through
+`machine.exec`; a core that does not offer it reports `Unavailable`. `remove_worktree` (unset by
+default, like Herdr) opens a confirmation on a linked worktree: it warns about uncommitted changes
+and unpushed submodule commits, refuses a locked worktree, closes the workspace's terminals and
+waits for them to exit, then removes the checkout folder. The branch is not deleted.
+
 Settings changed with `Ctrl+B s` (theme, status indicators, sound, toast delivery) are saved to your Herdr config.
 Nothing else in that file changes. [Runtime](runtime.md) covers the prefix, lock and navigation in more detail,
 and `goto` under `[keys]` configures the jump shortcut shown by the [compact sidebar](sidebar.md#compact-sidebar) search bar.
@@ -92,6 +108,15 @@ mouse packets to the child program, even if `Shift` is lifted before the drag en
 `Shift+left-button` triggers this bypass: `Ctrl+Left`, `Ctrl+Shift+Left`, `Alt+Shift+Left`,
 `Shift+Middle`, `Shift+Right`, and wheel events keep their normal child/menu behavior, and
 floating or popup terminals keep existing mouse-reporting forwarding.
+
+## Hyperlinks
+
+OSC 8 hyperlinks emitted by pane and popup programs are forwarded to the host terminal so native
+terminal hover and click handling works (including over SSH). `Ctrl+Left-Click` (or `Super+Left-Click`)
+inside a pane or popup opens an `http://` or `https://` link under the cursor directly on the client
+host via `xdg-open` (Linux) or `open` (macOS), checking OSC 8 links first and falling back to
+plain-text `http(s)://` URLs (including soft-wrapped lines). If there is no link under the cursor,
+the click keeps its normal pane behavior.
 
 ## Alt shortcuts
 

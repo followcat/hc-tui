@@ -80,6 +80,9 @@ mod word_selection;
 mod worker_popup;
 mod worker_popup_mouse;
 mod worker_popup_titlebar;
+mod worktree;
+mod worktree_input;
+mod worktree_remove;
 
 pub use input::UiEvent;
 pub use pane::{OpenAttach, PaneEv, Role, Spec};
@@ -196,6 +199,23 @@ pub struct App {
     last_focus: Option<String>,
     dialog: Option<dialogs::Dialog>,
     dialog_hits: crate::chrome::dialogs::DialogRender,
+    /// The worktree overlay (issue #129) — the reference's
+    /// `ClientShellOverlay::WorktreeCreate`/`WorktreeOpen`.
+    worktree: Option<crate::chrome::worktree::WorktreeOverlay>,
+    /// Last frame's worktree hit rectangles.
+    worktree_hits: crate::chrome::worktree_render::WorktreeRender,
+    /// The worktree step in flight — routes a store error to the overlay
+    /// or an Unavailable notice.
+    worktree_pending: Option<worktree::WorktreeStep>,
+    /// The core and endpoint the running worktree action started on.
+    worktree_origin: Option<worktree::WorktreeOrigin>,
+    /// Store requests submitted / answered, in order: ties a result to
+    /// the request that produced it.
+    actions_submitted: u64,
+    actions_completed: u64,
+    /// The remove action's close-and-wait state between the confirm and
+    /// the git removal.
+    worktree_remove_wait: Option<worktree_remove::RemoveWait>,
     /// Open right-click context menu (`ClientShellOverlay::ContextMenu`).
     menu: Option<crate::chrome::menu::ContextMenu>,
     /// The sidebar footer's `menu` launcher popup — the reference's
@@ -238,6 +258,10 @@ pub struct App {
     /// The worker-peek overlay — herdr-app's `terminal-peek`.
     peek: Option<popup::PeekState>,
     sched: sched::Scheduler,
+    /// What the host terminal holds of pane images (`terminal.kitty_graphics`).
+    graphics: crate::kitty_graphics::HostGraphics,
+    /// Placements the last composed frame wants shown.
+    graphics_frame: Vec<crate::kitty_graphics::Wanted>,
     /// The focused terminal address (Normal-mode spec).
     focused: Option<String>,
     /// The terminal to restore on navigate cancel.
@@ -341,6 +365,14 @@ pub struct App {
     image_read_replay: bool,
     /// Last frame's clickable rects.
     pub(crate) hit_map: ShellHitMap,
+    /// OSC 8 hyperlinks composed during the latest `draw`, handed to the
+    /// backend before `apply_buffer_with_cursor`.
+    frame_hyperlinks: crate::hyperlinks::ScreenHyperlinks,
+    /// OSC 8 hyperlinks currently emitted on the host screen, used to
+    /// repaint cells whose hyperlink changed without text/style changes.
+    emitted_hyperlinks: crate::hyperlinks::ScreenHyperlinks,
+    /// URL opener invoked on `Ctrl+Click` — injectable for tests.
+    open_url: crate::hyperlinks::UrlOpener,
     /// The host reports every key as an escape code — the reference's
     /// `keyboard_report_all_active`, upgraded while the pane negotiates
     /// report-all or a binding mode for IME/text commits.

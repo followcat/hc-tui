@@ -84,6 +84,8 @@ fn legacy_preferences_default_remote_collapses() {
     assert!(preferences.pinned_agents.is_empty());
     assert!(preferences.remote_pinned_agents.is_empty());
     assert_eq!(preferences.agent_pinned_group_expanded, None);
+    assert!(!preferences.local_endpoint_collapsed);
+    assert!(preferences.collapsed_endpoints.is_empty());
 }
 
 #[test]
@@ -110,6 +112,8 @@ fn the_fold_lists_round_trip_through_the_file_beside_the_other_fields() {
             collapsed_groups: vec!["host-a/p2".into()],
         }],
         agent_pinned_group_expanded: Some(false),
+        local_endpoint_collapsed: true,
+        collapsed_endpoints: vec!["host-a".into(), "host-b".into()],
         ..ClientChromePreferences::default()
     };
     store(&path, &saved).expect("store");
@@ -137,6 +141,8 @@ fn the_fold_lists_round_trip_through_the_file_beside_the_other_fields() {
         ["host-a/p2"]
     );
     assert_eq!(loaded.agent_pinned_group_expanded, Some(false));
+    assert!(loaded.local_endpoint_collapsed);
+    assert_eq!(loaded.collapsed_endpoints, ["host-a", "host-b"]);
     assert_eq!(loaded.sidebar_width, Some(30));
     assert_eq!(loaded.collapsed_groups, ["/repo"]);
     // The key a hand-written or older file uses is the field's name.

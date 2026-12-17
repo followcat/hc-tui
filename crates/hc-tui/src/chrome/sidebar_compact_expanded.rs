@@ -105,12 +105,13 @@ pub(super) fn render_compact_expanded_sidebar(
             CompactExpandedRow::Endpoint(_) => false,
         });
         if let Some(target) = target {
-            *state.workspace_scroll = super::scroll::list_scroll_start_to_reveal(
+            *state.workspace_scroll = super::scroll::list_scroll_start_to_reveal_in_section(
                 &row_heights,
                 &gaps,
                 body.height,
                 *state.workspace_scroll,
                 target,
+                |index| matches!(rows[index], CompactExpandedRow::Endpoint(_)),
             );
         }
     }

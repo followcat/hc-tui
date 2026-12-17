@@ -24,6 +24,16 @@ fn draw_app(app: &mut App, w: u16, h: u16) {
 }
 
 fn routing_app(ids: &[&str], seq: &[u8], text: &str) -> (App, Arc<Mutex<Vec<u8>>>) {
+    routing_app_with(ids, &|| mouse_vt(seq, text), |_| {})
+}
+
+/// `routing_app` with the VT each pane starts with and a hook to adjust
+/// the shell config before the app is built.
+pub(super) fn routing_app_with(
+    ids: &[&str],
+    make_vt: &dyn Fn() -> hc_vt::Vt,
+    configure: impl FnOnce(&mut super::super::super::ClientShellConfig),
+) -> (App, Arc<Mutex<Vec<u8>>>) {
     let watcher = Watcher::with_openers(
         Arc::new(|| Box::pin(std::future::pending())),
         Arc::new(|_| Box::pin(std::future::pending())),
@@ -38,6 +48,7 @@ fn routing_app(ids: &[&str], seq: &[u8], text: &str) -> (App, Arc<Mutex<Vec<u8>>
         Default::default(),
     );
     shell.sidebar_start_collapsed = true;
+    configure(&mut shell);
     let mut app = App::new(
         watcher,
         open,
@@ -87,11 +98,11 @@ fn routing_app(ids: &[&str], seq: &[u8], text: &str) -> (App, Arc<Mutex<Vec<u8>>
         app.reconcile_published_view();
     }
     app.sync_target();
-    app.pane.install_vt(mouse_vt(seq, text));
+    app.pane.install_vt(make_vt());
     app.sync_observers();
     for id in &ids[1..] {
         if let Some(obs) = app.observers.get_mut(*id) {
-            obs.install_vt(mouse_vt(seq, text));
+            obs.install_vt(make_vt());
         }
     }
     draw_app(&mut app, 80, 24);
@@ -136,11 +147,17 @@ fn backlog(app: &App) -> usize {
 async fn shift_left_bypasses_reporting_and_unshifted_forwards() {
     let (mut app, _) = routing_app(&["t1"], b"\x1b[?1000;1006h", "alice@host-a");
     let r = hit(&app, "t1").inner_rect;
-    assert!(!app.route_pane_mouse(ev(L_DOWN, r.x + 1, r.y, Mods::SHIFT)));
+    assert!(
+        !app.route_pane_mouse(ev(L_DOWN, r.x + 1, r.y, Mods::SHIFT))
+            .is_handled()
+    );
     assert_eq!(backlog(&app), 0);
     assert!(app.pane_mouse_gesture.is_none());
 
-    assert!(app.route_pane_mouse(ev(L_DOWN, r.x + 1, r.y, Mods::NONE)));
+    assert!(
+        app.route_pane_mouse(ev(L_DOWN, r.x + 1, r.y, Mods::NONE))
+            .is_handled()
+    );
     assert_eq!(app.pane.input_backlog(), (1, 0));
     assert!(app.pane_mouse_gesture.is_some());
 }
@@ -187,12 +204,14 @@ async fn other_modifiers_and_buttons_remain_unchanged() {
         let down = MouseEventKind::Down(btn);
         let up = MouseEventKind::Up(btn);
         assert!(
-            app.route_pane_mouse(ev(down, r.x + 1, r.y, mods)),
+            app.route_pane_mouse(ev(down, r.x + 1, r.y, mods))
+                .is_handled(),
             "{label}"
         );
         assert_eq!(app.pane.input_backlog().0, before + 1, "{label} down");
         assert!(
-            app.route_pane_mouse(ev(up, r.x + 1, r.y, mods)),
+            app.route_pane_mouse(ev(up, r.x + 1, r.y, mods))
+                .is_handled(),
             "{label} up"
         );
         assert_eq!(app.pane.input_backlog().0, before + 2, "{label} up");
@@ -204,15 +223,27 @@ async fn other_modifiers_and_buttons_remain_unchanged() {
     let before = app.pane.input_backlog().0;
     let r_down = MouseEventKind::Down(MouseButton::Right);
     let r_up = MouseEventKind::Up(MouseButton::Right);
-    assert!(!app.route_pane_mouse(ev(r_down, r.x + 1, r.y, Mods::SHIFT)));
+    assert!(
+        !app.route_pane_mouse(ev(r_down, r.x + 1, r.y, Mods::SHIFT))
+            .is_handled()
+    );
     assert_eq!(app.pane.input_backlog().0, before);
 
     app.shell.right_click_passthrough_modifiers = Some(Mods::SHIFT);
-    assert!(app.route_pane_mouse(ev(r_down, r.x + 1, r.y, Mods::SHIFT)));
-    assert!(app.route_pane_mouse(ev(r_up, r.x + 1, r.y, Mods::SHIFT)));
+    assert!(
+        app.route_pane_mouse(ev(r_down, r.x + 1, r.y, Mods::SHIFT))
+            .is_handled()
+    );
+    assert!(
+        app.route_pane_mouse(ev(r_up, r.x + 1, r.y, Mods::SHIFT))
+            .is_handled()
+    );
     assert_eq!(app.pane.input_backlog().0, before + 2);
     assert!(app.pane_mouse_gesture.is_none());
-    assert!(!app.route_pane_mouse(ev(L_DOWN, r.x + 1, r.y, Mods::SHIFT)));
+    assert!(
+        !app.route_pane_mouse(ev(L_DOWN, r.x + 1, r.y, Mods::SHIFT))
+            .is_handled()
+    );
     assert_eq!(app.pane.input_backlog().0, before + 2);
 }
 

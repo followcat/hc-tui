@@ -113,12 +113,14 @@ impl App {
         // is the reachable one.
         if let Some(hit) = hits.machines.iter().find(|h| contains(h.rect, point)) {
             let id = hit.endpoint_id.clone();
-            if (contains(hit.collapse_toggle, point)
+            if contains(hit.collapse_toggle, point)
                 || contains(hit.status_badge, point)
-                || id == self.projection.active_endpoint_id)
-                && !self.shell_state.collapsed_endpoints.remove(&id)
+                || id == self.projection.active_endpoint_id
             {
-                self.shell_state.collapsed_endpoints.insert(id);
+                if !self.shell_state.collapsed_endpoints.remove(&id) {
+                    self.shell_state.collapsed_endpoints.insert(id);
+                }
+                self.persist_chrome_preferences();
             }
             return;
         }

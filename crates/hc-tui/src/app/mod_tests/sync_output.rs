@@ -10,7 +10,8 @@ use hc_proto::frame::Kind;
 use tokio::time::timeout;
 
 /// Feeds one DATA chunk and drives the loop until the pane has it.
-async fn pump_data(app: &mut App, bytes: &[u8]) {
+/// Returns whether `pane_event` marked the frame dirty for that chunk.
+async fn pump_data(app: &mut App, bytes: &[u8]) -> bool {
     timeout(testcore::DEADLINE, async {
         loop {
             let event = app.pane_rx.recv().await.expect("pane event");
@@ -18,14 +19,14 @@ async fn pump_data(app: &mut App, bytes: &[u8]) {
                 &event,
                 PaneEv::Out { out: Output::Data(data), .. } if data.as_slice() == bytes
             );
-            app.pane_event(event, Instant::now());
+            let dirty = app.pane_event(event, Instant::now());
             if hit {
-                return;
+                return dirty;
             }
         }
     })
     .await
-    .expect("data deadline");
+    .expect("data deadline")
 }
 
 fn drawn(app: &mut App) -> String {
@@ -45,10 +46,14 @@ async fn a_synchronized_frame_reaches_the_screen_only_when_it_closes() {
     assert!(drawn(&mut app).contains("FRAME ONE"));
 
     // The program opens a frame and erases the screen: what the user
-    // sees must stay the complete previous frame.
+    // sees must stay the complete previous frame, and held DATA does not
+    // mark the scheduler dirty.
     core.send_stream(1, Kind::Data, b"\x1b[?2026h\x1b[H\x1b[2J")
         .await;
-    pump_data(&mut app, b"\x1b[?2026h\x1b[H\x1b[2J").await;
+    assert!(
+        !pump_data(&mut app, b"\x1b[?2026h\x1b[H\x1b[2J").await,
+        "opening a synchronized frame must not trigger a redraw"
+    );
     assert!(
         drawn(&mut app).contains("FRAME ONE"),
         "an open frame must not paint its erase"
@@ -56,7 +61,10 @@ async fn a_synchronized_frame_reaches_the_screen_only_when_it_closes() {
 
     // Its first half, still inside the frame.
     core.send_stream(1, Kind::Data, b"FRAME TWO half").await;
-    pump_data(&mut app, b"FRAME TWO half").await;
+    assert!(
+        !pump_data(&mut app, b"FRAME TWO half").await,
+        "held synchronized DATA must not trigger a redraw"
+    );
     let screen = drawn(&mut app);
     assert!(screen.contains("FRAME ONE"), "{screen}");
     assert!(!screen.contains("FRAME TWO"), "{screen}");
@@ -64,7 +72,10 @@ async fn a_synchronized_frame_reaches_the_screen_only_when_it_closes() {
     // The close: now the whole frame paints at once.
     core.send_stream(1, Kind::Data, b" and the rest\x1b[?2026l")
         .await;
-    pump_data(&mut app, b" and the rest\x1b[?2026l").await;
+    assert!(
+        pump_data(&mut app, b" and the rest\x1b[?2026l").await,
+        "closing a synchronized frame must mark the frame dirty"
+    );
     let screen = drawn(&mut app);
     assert!(screen.contains("FRAME TWO half and the rest"), "{screen}");
     assert!(!screen.contains("FRAME ONE"), "{screen}");

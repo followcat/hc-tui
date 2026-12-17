@@ -109,11 +109,22 @@ pub struct Config {
     pub ui: UiConfig,
     pub worktrees: WorktreesConfig,
     pub experimental: ExperimentalConfig,
+    pub terminal: TerminalConfig,
     /// `[advanced]`: Herdr's scrollback budget and hc-tui's attach history.
     pub advanced: AdvancedConfig,
 }
 
 impl Config {
+    /// Whether pane images are shown. Off unless `terminal.kitty_graphics`
+    /// (or its deprecated `experimental` alias) is true. herdr 0.9.5 defaults
+    /// to on; hc-tui waits for popup occlusion before it does the same.
+    pub fn kitty_graphics_enabled(&self) -> bool {
+        self.terminal
+            .kitty_graphics
+            .or(self.experimental.kitty_graphics)
+            .unwrap_or(false)
+    }
+
     /// All configured prefix keys; falls back to `ctrl+b` when none parse.
     pub fn prefix_keys(&self) -> Vec<keybinds::KeyCombo> {
         self.validated_keybinds().1

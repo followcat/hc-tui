@@ -235,10 +235,25 @@ impl App {
                 ContextMenuAction::ToggleGroup => {
                     self.toggle_workspace_context_group(workspace_id);
                 }
-                _ => self.show_notice(
-                    "Unavailable",
-                    "Worktree actions aren't available in hc-tui yet",
-                ),
+                ContextMenuAction::NewWorktree => {
+                    self.begin_worktree_action_for(
+                        crate::input::KeybindAction::NewWorktree,
+                        workspace_id,
+                    );
+                }
+                ContextMenuAction::OpenWorktree => {
+                    self.begin_worktree_action_for(
+                        crate::input::KeybindAction::OpenWorktree,
+                        workspace_id,
+                    );
+                }
+                ContextMenuAction::RemoveWorktree => {
+                    self.begin_worktree_action_for(
+                        crate::input::KeybindAction::RemoveWorktree,
+                        workspace_id,
+                    );
+                }
+                _ => {}
             },
             ContextMenuTarget::Tab {
                 tab_id,

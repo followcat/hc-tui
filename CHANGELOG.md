@@ -8,7 +8,59 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
-- hc-tui only: `n` on a machine row in the machines popup (`prefix+m`) creates a new workspace — a terminal — on that machine, like the machine menu's `New workspace`. It works on Local and online machines; on a machine that is not online, `Enter` (log in) remains the way in. The hint line of the popup names it (`n workspace`).
+- hc-tui only: `n` on a machine row in the machines popup (`prefix+m`) creates a new workspace — a terminal — on that machine, like the machine menu's `New workspace`. It works on Local and online machines; on a machine that is not online, `Enter` (log in) remains the way in. The hint line of the popup names it (`n workspace`) (#146).
+
+## 0.1.41 — 2026-12-17
+
+### Added
+
+- `hc-tui --skill` prints an Agent Skill manual for coding agents that run in an hc terminal: what hc-tui is, which commands are safe, where a terminal is placed, how to run a team of agents in one space with a worktree each, and how to change the config. It never connects to a core. The same file, `skills/hc-tui/SKILL.md`, is the installable skill (#154, #155).
+
+### Fixed
+
+- Scrolling and two-finger trackpad input in panes showing inline Kitty graphics no longer stall or lag:
+  - Large RGB/RGBA host image uploads (>= 16 KiB) now compress with zlib (`o=z`) when smaller than raw, write APC chunks directly without per-chunk allocations, read borrowed libghostty pixels without extra copies, and release oversized frame buffers after flush.
+  - Up to 16 off-screen images (64 MiB decoded) stay cached in a bounded host LRU so scrolling an image out and back reuses its upload without retransmitting pixels, while identical pixel re-uploads are deduplicated by a 256-bit SHA-256 content digest.
+  - Synchronized output (`?2026h`…`?2026l`) scans incrementally in linear time, raises its hold cap to 16 MiB on graphics-enabled panes so image redraws land atomically, and avoids marking the redraw scheduler dirty while DATA chunks are still held.
+  - Pass-through mouse moves and wheel ticks over tracking panes (`?1003`/`?1006`) no longer trigger redundant client redraws; consecutive moves/wheels batch within 1 ms while preserving every report verbatim, and coalesced `WriterProgress` wakes plus bounded pane-event fairness slices keep child output responsive during continuous swipes.
+
+## 0.1.40 — 2026-12-16
+
+### Added
+
+- Inline images from pane programs (issue #147), matching the herdr TUI's kitty graphics. Set `[terminal] kitty_graphics = true` (the old `[experimental] kitty_graphics` still works) in a host terminal that supports kitty graphics, such as Ghostty or kitty, and `kitten icat` or an agent that draws pictures shows them in its pane. PNG, RGB and RGBA uploads are decoded by the pane's VT, cropped to the pane and re-sent to the host only when they change. The setting is off by default, unlike herdr 0.9.5: images do not yet hide behind popups or floating panes, and a program that asks the terminal to read a file gets an error reply. See [runtime](docs/runtime.md#inline-images-kitty-graphics) (#149).
+
+### Fixed
+
+- A pane no longer claims to support images. Its VT answered a kitty graphics query with `OK` and kept the picture, so programs sent images that never appeared. It now stores none and answers as a terminal without image support, so programs fall back to text (#151).
+- The navigator's `w` (`working`) filter now lists agents shown as `◌ waiting`. They matched no filter before (#150).
+- A Claude Code agent whose turn is over but whose background shells, monitors or sub agents still run now shows `◌ waiting` instead of `working`, also when a background task record is the most urgent one. Claude keeps reporting `working` in that case; hc-tui reads its session file, which says `shell`, on local and remote machines. A new turn shows `working` again within a few seconds, about a second after its message changes, and a changing shell count never blinks `working`. Blocked still wins, a working agent in the same tab still sets the tab and workspace dot, and no notification fires (#150).
+
+## 0.1.39 — 2026-12-16
+
+### Added
+
+- Pane and popup OSC 8 hyperlinks are now forwarded to the host terminal (`\x1b]8;;<uri>\x1b\\`), and `Ctrl+Click` (or `Super+Click`) opens `http://` and `https://` links under the cursor directly via `xdg-open` / `open` (checking OSC 8 links first, including wide CJK glyphs, and falling back to plain-text wrapped URLs).
+
+## 0.1.38 — 2026-12-16
+
+### Added
+
+- Collapsed machine sections in the sidebar now persist per endpoint under `$XDG_STATE_HOME/hc-tui/client-shell/`, matching the official Herdr app.
+
+### Fixed
+
+- Multi-machine sidebar scrolling now keeps a machine's heading visible when revealing its first workspace (so `Local` stays reachable by keyboard navigation) and brings trailing empty machines into view when revealing the last workspace.
+
+## 0.1.37 — 2026-12-16
+
+### Added
+
+- Worktree actions (issue #129): `new_worktree` (default `Ctrl+B G`) opens the reference's create overlay — a generated branch name, a live `<worktrees.directory>/<repo>/<branch-slug>` checkout preview, `git worktree add` of an existing branch or a new one from `HEAD`, then a new workspace on the checkout. `open_worktree` lists the repo's checkouts (`git worktree list --porcelain`, `/` to filter) and focuses the workspace already on a checkout or opens a new one. `remove_worktree` opens the reference's confirmation on a linked worktree with herdr-app's safety checks — upfront dirty/unpushed-submodule warnings, a locked worktree refuses, the space's terminals close and exit before `git worktree remove`, and the branch stays. All three run git through `machine.exec` on the workspace's machine, work on official `hc` from the branch probe's checkout facts, and report `Unavailable` when the core does not offer or denies exec. The context-menu rows `New worktree` / `Open worktree...` / `Delete worktree checkout...` dispatch the same actions (#137).
+
+### Fixed
+
+- The terminal size ownership warning no longer flashes during split drags, including on remote panes. It waits until core has reported every size hc-tui requested (#148).
 
 ## 0.1.36 — 2026-12-15
 

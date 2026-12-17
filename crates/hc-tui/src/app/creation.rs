@@ -369,6 +369,30 @@ impl App {
             }
             None => (None, "workspace".to_owned(), String::new()),
         };
+        let creation = self.fresh_workspace_creation(machine, cwd, adoption_name)?;
+        Ok((creation, suggested))
+    }
+
+    /// A brand-new workspace on an explicit checkout path — the worktree
+    /// actions (issue #129). The adoption name stays empty so the label
+    /// follows the checkout folder and the space nests under its repo by
+    /// checkout facts (herdr-app leaves the space unnamed).
+    pub(super) fn worktree_workspace_creation(
+        &self,
+        machine: Option<&str>,
+        cwd: &str,
+    ) -> Result<Creation, String> {
+        self.fresh_workspace_creation(machine, Some(cwd.to_owned()), String::new())
+    }
+
+    /// The shared fresh-workspace builder: one terminal, one tab, fresh
+    /// stable identities and an adoption recording the label choice.
+    fn fresh_workspace_creation(
+        &self,
+        machine: Option<&str>,
+        cwd: Option<String>,
+        adoption_name: String,
+    ) -> Result<Creation, String> {
         let raw_space = opaque_id()?;
         let raw_tab = opaque_id()?;
         let own_space = format!("space:{}:{raw_space}", raw_space.len());
@@ -414,7 +438,7 @@ impl App {
             }),
             order: Vec::new(),
         };
-        Ok((creation, suggested))
+        Ok(creation)
     }
     pub(super) fn split_pane(&mut self, vertical: bool) {
         match self.creation(Some(vertical), false) {

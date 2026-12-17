@@ -291,14 +291,6 @@ impl App {
     }
 }
 
-/// Whether a workspace's branch is the core's own fact, not the probe's:
-/// the core advertises `repository_facts`, or a member carries
-/// `repository`. Only the core's branch marks a Git checkout for the
-/// worktree menu items; the probe never enables them.
-pub(super) fn core_branch(view: &View, panes: &[ClientShellPane], workspace_id: &str) -> bool {
-    !workspace_branch::enabled(&view.features) || core_facts(view, panes, workspace_id)
-}
-
 /// Whether any member terminal of the workspace carries the core's
 /// `repository` facts.
 fn core_facts(view: &View, panes: &[ClientShellPane], workspace_id: &str) -> bool {

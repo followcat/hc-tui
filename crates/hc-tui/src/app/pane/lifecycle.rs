@@ -9,6 +9,9 @@ impl Pane {
     /// A new incarnation drops `Encoded` leftovers — bytes bound to a
     /// dead wire are never replayed; `Key`/`Paste` re-encode fresh.
     pub(super) fn spawn(&mut self, spec: Spec, resumed: bool, attempts: u32) {
+        // A fresh attach starts a fresh wire: any held synchronized frame
+        // belonged to the previous wire and must never paint here.
+        self.sync_output.clear();
         // A screen handed over in this tick is installed first: the
         // retained paint stays on screen while the attach opens, and it
         // decides whether this open may ask for the screen alone.
@@ -163,6 +166,7 @@ impl Pane {
                 vt,
                 pending_input,
                 pending_reply: live.pending_reply,
+                writer_progress: live.writer_progress,
                 reader: live.reader,
                 writer: live.writer,
             });
@@ -387,12 +391,15 @@ impl Pane {
     /// which the VT reads as "pin the buffer top" — the pane would
     /// then draw the oldest lines while the tail keeps scrolling.
     /// A key into a fresh popup lands exactly there.
-    pub(crate) fn reset_scroll(&mut self) {
+    pub(crate) fn reset_scroll(&mut self) -> bool {
         if self.spec().is_some_and(|spec| spec.role == Role::Active)
             && let Some(vt) = self.vt.as_mut()
         {
+            let before = vt.scrollbar();
             vt.scroll_to_bottom();
+            return vt.scrollbar() != before;
         }
+        false
     }
 
     pub(super) fn push_pending(&mut self, item: Pending) -> bool {

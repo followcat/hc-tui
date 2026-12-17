@@ -24,11 +24,10 @@ impl App {
         };
         let snapshot = &self.projection.snapshot;
         let workspace = &snapshot.workspaces[index];
-        // hc-tui's worktree actions (New/Open/Delete worktree) are deferred
-        // stubs: only the core's own branch marks a checkout for those items;
-        // the branch probe never enables them.
-        let core_branch = workspace.branch.is_some()
-            && super::branch_probe::core_branch(&self.view, &snapshot.panes, workspace_id);
+        // The worktree actions run git through machine.exec, so the
+        // probe's checkout facts offer the items too — the reference's
+        // `is_git: worktree.is_some() || branch.is_some()` (issue #129).
+        let is_git = workspace.worktree.is_some() || workspace.branch.is_some();
         let collapsed =
             group_key
                 .as_deref()
@@ -43,7 +42,7 @@ impl App {
         self.menu = Some(ContextMenu {
             target: ContextMenuTarget::Workspace {
                 workspace_id: workspace_id.to_owned(),
-                is_git: core_branch,
+                is_git,
                 is_linked_worktree: workspace
                     .worktree
                     .as_ref()

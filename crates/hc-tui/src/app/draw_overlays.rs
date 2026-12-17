@@ -39,6 +39,7 @@ pub(super) fn render_overlays_and_cursor(
     // the context menu — Navigate can be the mode underneath it.
     let mode_bar = if app.help
         || app.dialog.is_some()
+        || app.worktree.is_some()
         || app.menu.is_some()
         || app.global_menu.is_some()
         || app.machines.is_some()
@@ -302,6 +303,36 @@ pub(super) fn render_overlays_and_cursor(
     } else {
         crate::chrome::settings_render::SettingsRender::default()
     };
+    // The worktree overlays dim their background like the other modals.
+    app.worktree_hits = if let Some(worktree) = app.worktree.as_ref() {
+        overlay_painted = true;
+        for cell in &mut buf.content {
+            cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
+        }
+        crate::chrome::popup_frame::dim_backdrop(
+            buf,
+            &app.shell.palette,
+            app.shell.popup_backdrop,
+            None,
+        );
+        crate::chrome::worktree_render::render_worktree_overlay_with_shadow(
+            buf,
+            worktree,
+            &app.shell.palette,
+            app.shell.popup_shadow,
+        )
+        .unwrap_or_default()
+    } else {
+        crate::chrome::worktree_render::WorktreeRender::default()
+    };
+    if let Some(cursor) = app.worktree_hits.cursor.as_ref() {
+        app.want_cursor = CursorWish {
+            pos: cursor.visible.then_some((cursor.x, cursor.y)),
+            anchor: Some((cursor.x, cursor.y)),
+            shape: CursorShape::Default,
+            blinking: true,
+        };
+    }
     // The update card dims the background like the other overlays.
     if let Some(modal) = app.update_modal.as_ref() {
         overlay_painted = true;

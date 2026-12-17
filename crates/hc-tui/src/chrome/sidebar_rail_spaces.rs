@@ -10,7 +10,7 @@ use super::endpoints::{collapsed_groups_for_endpoint, endpoint_status_presentati
 use super::render::{
     MachineHit, ShellHitMap, ShellRenderState, WorkspaceHit, display_width, put_text,
 };
-use super::scroll::{list_scroll_metrics, list_scroll_start_to_reveal};
+use super::scroll::{list_scroll_metrics, list_scroll_start_to_reveal_in_section};
 use super::sidebar_rail::render_rail_mark_row;
 use super::sidebar_rail_entries::active_snapshot;
 use super::sidebar_render::{displayed_workspace_status, workspace_entries};
@@ -191,12 +191,13 @@ pub(super) fn render_rail_spaces(
             ),
         });
         if let Some(target) = target {
-            *state.workspace_scroll = list_scroll_start_to_reveal(
+            *state.workspace_scroll = list_scroll_start_to_reveal_in_section(
                 &row_heights,
                 &gaps,
                 body.height,
                 *state.workspace_scroll,
                 target,
+                |index| matches!(rows[index], RailSpaceRow::Machine { .. }),
             );
         }
     }

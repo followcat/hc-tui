@@ -34,14 +34,14 @@ fn visible_pane_event(pane: &mut pane::Pane, event: PaneEv, now: Instant) -> boo
                 pane.notice().is_some(),
                 pane.has_vt_error(),
             );
-            pane.on_event(event, now);
+            let applied = pane.on_event_applied(event, now);
             let after = (
                 pane.is_painted(),
                 pane.vt_ref().map(hc_vt::Vt::id),
                 pane.notice().is_some(),
                 pane.has_vt_error(),
             );
-            !pane.is_staging_paint() || before != after
+            applied || before != after
         }
         _ => {
             pane.on_event(event, now);
@@ -82,13 +82,16 @@ impl App {
         }
     }
 
-    pub(super) fn reset_displayed_scroll(&mut self) {
+    pub(super) fn reset_displayed_scroll(&mut self) -> bool {
         let Some(id) = self.focused.clone() else {
-            return;
+            return false;
         };
-        if let Some(vt) = self.displayed_pane_mut(&id).and_then(|p| p.vt()) {
-            vt.scroll_to_bottom();
-        }
+        let Some(vt) = self.displayed_pane_mut(&id).and_then(|p| p.vt()) else {
+            return false;
+        };
+        let before = vt.scrollbar();
+        vt.scroll_to_bottom();
+        vt.scrollbar() != before
     }
 
     /// A pane-bound page key pages the *displayed* pane's scrollback —
@@ -194,7 +197,7 @@ impl App {
                 continue;
             }
             if !self.observers.contains_key(&id) {
-                let mut pane = self.new_pane();
+                let mut pane = self.new_tiled_pane();
                 pane.want(Some(Spec {
                     terminal: id.clone(),
                     role: Role::Observe,

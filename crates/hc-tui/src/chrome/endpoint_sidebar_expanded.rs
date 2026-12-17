@@ -184,12 +184,13 @@ pub(crate) fn render_expanded(
             Row::Endpoint(_) => false,
         });
         if let Some(selected_row) = selected_row {
-            *state.workspace_scroll = super::scroll::list_scroll_start_to_reveal(
+            *state.workspace_scroll = super::scroll::list_scroll_start_to_reveal_in_section(
                 &row_heights,
                 &gaps,
                 body.height,
                 *state.workspace_scroll,
                 selected_row,
+                |index| matches!(rows[index], Row::Endpoint(_)),
             );
         }
     }
