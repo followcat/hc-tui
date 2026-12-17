@@ -220,7 +220,7 @@ pub(crate) fn render_sidebar(
         let gap = entries
             .get(entry_position + 1)
             .map_or(0, |next| u16::from(!next.indented) * config.spaces.row_gap);
-        y = y.saturating_add(total + gap);
+        y = y.saturating_add(total).saturating_add(gap);
     }
 
     if show_scrollbar {
