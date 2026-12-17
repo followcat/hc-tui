@@ -133,9 +133,10 @@ pub(crate) fn child_rows(
     rows
 }
 
-/// The child rows an entry shows, cut so the whole entry fits the sidebar
-/// body: at most `body_height - own` rows, the last of them `+N more` when
-/// rows were cut. Empty while the setting is off.
+/// The child rows an entry shows, cut so the whole entry fits
+/// `body_height` (the sidebar body, less the machine heading in the
+/// machines tree): at most `body_height - own` rows, the last of them
+/// `+N more` when rows were cut. Empty while the setting is off.
 fn entry_children(
     config: &super::ClientShellConfig,
     snapshot: &ClientShellSnapshot,

@@ -256,10 +256,11 @@ async fn a_cut_list_ends_with_more_which_focuses_the_workspace() {
     let mut app = tab_rows_app(true);
     app.focused = Some("t4".into());
     app.refresh_projection();
-    // Twelve rows leave a three-row body; scrolled to `shop`, its own row
-    // and two more fit, so its last three children fold into `+3 more`.
+    // Fourteen rows leave a four-row body, and an entry gets one row less,
+    // kept for a machine heading. Scrolled to `shop`, its own row and two
+    // more fit, so its last three children fold into `+3 more`.
     app.shell_state.workspace_scroll = 1;
-    let lines = sidebar_lines_at(&mut app, 12);
+    let lines = sidebar_lines_at(&mut app, 14);
     assert_eq!(
         lines[2..5],
         [

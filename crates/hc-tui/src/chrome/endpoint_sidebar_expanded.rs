@@ -115,6 +115,9 @@ pub(crate) fn render_expanded(
             .saturating_sub(WORKSPACE_HEADER_ROWS + 1),
     );
     hits.workspace_body = body;
+    // Child rows fit below a machine heading, so a workspace's entry and
+    // its heading always show together and the focused entry stays visible.
+    let child_budget = body.height.saturating_sub(1);
     let row_heights = rows
         .iter()
         .map(|row| match row {
@@ -133,7 +136,7 @@ pub(crate) fn render_expanded(
                         let rows =
                             workspace_rows(workspace, status, entry.indented, &config.spaces);
                         let own = rows.len().max(1).min(u16::MAX as usize) as u16;
-                        Some(entry_height(config, snapshot, workspace, own, body.height).0)
+                        Some(entry_height(config, snapshot, workspace, own, child_budget).0)
                     })
                     .unwrap_or(1)
             }
@@ -253,7 +256,7 @@ pub(crate) fn render_expanded(
                 let tokens = workspace_rows(workspace, status, entry.indented, &config.spaces);
                 let height = (tokens.len().max(1).min(u16::MAX as usize) as u16).min(body.height);
                 let (total, children) =
-                    entry_height(config, snapshot, workspace, height, body.height);
+                    entry_height(config, snapshot, workspace, height, child_budget);
                 if y.saturating_add(total) > body.bottom() {
                     break;
                 }
