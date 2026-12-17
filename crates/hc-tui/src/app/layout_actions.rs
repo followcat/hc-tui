@@ -105,6 +105,7 @@ impl App {
                 {
                     self.focused = Some(id);
                     self.reveal_workspace(target);
+                    self.shell_state.reveal_focused_workspace = true;
                 }
             }
             A::PreviousAgent | A::NextAgent | A::FocusAgent(_) => {

@@ -49,3 +49,58 @@ async fn a_focused_workspace_with_many_child_rows_fits_below_its_machine_heading
         );
     }
 }
+
+/// One wheel step over the machines list body.
+fn wheel(app: &mut App, kind: input::MouseEventKind) {
+    let body = app.hit_map.workspace_body;
+    app.on_input(
+        input::UiEvent::Mouse(input::MouseInput {
+            kind,
+            col: body.x + 1,
+            row: body.y,
+            mods: hc_vt::Mods::NONE,
+            sgr_position: None,
+        }),
+        120,
+    );
+}
+
+/// At 17 rows the body shows `Local` and `shop` with its tab rows, not
+/// `docs`. `switch` moves focus to `docs`; the list scrolls to it, and the
+/// wheel still moves the list afterwards.
+fn switching_reveals_the_target_and_keeps_the_wheel(switch: impl FnOnce(&mut App)) {
+    const ROWS: u16 = 17;
+    let mut app = tab_rows_app(true);
+    draw_to(&mut app, 100, ROWS);
+    assert!(drawn(&app, "shop") && !drawn(&app, "docs"));
+    switch(&mut app);
+    assert_eq!(app.focused.as_deref(), Some("t4"));
+    draw_to(&mut app, 100, ROWS);
+    assert!(drawn(&app, "docs"), "the switch reveals docs");
+    let revealed = app.shell_state.workspace_scroll;
+    assert!(revealed > 0);
+    wheel(&mut app, input::MouseEventKind::ScrollUp);
+    draw_to(&mut app, 100, ROWS);
+    draw_to(&mut app, 100, ROWS);
+    assert!(
+        app.shell_state.workspace_scroll < revealed,
+        "the wheel moves"
+    );
+    assert!(!drawn(&app, "docs"));
+}
+
+#[tokio::test]
+async fn switch_workspace_reveals_its_target_on_the_machines_tree() {
+    switching_reveals_the_target_and_keeps_the_wheel(|app| {
+        app.on_action(crate::input::KeybindAction::SwitchWorkspace(1), 120);
+    });
+}
+
+#[tokio::test]
+async fn a_navigate_digit_reveals_its_target_on_the_machines_tree() {
+    switching_reveals_the_target_and_keeps_the_wheel(|app| {
+        app.mode = Mode::Navigate;
+        app.on_navigate(input::Navigate::Select(1));
+        assert_eq!(app.mode, Mode::Normal);
+    });
+}

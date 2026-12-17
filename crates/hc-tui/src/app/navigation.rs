@@ -246,6 +246,7 @@ impl App {
                         self.focused = Some(terminal);
                         self.refresh_projection();
                         self.mark_active_seen();
+                        self.shell_state.reveal_focused_workspace = true;
                     }
                     self.navigate_target = None;
                     self.mode = Mode::Normal;
