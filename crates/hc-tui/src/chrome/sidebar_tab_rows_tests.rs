@@ -51,6 +51,7 @@ fn agent(tab: &ClientShellTab, pane_id: &str, status: AgentStatus) -> ClientShel
         terminal_title_stripped: None,
         agent_status: status,
         status_ms: None,
+        status_msg: None,
         state_change_seq: 0,
         state_labels: Vec::new(),
         tokens: Vec::new(),
