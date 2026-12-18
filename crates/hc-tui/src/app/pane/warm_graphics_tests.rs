@@ -85,6 +85,68 @@ async fn a_warm_repaint_of_the_alternate_screen_keeps_its_images() {
 }
 
 #[tokio::test]
+async fn exiting_a_full_screen_app_after_a_warm_replay_restores_the_shell() {
+    let mut screen = b"\x1b[?1049h".to_vec();
+    screen.extend_from_slice(IMAGE);
+    let (mut observer, mut rx, mut core, _accept) = warm_observer(&screen).await;
+
+    // Unlike an in-place repaint, the core can explicitly reset the screen
+    // modes before repainting the alternate screen.
+    paint(
+        &mut observer,
+        &mut rx,
+        &mut core,
+        b"\x18\x1b[!p\x1b[?1049l\x1b[?1047l\x1b[?47l\x1b[H\x1b[2Jshell\x1b[?1049h\x1b[H\x1b[2Jeditor",
+    )
+    .await;
+    assert!(observer.vt().unwrap().alt_screen().unwrap());
+    assert!(vt_text(&mut observer).contains("editor"));
+
+    raw_paint(&mut observer, &mut rx, &mut core, b"\x1b[?1049l\r\nprompt").await;
+    assert!(!observer.vt().unwrap().alt_screen().unwrap());
+    let text = vt_text(&mut observer);
+    assert!(text.contains("shell") && text.contains("prompt"));
+    assert!(!text.contains("editor"));
+}
+
+/// The core's screen-only replay of a full-screen app: reset the modes,
+/// leave the alternate screen, repaint the primary one, then enter the
+/// alternate screen again without erasing it.
+const ALT_SCREEN_REPLAY: &[u8] = b"\x18\x1b[!p\x1b[?1049l\x1b[?1047l\x1b[?47l\x1b[H\x1b[2Jshell\
+\x1b[1;1H\x1b[0m\x1b[?1049h\x1b[!p\x1b[Heditor";
+
+#[tokio::test]
+async fn a_warm_replay_that_resets_the_alternate_screen_keeps_its_images() {
+    let mut screen = b"\x1b[?1049h\x1b[H\x1b[2Jstale text\x1b[H".to_vec();
+    screen.extend_from_slice(IMAGE);
+    let (mut observer, mut rx, mut core, _accept) = warm_observer(&screen).await;
+    paint(&mut observer, &mut rx, &mut core, ALT_SCREEN_REPLAY).await;
+
+    assert!(observer.vt().unwrap().alt_screen().unwrap());
+    let text = vt_text(&mut observer);
+    assert!(
+        text.contains("editor") && !text.contains("stale"),
+        "{text:?}"
+    );
+    assert_eq!(placements(&mut observer), 1);
+    let vt = observer.vt().unwrap();
+    vt.take_replies().unwrap();
+    vt.feed(b"\x1b[?1049$p");
+    let reply = String::from_utf8(vt.take_replies().unwrap()).unwrap();
+    assert_eq!(reply, "\x1b[?1049;1$y");
+
+    // The app exits: the shell screen comes back without the editor.
+    raw_paint(&mut observer, &mut rx, &mut core, b"\x1b[?1049l\r\nprompt").await;
+    assert!(!observer.vt().unwrap().alt_screen().unwrap());
+    let text = vt_text(&mut observer);
+    assert!(
+        text.contains("shell") && text.contains("prompt"),
+        "{text:?}"
+    );
+    assert!(!text.contains("editor"), "{text:?}");
+}
+
+#[tokio::test]
 async fn an_erase_the_program_sends_after_the_replay_still_clears_images() {
     let (mut observer, mut rx, mut core, _accept) = warm_observer(IMAGE).await;
     let mut replay = WARM_PREFIX.to_vec();

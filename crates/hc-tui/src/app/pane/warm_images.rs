@@ -7,10 +7,14 @@
 //! the core's own replay passes through here; an `ED2` the program sends
 //! later still clears its images.
 //!
-//! Primary and alternate screen keep separate images. A VT on the primary
-//! screen can enter the alternate one as usual: nothing shows there yet. A
-//! VT already on the alternate screen must not enter it again, which would
-//! erase it; the cursor save stays, and mode `1049` stays set.
+//! Primary and alternate screen keep separate images. An in-place replay
+//! on the alternate screen can skip re-entering it, keeping the cursor save
+//! and mode `1049`. The core's replay usually resets the screen modes
+//! first: it leaves the alternate screen, repaints the primary one, then
+//! enters the alternate screen again. For a VT that was on the alternate
+//! screen, that exit switches with `?47l`, keeping mode `1049` set, and the
+//! re-entry switches back with `?47h` and erases only the text, so the
+//! app's paint lands on the alternate screen and its images stay.
 
 /// Home, then erase the display: what the core sends before every screen.
 const HOME_ERASE_DISPLAY: &[u8] = b"\x1b[H\x1b[2J";
@@ -18,14 +22,28 @@ const HOME_ERASE_DISPLAY: &[u8] = b"\x1b[H\x1b[2J";
 const HOME_ERASE_BELOW: &[u8] = b"\x1b[H\x1b[0J";
 /// Enter the alternate screen, clearing it and saving the cursor.
 const ENTER_ALT_CLEARING: &[u8] = b"\x1b[?1049h";
-/// The cursor save alone: all of `?1049h` a VT on the alternate screen needs.
+/// The cursor save alone, when already on the alternate screen in mode 1049.
 const SAVE_CURSOR: &[u8] = b"\x1b7";
-const PATTERNS: [&[u8]; 2] = [HOME_ERASE_DISPLAY, ENTER_ALT_CLEARING];
+/// Leave the alternate screen without clearing it or resetting mode 1049.
+const LEAVE_ALT_KEEPING: &[u8] = b"\x1b[?47l";
+/// Return to the alternate screen the replay left: save the cursor like
+/// `?1049h`, switch without clearing, then erase the text but not the images.
+const REENTER_ALT_KEEPING: &[u8] = b"\x1b7\x1b[?47h\x1b[H\x1b[0J";
+const PATTERNS: [&[u8]; 5] = [
+    HOME_ERASE_DISPLAY,
+    ENTER_ALT_CLEARING,
+    b"\x1b[?1049l",
+    b"\x1b[?1047l",
+    b"\x1b[?47l",
+];
 
 /// Rewrites a replay that may arrive in pieces. The end of a piece that
 /// could start a pattern waits for the next piece.
 pub(super) struct ReplayRewriter {
-    on_alt: bool,
+    /// The VT was on the alternate screen in mode 1049 when the replay began.
+    keep_alt: bool,
+    /// The replay has left that alternate screen and not re-entered it yet.
+    left_alt: bool,
     carry: Vec<u8>,
 }
 
@@ -34,7 +52,8 @@ impl ReplayRewriter {
     /// images and the replay can pass unchanged.
     pub(super) fn for_vt(vt: &hc_vt::Vt) -> Option<Self> {
         vt.kitty_graphics_enabled().then(|| Self {
-            on_alt: vt.alt_screen().unwrap_or(false),
+            keep_alt: vt.alt_screen() == Ok(true) && vt.mode(1049) == Ok(true),
+            left_alt: false,
             carry: Vec::new(),
         })
     }
@@ -43,32 +62,48 @@ impl ReplayRewriter {
     pub(super) fn push(&mut self, bytes: &[u8]) -> Vec<u8> {
         let mut data = std::mem::take(&mut self.carry);
         data.extend_from_slice(bytes);
-        let held = PATTERNS
-            .iter()
-            .flat_map(|pattern| {
-                (1..pattern.len())
-                    .rev()
-                    .find(|&n| data.ends_with(&pattern[..n]))
-            })
-            .max()
-            .unwrap_or(0);
-        self.carry = data.split_off(data.len() - held);
-        self.rewrite(&data)
+        let mut out = Vec::with_capacity(data.len());
+        let mut rest = data.as_slice();
+        while let Some(at) = rest.iter().position(|&byte| byte == b'\x1b') {
+            out.extend_from_slice(&rest[..at]);
+            rest = &rest[at..];
+            if let Some(pattern) = PATTERNS
+                .into_iter()
+                .find(|pattern| rest.starts_with(pattern))
+            {
+                let replacement = match pattern {
+                    HOME_ERASE_DISPLAY => HOME_ERASE_BELOW,
+                    ENTER_ALT_CLEARING if self.keep_alt && self.left_alt => {
+                        self.left_alt = false;
+                        REENTER_ALT_KEEPING
+                    }
+                    ENTER_ALT_CLEARING if self.keep_alt => SAVE_CURSOR,
+                    ENTER_ALT_CLEARING => pattern,
+                    // Any exit leaves the alternate screen with its images
+                    // in place, even across DATA chunks.
+                    _ if self.keep_alt => {
+                        self.left_alt = true;
+                        LEAVE_ALT_KEEPING
+                    }
+                    _ => pattern,
+                };
+                out.extend_from_slice(replacement);
+                rest = &rest[pattern.len()..];
+            } else if PATTERNS.iter().any(|pattern| pattern.starts_with(rest)) {
+                self.carry.extend_from_slice(rest);
+                return out;
+            } else {
+                out.push(rest[0]);
+                rest = &rest[1..];
+            }
+        }
+        out.extend_from_slice(rest);
+        out
     }
 
     /// The held-back tail, unchanged: no more of the replay follows.
     pub(super) fn finish(&mut self) -> Vec<u8> {
         std::mem::take(&mut self.carry)
-    }
-
-    fn rewrite(&self, bytes: &[u8]) -> Vec<u8> {
-        let enter = if self.on_alt {
-            SAVE_CURSOR
-        } else {
-            ENTER_ALT_CLEARING
-        };
-        let entered = replace_all(bytes, ENTER_ALT_CLEARING, enter);
-        replace_all(&entered, HOME_ERASE_DISPLAY, HOME_ERASE_BELOW)
     }
 }
 
@@ -79,18 +114,6 @@ pub(super) fn keep_images(vt: &hc_vt::Vt, replay: &[u8]) -> Vec<u8> {
     };
     let mut out = rewriter.push(replay);
     out.extend(rewriter.finish());
-    out
-}
-
-fn replace_all(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut rest = bytes;
-    while let Some(at) = rest.windows(from.len()).position(|window| window == from) {
-        out.extend_from_slice(&rest[..at]);
-        out.extend_from_slice(to);
-        rest = &rest[at + from.len()..];
-    }
-    out.extend_from_slice(rest);
     out
 }
 
@@ -126,7 +149,30 @@ mod tests {
     }
 
     #[test]
-    fn a_replay_without_either_sequence_is_unchanged() {
+    fn a_replay_that_leaves_alt_returns_to_it_keeping_images_across_chunks() {
+        let mut vt = graphics_vt();
+        vt.feed(ENTER_ALT_CLEARING);
+        for leave in [b"\x1b[?1049l".as_slice(), b"\x1b[?1047l", b"\x1b[?47l"] {
+            let replay = [leave, ENTER_ALT_CLEARING, HOME_ERASE_DISPLAY, b"editor"].concat();
+            let expected = [
+                LEAVE_ALT_KEEPING,
+                REENTER_ALT_KEEPING,
+                HOME_ERASE_BELOW,
+                b"editor",
+            ]
+            .concat();
+            for split in 0..=replay.len() {
+                let mut rewriter = ReplayRewriter::for_vt(&vt).unwrap();
+                let mut out = rewriter.push(&replay[..split]);
+                out.extend(rewriter.push(&replay[split..]));
+                out.extend(rewriter.finish());
+                assert_eq!(out, expected, "split at {split}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_replay_without_rewrite_sequences_is_unchanged() {
         let vt = graphics_vt();
         let replay = b"\x18\x1b[!p\x1b[1;1Hrow";
         assert_eq!(keep_images(&vt, replay), replay);
