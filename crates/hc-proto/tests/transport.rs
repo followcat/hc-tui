@@ -314,6 +314,7 @@ async fn nonzero_exit_reports_status_and_stderr_tail() {
         target,
         status,
         stderr_tail,
+        ..
     } = err
     else {
         panic!("expected Exit, got {err:?}");

@@ -6,6 +6,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- hc-tui only: `--remote docker://[user@]<container>` connects to an `hc` session inside a Docker container over a non-TTY `docker exec -i [-u <user>] <container> hc connect --session <session>` pipe using the user's configured Docker CLI context, with strict target allowlist validation, bounded stderr diagnostics, remote clipboard image uploads (`terminal.put` / `put_chunks`), isolated client preferences, `{machine}` opener substitution, and redacted `"docker"` diagnostic transport reporting.
+
 ### Fixed
 
 - The workspace branch probe and the worktree actions now tell a main checkout from a linked worktree by comparing `git rev-parse --git-dir` with `--git-common-dir` instead of the folder's `.git` suffix. A submodule or `--separate-git-dir` main checkout is no longer read as a linked worktree, so its workspace context menu offers `New worktree` / `Open worktree...` again and `Delete worktree checkout...` stays off it.

@@ -5,6 +5,10 @@
 //! environment values, a session override and a [`Platform`] view of the
 //! filesystem: nothing here connects, creates a directory or starts a core.
 
+mod docker;
+
+pub use docker::{Docker, docker};
+
 use crate::jsonrpc::RpcError;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -167,6 +171,35 @@ pub enum Endpoint {
     Local(Local),
     /// `ssh <target> hc connect …`.
     Remote(Remote),
+    /// `docker exec -i [-u <user>] <container> hc connect …`.
+    Docker(Docker),
+}
+
+impl Endpoint {
+    /// Whether this endpoint connects to a remote/container core rather than a
+    /// local Unix socket.
+    pub fn is_remote(&self) -> bool {
+        matches!(self, Self::Remote(_) | Self::Docker(_))
+    }
+
+    /// Canonical remote target string for preference keys and `{machine}`
+    /// substitution (`None` for local endpoints).
+    pub fn remote_target(&self) -> Option<String> {
+        match self {
+            Self::Local(_) => None,
+            Self::Remote(remote) => Some(remote.target.clone()),
+            Self::Docker(docker) => Some(docker.display_target()),
+        }
+    }
+
+    /// Transport kind label recorded in privacy-redacted diagnostics.
+    pub fn diag_transport(&self) -> &'static str {
+        match self {
+            Self::Local(_) => "local",
+            Self::Remote(_) => "remote",
+            Self::Docker(_) => "docker",
+        }
+    }
 }
 
 /// The endpoint for a `--session`/`--remote` choice over `env`. A remote
@@ -179,6 +212,9 @@ pub fn resolve(
 ) -> Result<Endpoint, RpcError> {
     let session = session(env, argument)?;
     match remote_target {
+        Some(target) if target.starts_with("docker://") => {
+            docker(target, &session).map(Endpoint::Docker)
+        }
         Some(target) => remote(target, &session).map(Endpoint::Remote),
         None => local(env, &session, platform).map(Endpoint::Local),
     }
