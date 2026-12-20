@@ -5,6 +5,7 @@
 mod common;
 
 use common::attach::{observer, params};
+use common::docker_pin::{MovingConfig, pinned_ep};
 use common::fakecore;
 use common::subscribe;
 use hc_proto::client::{AttachConn, Client, Error as ClientError, Output};
@@ -199,6 +200,7 @@ fn fixtures() -> &'static PathBuf {
             &format!(
                 "{FRAME_READER_SH}\n\
                  printf '%s\\n' $$ >> '{spawns}'\n\
+                 printf '%s\\n' \"$*\" >> '{attach_argv}'\n\
                  count=$(wc -l < '{spawns}' | tr -d ' ')\n\
                  IFS= read -r hello\n\
                  case \"$hello\" in *'\"method\":\"hello\"'*'\"framed\":true'*) ;; *) exit 91 ;; esac\n\
@@ -224,6 +226,7 @@ fn fixtures() -> &'static PathBuf {
                    cat >/dev/null\n\
                  fi",
                 spawns = dir.join("attach.spawns").display(),
+                attach_argv = dir.join("attach.argv").display(),
                 ch1 = ch1_bin.display(),
                 ch2 = ch2_bin.display(),
                 ch3 = ch3_bin.display(),
@@ -246,7 +249,8 @@ fn fixtures() -> &'static PathBuf {
         write_script(
             &dir.join("docker-sub"),
             &format!(
-                "IFS= read -r hello\n\
+                "printf '%s\\n' \"$*\" > '{sub_argv}'\n\
+                 IFS= read -r hello\n\
                  case \"$hello\" in *'\"method\":\"hello\"'*) ;; *) exit 91 ;; esac\n\
                  case \"$hello\" in *'\"framed\":true'*) exit 91 ;; esac\n\
                  printf '%s\\n' '{hello_plain}'\n\
@@ -255,6 +259,7 @@ fn fixtures() -> &'static PathBuf {
                  printf '%s\\n' '{sub_reply}'\n\
                  printf '%s\\n' '{event}'\n\
                  cat >/dev/null",
+                sub_argv = dir.join("sub.argv").display(),
             ),
         );
 
@@ -276,7 +281,9 @@ fn docker_ep(target: &str, session: &str) -> Endpoint {
 #[tokio::test]
 async fn docker_client_framed_rpc_round_trip() {
     let script = fake("docker-rpc");
-    let ep = docker_ep("docker://alice@dev-box", "work");
+    let config = MovingConfig::default();
+    let ep = pinned_ep("docker://alice@dev-box", "work", &config);
+    config.use_context("prod");
     let client = timeout(Client::connect(&ep, Some(script.as_os_str())))
         .await
         .unwrap();
@@ -289,7 +296,7 @@ async fn docker_client_framed_rpc_round_trip() {
         std::fs::read_to_string(fixtures().join("rpc.argv"))
             .unwrap()
             .trim(),
-        "exec -i -u alice dev-box hc connect --session=work"
+        "--context=staging exec -i -u alice dev-box hc connect --session=work"
     );
     timeout(client.close()).await.unwrap();
 }
@@ -319,7 +326,8 @@ async fn docker_client_hello_eof_reports_docker_exit_diagnostics() {
 #[tokio::test]
 async fn docker_attach_conn_multiplexes_and_recovers_from_transport_failure() {
     let script = fake("docker-attach");
-    let ep = docker_ep("docker://dev-box", "work");
+    let config = MovingConfig::default();
+    let ep = pinned_ep("docker://dev-box", "work", &config);
     let conn = AttachConn::new(ep, Some(script.into_os_string()));
 
     let a1 = timeout(conn.attach(&params())).await.unwrap();
@@ -354,6 +362,9 @@ async fn docker_attach_conn_multiplexes_and_recovers_from_transport_failure() {
         Some(Output::Failed("the wire ended".into()))
     );
 
+    // `docker context use prod` elsewhere must not redirect the reconnect.
+    config.use_context("prod");
+
     // Reconnect while/after the old handles failed spawns a fresh docker exec child
     // and resumes full bidirectional stream operation.
     let mut p3 = params();
@@ -364,6 +375,12 @@ async fn docker_attach_conn_multiplexes_and_recovers_from_transport_failure() {
         std::fs::read_to_string(&spawns).unwrap().lines().count(),
         2,
         "recovery attach must spawn a fresh docker exec child"
+    );
+    let argvs = std::fs::read_to_string(fixtures().join("attach.argv")).unwrap();
+    assert_eq!(
+        argvs.lines().collect::<Vec<_>>(),
+        vec!["--context=staging exec -i dev-box hc connect --session=work"; 2],
+        "both the first connection and the recovery pin the original context"
     );
     assert_eq!(
         timeout(a3.recv()).await,
@@ -379,7 +396,9 @@ async fn docker_attach_conn_multiplexes_and_recovers_from_transport_failure() {
 #[tokio::test]
 async fn docker_subscription_delivers_snapshot_and_events_in_plain_mode() {
     let script = fake("docker-sub");
-    let ep = docker_ep("docker://1000:1000@dev-box", "default");
+    let config = MovingConfig::default();
+    let ep = pinned_ep("docker://1000:1000@dev-box", "default", &config);
+    config.use_context("prod");
     let mut sub = timeout(Subscription::connect(
         &ep,
         Some(script.as_os_str()),
@@ -387,6 +406,12 @@ async fn docker_subscription_delivers_snapshot_and_events_in_plain_mode() {
     ))
     .await
     .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(fixtures().join("sub.argv"))
+            .unwrap()
+            .trim(),
+        "--context=staging exec -i -u 1000:1000 dev-box hc connect --session=default"
+    );
     assert_eq!(sub.snapshot().seq, 5);
     assert_eq!(sub.snapshot().terminals.len(), 1);
     let ServerNotification::Event(ev) = subscribe::recv(&mut sub).await else {

@@ -13,6 +13,11 @@ pub struct Docker {
     pub user: Option<String>,
     /// The session to reach inside the container.
     pub session: String,
+    /// The Docker context pinned at endpoint resolution, so a later
+    /// `docker context use` cannot redirect a reconnect. `None` when
+    /// `DOCKER_HOST` is set (Docker ignores contexts then) or when built
+    /// by [`docker`] alone.
+    pub context: Option<String>,
 }
 
 fn bad_docker_target(target: &str) -> RpcError {
@@ -72,7 +77,18 @@ pub fn docker(target: &str, session: &str) -> Result<Docker, RpcError> {
         container,
         user,
         session: session.into(),
+        context: None,
     })
+}
+
+/// Whether `s` is a valid Docker context name: `[a-zA-Z0-9][a-zA-Z0-9_.+-]*`.
+pub fn is_valid_context(s: &str) -> bool {
+    let mut bytes = s.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    first.is_ascii_alphanumeric()
+        && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'-'))
 }
 
 impl Docker {
@@ -85,14 +101,34 @@ impl Docker {
         }
     }
 
+    /// The key for saved preferences: [`display_target`](Self::display_target),
+    /// plus `?context=<name>` for a pinned context other than `default`, so
+    /// two contexts holding the same container name never share a file. The
+    /// `default` context and `DOCKER_HOST` keep the plain target.
+    pub fn prefs_target(&self) -> String {
+        match self.context.as_deref() {
+            Some(context) if context != "default" => {
+                format!("{}?context={context}", self.display_target())
+            }
+            _ => self.display_target(),
+        }
+    }
+
     /// The `docker` argument vector after the program name:
-    /// `exec -i [-u <user>] <container> hc connect --session=<session>`.
+    /// `[--context=<context>] exec -i [-u <user>] <container> hc connect --session=<session>`.
     /// Never allocates a PTY (`-t`) and never wraps in a shell, so `session`
     /// passes directly as an argument without shell quoting. The session is
     /// joined to the flag as one argument so a name starting with `-` cannot
     /// be read as an option by `hc connect`.
     pub fn argv(&self) -> Vec<OsString> {
-        let mut argv = vec![OsString::from("exec"), OsString::from("-i")];
+        let mut argv = Vec::new();
+        if let Some(context) = &self.context {
+            // A global flag: it must precede `exec`, and one argument keeps
+            // the value from being read as another option.
+            argv.push(OsString::from(format!("--context={context}")));
+        }
+        argv.push(OsString::from("exec"));
+        argv.push(OsString::from("-i"));
         if let Some(user) = &self.user {
             argv.push(OsString::from("-u"));
             argv.push(OsString::from(user));

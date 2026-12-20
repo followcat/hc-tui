@@ -102,7 +102,7 @@ pub(crate) fn apply_endpoint_shell(
             shell.with_remote_endpoint(env, &remote.target, &remote.session)
         }
         Endpoint::Docker(docker) => {
-            shell.with_remote_endpoint(env, &docker.display_target(), &docker.session)
+            shell.with_remote_endpoint(env, &docker.prefs_target(), &docker.session)
         }
     }
 }

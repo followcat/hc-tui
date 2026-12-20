@@ -39,6 +39,7 @@ fn resolves_docker_container_without_user() {
             container: "dev-box".into(),
             user: None,
             session: "default".into(),
+            context: Some("default".into()),
         }
     );
     assert_eq!(d.display_target(), "docker://dev-box");
@@ -53,6 +54,7 @@ fn resolves_docker_container_without_user() {
     assert_eq!(
         argv,
         [
+            OsStr::new("--context=default"),
             OsStr::new("exec"),
             OsStr::new("-i"),
             OsStr::new("dev-box"),

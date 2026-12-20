@@ -6,8 +6,10 @@
 //! filesystem: nothing here connects, creates a directory or starts a core.
 
 mod docker;
+mod docker_context;
 
-pub use docker::{Docker, docker};
+pub use docker::{Docker, docker, is_valid_context};
+pub use docker_context::docker_context;
 
 use crate::jsonrpc::RpcError;
 use serde::Deserialize;
@@ -213,7 +215,11 @@ pub fn resolve(
     let session = session(env, argument)?;
     match remote_target {
         Some(target) if target.starts_with("docker://") => {
-            docker(target, &session).map(Endpoint::Docker)
+            let context = docker_context(env, platform)?;
+            Ok(Endpoint::Docker(Docker {
+                context,
+                ..docker(target, &session)?
+            }))
         }
         Some(target) => remote(target, &session).map(Endpoint::Remote),
         None => local(env, &session, platform).map(Endpoint::Local),

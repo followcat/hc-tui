@@ -94,6 +94,7 @@ mod tests {
             container: "dev-box".into(),
             user: Some("alice".into()),
             session: "scratch".into(),
+            context: None,
         });
         assert!(check(&env_with(INSIDE), &docker).is_ok());
     }

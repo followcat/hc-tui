@@ -60,6 +60,7 @@ fn docker_preferences_path_never_collides_with_same_named_ssh_host() {
         container: "dev-box".into(),
         user: None,
         session: "work".into(),
+        context: None,
     });
     let docker_user = docker_ep("docker://alice@dev-box", "work");
 
@@ -80,4 +81,32 @@ fn docker_preferences_path_never_collides_with_same_named_ssh_host() {
         remote("dev-box", "work").unwrap().target,
         docker("docker://dev-box", "work").unwrap().display_target()
     );
+}
+
+#[test]
+fn docker_preferences_path_separates_contexts_but_keeps_default() {
+    let state = TestDir::new("hc-tui-docker-ctx-prefs");
+    let env = env_with(&[("XDG_STATE_HOME", state.to_str().unwrap())]);
+    let config = crate::config::Config::default();
+    let path_for = |context: Option<&str>| {
+        let shell = crate::chrome::ClientShellConfig::from_config(
+            &config,
+            None,
+            None,
+            std::path::PathBuf::new(),
+        );
+        let ep = Endpoint::Docker(Docker {
+            context: context.map(Into::into),
+            ..docker("docker://dev-box", "work").unwrap()
+        });
+        apply_endpoint_shell(shell, &ep, &env)
+            .preferences_path
+            .expect("docker preferences path")
+    };
+
+    let (staging, prod) = (path_for(Some("staging")), path_for(Some("prod")));
+    assert_ne!(staging, prod);
+    // The default context and `DOCKER_HOST` (no pin) keep today's key.
+    assert_eq!(path_for(Some("default")), path_for(None));
+    assert_ne!(staging, path_for(None));
 }

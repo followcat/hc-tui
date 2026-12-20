@@ -282,6 +282,7 @@ mod tests {
             container: "dev-box".into(),
             user: Some("alice".into()),
             session: "scratch".into(),
+            context: None,
         });
         let scratch = Scratch::new();
         let (hc, record) = fake_hc(&scratch.0, "ok");

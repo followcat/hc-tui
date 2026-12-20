@@ -32,8 +32,14 @@ A target prefixed with `docker://` (`docker://[user@]<container>`) spawns the lo
 non-TTY pipe without a shell wrapper:
 
 ```sh
-docker exec -i [-u <user>] <container> hc connect --session=<session>
+docker [--context=<context>] exec -i [-u <user>] <container> hc connect --session=<session>
 ```
+
+The active Docker context (`DOCKER_CONTEXT`, else `currentContext` in `$DOCKER_CONFIG/config.json` or
+`~/.docker/config.json`, else `default`) is resolved once at startup and passed as `--context=<context>` on every
+connection, so `docker context use` in another terminal cannot redirect a reconnect. When `DOCKER_HOST` is set and
+non-empty, no context is pinned. Saved preferences are keyed by container, session and, for a context other than
+`default`, that context; the `default` context and `DOCKER_HOST` keep the plain key.
 
 Requirements and behavior:
 
