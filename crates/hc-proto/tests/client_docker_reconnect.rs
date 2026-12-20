@@ -24,7 +24,7 @@ static FIXTURES: OnceLock<TestDir> = OnceLock::new();
 
 extern "C" fn remove_fixtures() {
     if let Some(dir) = FIXTURES.get() {
-        let _ = std::fs::remove_dir_all(dir.path());
+        dir.cleanup();
     }
 }
 

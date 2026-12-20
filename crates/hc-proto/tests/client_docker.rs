@@ -7,6 +7,7 @@ mod common;
 use common::attach::{observer, params};
 use common::docker_pin::{MovingConfig, pinned_ep};
 use common::fakecore;
+use common::scratch::TestDir;
 use common::subscribe;
 use hc_proto::client::{AttachConn, Client, Error as ClientError, Output};
 use hc_proto::endpoint::{self, Endpoint};
@@ -39,12 +40,12 @@ async fn timeout<F: std::future::Future>(f: F) -> F::Output {
         .expect("deadline exceeded")
 }
 
-fn fixture_dir() -> PathBuf {
-    std::env::temp_dir().join(format!("hc-tui-client-docker-{}", std::process::id()))
-}
+static FIXTURES: OnceLock<TestDir> = OnceLock::new();
 
 extern "C" fn remove_fixtures() {
-    let _ = std::fs::remove_dir_all(fixture_dir());
+    if let Some(dir) = FIXTURES.get() {
+        dir.cleanup();
+    }
 }
 
 fn json_line(value: &serde_json::Value) -> String {
@@ -113,11 +114,10 @@ read_stream_data() {
 
 /// All fake `docker` scripts and frame payloads are created once per process
 /// before any test spawns a child, preventing ETXTBSY without sleeps/retries.
-fn fixtures() -> &'static PathBuf {
-    static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| {
-        let dir = fixture_dir();
-        std::fs::create_dir_all(&dir).unwrap();
+fn fixtures() -> &'static Path {
+    FIXTURES
+        .get_or_init(|| {
+        let dir = TestDir::new("hc-tui-client-docker");
 
         let hello_framed = json_line(&json!({
             "jsonrpc": "2.0",
@@ -268,6 +268,7 @@ fn fixtures() -> &'static PathBuf {
         }
         dir
     })
+    .path()
 }
 
 fn fake(name: &str) -> PathBuf {

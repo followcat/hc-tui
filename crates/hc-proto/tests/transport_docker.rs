@@ -16,30 +16,33 @@ use tmp::TestDir;
 
 const DEADLINE: Duration = Duration::from_secs(15);
 
-fn fixtures() -> PathBuf {
-    static DIR: OnceLock<PathBuf> = OnceLock::new();
-    DIR.get_or_init(|| {
-        let dir = fixture_dir();
-        std::fs::create_dir_all(&dir).unwrap();
-        for (name, body) in SCRIPTS {
-            let path = dir.join(name);
-            std::fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        unsafe {
-            libc::atexit(remove_fixtures);
-        }
-        dir
-    })
-    .clone()
-}
+static FIXTURES: OnceLock<TestDir> = OnceLock::new();
 
-fn fixture_dir() -> PathBuf {
-    std::env::temp_dir().join(format!("hc-tui-fake-docker-{}", std::process::id()))
+/// Every script exists before any test spawns a child (no ETXTBSY). The
+/// directory is claimed atomically and privately; a static is never dropped,
+/// so an exit handler cleans it.
+fn fixtures() -> PathBuf {
+    FIXTURES
+        .get_or_init(|| {
+            let dir = TestDir::new("hc-tui-fake-docker");
+            for (name, body) in SCRIPTS {
+                let path = dir.join(name);
+                std::fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            unsafe {
+                libc::atexit(remove_fixtures);
+            }
+            dir
+        })
+        .path()
+        .to_path_buf()
 }
 
 extern "C" fn remove_fixtures() {
-    let _ = std::fs::remove_dir_all(fixture_dir());
+    if let Some(dir) = FIXTURES.get() {
+        dir.cleanup();
+    }
 }
 
 const SCRIPTS: &[(&str, &str)] = &[
