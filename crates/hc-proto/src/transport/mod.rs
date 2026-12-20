@@ -154,9 +154,8 @@ async fn unix(path: &Path) -> Result<Connection, Error> {
 async fn ssh(remote: &Remote, program: &OsStr) -> Result<Connection, Error> {
     let control = control::control_dir();
     let mut cmd = Command::new(program);
-    cmd.args(remote.argv(control.as_deref()))
-        .env_remove("SSH_ASKPASS")
-        .env("SSH_ASKPASS_REQUIRE", "never");
+    cmd.args(remote.argv(control.as_deref()));
+    disable_askpass(&mut cmd);
     let (read, write, pipe) = PipeChild::spawn(cmd, program, "ssh to", remote.target.clone())?;
     Ok(Connection {
         read,
@@ -165,11 +164,21 @@ async fn ssh(remote: &Remote, program: &OsStr) -> Result<Connection, Error> {
     })
 }
 
-/// Runs `docker exec -i [-u <user>] <container> hc connect --session=<session>`
-/// as an owned child without a TTY or shell wrapper.
+/// Keeps an askpass helper from prompting in a background reconnect, where a
+/// prompt would corrupt the TUI or block the pipe. Covers askpass only.
+fn disable_askpass(cmd: &mut Command) {
+    cmd.env_remove("SSH_ASKPASS")
+        .env("SSH_ASKPASS_REQUIRE", "never");
+}
+
+/// Runs `docker [--context=<context>] exec -i [-u <user>] <container> hc connect
+/// --session=<session>` as an owned child without a TTY or shell wrapper. A
+/// Docker context using `ssh://` makes `docker` run `ssh` itself, so askpass is
+/// disabled as for [`ssh`].
 async fn docker_exec(docker: &Docker, program: &OsStr) -> Result<Connection, Error> {
     let mut cmd = Command::new(program);
     cmd.args(docker.argv());
+    disable_askpass(&mut cmd);
     let (read, write, pipe) =
         PipeChild::spawn(cmd, program, "docker exec on", docker.container.clone())?;
     Ok(Connection {

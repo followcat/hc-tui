@@ -56,6 +56,10 @@ const SCRIPTS: &[(&str, &str)] = &[
         "flood",
         "i=0; while [ $i -lt 5000 ]; do echo \"docker-flood-$i\" >&2; i=$((i+1)); done\nexec cat\n",
     ),
+    (
+        "env",
+        "printf '%s\\n' \"${SSH_ASKPASS-unset}\" \"${SSH_ASKPASS_REQUIRE-unset}\" \"${DOCKER_HOST-unset}\"\nexec cat\n",
+    ),
     ("pid", "echo $$ >&2\nexec cat\n"),
     ("hang", "echo $$ >&2\nexec sleep 60\n"),
 ];
@@ -281,4 +285,50 @@ async fn missing_docker_binary_is_a_spawn_error() {
         panic!("expected Spawn, got {err:?}");
     };
     assert!(program.contains("docker"), "{program}");
+}
+
+const ASKPASS_GATE: &str = "HC_TEST_DOCKER_ASKPASS_INNER";
+
+/// Runs the inner test below in a re-executed test binary whose environment
+/// carries an askpass helper, so this multithreaded process never mutates
+/// its own environment.
+#[test]
+fn docker_child_never_inherits_askpass() {
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "docker_askpass_inner",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env("SSH_ASKPASS", "/bin/true")
+        .env("SSH_ASKPASS_REQUIRE", "force")
+        .env("DOCKER_HOST", "sentinel")
+        .env(ASKPASS_GATE, "1")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "{text}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(text.contains("1 passed"), "inner test did not run: {text}");
+}
+
+#[tokio::test]
+async fn docker_askpass_inner() {
+    if std::env::var_os(ASKPASS_GATE).is_none() {
+        return;
+    }
+    let (mut reader, writer, guard) = connect_fake("env", "docker://dev-box", "default").await;
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        let line = timeout(reader.read_line()).await.unwrap().unwrap();
+        seen.push(String::from_utf8(line).unwrap());
+    }
+    // Askpass is disabled; every other variable is inherited unchanged.
+    assert_eq!(seen, ["unset", "never", "sentinel"]);
+    drop(writer);
+    timeout(guard.close()).await.unwrap();
 }

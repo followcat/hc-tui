@@ -41,6 +41,9 @@ connection, so `docker context use` in another terminal cannot redirect a reconn
 non-empty, no context is pinned. Saved preferences are keyed by container, session and, for a context other than
 `default`, that context; the `default` context and `DOCKER_HOST` keep the plain key.
 
+Askpass is disabled for `docker` (`SSH_ASKPASS` removed, `SSH_ASKPASS_REQUIRE=never`), so a Docker context using
+`ssh://` must authenticate without prompts, for example with an agent or a key.
+
 Requirements and behavior:
 
 - **Docker CLI and daemon/context:** `docker` must be on your local `PATH` and able to reach the daemon configured in
