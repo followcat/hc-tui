@@ -20,7 +20,7 @@ All connections to a target share one SSH login, through a control socket in `$X
 `/tmp/hc-tui-ssh-<uid>` if that variable isn't set. The login stays open for 10 minutes after the last connection
 closes.
 
-## `hc-tui --remote docker://` (Docker containers)
+## `hc-tui --remote docker://` (Docker containers, hc-tui only)
 
 ```sh
 hc-tui --remote docker://dev-box
@@ -50,8 +50,11 @@ Requirements and behavior:
   your active Docker CLI context (`hc-tui` itself never connects directly to a Docker Engine socket or TCP API).
 - **Container `PATH`:** `hc` is invoked directly without a login shell, so `hc` must be on the container's default
   `PATH` (for example `/usr/local/bin/hc`). Check with `docker exec -i dev-box hc -V`.
-- **Manual core startup:** `hc-tui` never auto-starts a core over `--remote` (SSH or Docker). Start `hc server start`
-  inside the container before or after launching `hc-tui`.
+- **Manual core startup:** `hc-tui` skips its own local core auto-start over `--remote` (SSH or Docker). Start
+  `hc server start` inside the container before or after launching `hc-tui`. On Linux, the container-side `hc connect`
+  may still start a core itself.
+- **`HC_SOCKET`:** a container-side `HC_SOCKET` still applies inside the container, because `hc connect` runs there.
+  `hc-tui` does not read or forward it.
 - **Host-socket nesting limitation:** if you run `hc-tui --remote docker://...` from inside a host `hc` terminal and
   the container bind-mounts that same host core's Unix socket, `hc-tui` cannot detect the loop from
   `HC_TERMINAL_SOCKET` alone. Detach from the outer client first (`Ctrl+B q`), or use a separate `--session` / socket

@@ -44,7 +44,7 @@ Unofficial. Not affiliated with or endorsed by the Herdr project.
 - **Remote:**
   - **SSH:** `hc-tui --remote <ssh-target> [--session <s>]` speaks the same JSON-RPC through
     `ssh <target> hc connect [--session <s>]`.
-  - **Docker:** `hc-tui --remote docker://[user@]<container> [--session <s>]` speaks the same
+  - **Docker (hc-tui only):** `hc-tui --remote docker://[user@]<container> [--session <s>]` speaks the same
     JSON-RPC and framed attach streams through non-TTY
     `docker [--context=<c>] exec -i [-u <user>] <container> hc connect --session=<s>` (the active Docker
     context is pinned once at startup unless `DOCKER_HOST` is set; requiring `docker` on

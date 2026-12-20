@@ -8,7 +8,7 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
-- hc-tui only: `--remote docker://[user@]<container>` connects to an `hc` session inside a Docker container over a non-TTY `docker exec -i [-u <user>] <container> hc connect --session <session>` pipe using the user's configured Docker CLI context, with strict target allowlist validation, bounded stderr diagnostics, remote clipboard image uploads (`terminal.put` / `put_chunks`), isolated client preferences, `{machine}` opener substitution, and redacted `"docker"` diagnostic transport reporting.
+- hc-tui only: `--remote docker://[user@]<container>` connects to an `hc` session inside a Docker container through the local `docker` CLI and its active context.
 
 ### Fixed
 

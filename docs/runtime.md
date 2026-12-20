@@ -17,15 +17,15 @@ lazy, single-flight, rebuilt once when the wire dies; and one shared framed
 `AttachConn` multiplexer carrying the active, observer and size-lease
 terminal byte channels — opening with the first attach, shared by concurrent
 opens, rebuilt once if it dies and closed with its last attach. Short-lived
-`ssh` children overlap transiently while a reconnect or a graceful close
+`ssh` or `docker exec` children overlap transiently while a reconnect or a graceful close
 replaces a wire; before `shared_rpc` the same wiring ran up to five children
 because refreshes, actions and seen writes each held their own connection.
-All of these streams share one SSH login per target through hc-tui's own
+For SSH targets, all of these streams share one SSH login per target through hc-tui's own
 control socket (`$XDG_RUNTIME_DIR/hc-tui-ssh`, typically
 `/run/user/*/hc-tui-ssh`, created private): the OpenSSH control-master
 daemon there persists for 10 minutes (`ControlPersist`) after the last
 stream ends — it belongs to OpenSSH, is reused by hc-tui's children, and is
-not itself an hc-tui child process.
+not itself an hc-tui child process. Docker targets have no shared login: each stream is its own `docker exec`.
 
 The default prefix is Ctrl+B. `q` detaches, `w` opens workspace
 navigation, `b` toggles the sidebar and `?` opens searchable keybind help.
