@@ -56,6 +56,24 @@ impl std::fmt::Debug for Connection {
     }
 }
 
+/// Which pipe-child transport exited; owns the wording of the exit message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitKind {
+    /// An `ssh` child.
+    Ssh,
+    /// A `docker exec` child.
+    DockerExec,
+}
+
+impl std::fmt::Display for ExitKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            ExitKind::Ssh => "ssh to",
+            ExitKind::DockerExec => "docker exec on",
+        })
+    }
+}
+
 /// A transport failure. Strings carry the endpoint context (path, target,
 /// program) — never protocol bytes and never credentials.
 #[derive(Debug)]
@@ -66,7 +84,7 @@ pub enum Error {
     Spawn { program: String, source: io::Error },
     /// The child process exited nonzero.
     Exit {
-        prefix: &'static str,
+        kind: ExitKind,
         target: String,
         status: ExitStatus,
         stderr_tail: String,
@@ -79,12 +97,12 @@ impl std::fmt::Display for Error {
             Error::Io(e) => write!(f, "{e}"),
             Error::Spawn { program, source } => write!(f, "cannot run {program}: {source}"),
             Error::Exit {
-                prefix,
+                kind,
                 target,
                 status,
                 stderr_tail,
             } => {
-                write!(f, "{prefix} {target} exited with {status}")?;
+                write!(f, "{kind} {target} exited with {status}")?;
                 let tail = stderr_tail.trim();
                 if !tail.is_empty() {
                     write!(f, ": {tail}")?;
@@ -156,7 +174,7 @@ async fn ssh(remote: &Remote, program: &OsStr) -> Result<Connection, Error> {
     let mut cmd = Command::new(program);
     cmd.args(remote.argv(control.as_deref()));
     disable_askpass(&mut cmd);
-    let (read, write, pipe) = PipeChild::spawn(cmd, program, "ssh to", remote.target.clone())?;
+    let (read, write, pipe) = PipeChild::spawn(cmd, program, ExitKind::Ssh, remote.target.clone())?;
     Ok(Connection {
         read,
         write,
@@ -180,7 +198,7 @@ async fn docker_exec(docker: &Docker, program: &OsStr) -> Result<Connection, Err
     cmd.args(docker.argv());
     disable_askpass(&mut cmd);
     let (read, write, pipe) =
-        PipeChild::spawn(cmd, program, "docker exec on", docker.container.clone())?;
+        PipeChild::spawn(cmd, program, ExitKind::DockerExec, docker.container.clone())?;
     Ok(Connection {
         read,
         write,

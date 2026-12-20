@@ -6,7 +6,7 @@ mod tmp;
 
 use hc_proto::codec::{Reader, Writer};
 use hc_proto::endpoint::{self, Endpoint};
-use hc_proto::transport::{self, Error, ReadHalf, WriteHalf};
+use hc_proto::transport::{self, Error, ExitKind, ReadHalf, WriteHalf};
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -334,4 +334,39 @@ async fn docker_askpass_inner() {
     assert_eq!(seen, ["unset", "never", "sentinel"]);
     drop(writer);
     timeout(guard.close()).await.unwrap();
+}
+
+/// Rendered `Error::Exit` text is a stable contract (see docs/troubleshooting.md).
+#[test]
+fn docker_exit_message_renders_trimmed_stderr_tail() {
+    use std::os::unix::process::ExitStatusExt;
+    let status = std::process::ExitStatus::from_raw(3 << 8);
+    let err = Error::Exit {
+        kind: ExitKind::DockerExec,
+        target: "dev-box".into(),
+        status,
+        stderr_tail: "\n  boom: refused \n".into(),
+    };
+    assert_eq!(
+        err.to_string(),
+        format!("docker exec on dev-box exited with {status}: boom: refused")
+    );
+}
+
+#[test]
+fn docker_exit_message_omits_suffix_for_blank_stderr() {
+    use std::os::unix::process::ExitStatusExt;
+    let status = std::process::ExitStatus::from_raw(3 << 8);
+    for tail in ["", " \n\t "] {
+        let err = Error::Exit {
+            kind: ExitKind::DockerExec,
+            target: "dev-box".into(),
+            status,
+            stderr_tail: tail.into(),
+        };
+        assert_eq!(
+            err.to_string(),
+            format!("docker exec on dev-box exited with {status}")
+        );
+    }
 }

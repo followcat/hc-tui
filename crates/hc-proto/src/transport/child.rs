@@ -5,7 +5,7 @@
 //! transport backends: bounded 8 KB stderr diagnostic tail, graceful stdin-EOF
 //! close, bounded EOF/close timeouts, and `Drop` zombie reaping.
 
-use super::{Error, ReadHalf, WriteHalf};
+use super::{Error, ExitKind, ReadHalf, WriteHalf};
 use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::process::{ExitStatus, Stdio};
@@ -38,7 +38,7 @@ const EOF_EXIT_GRACE: Duration = Duration::from_millis(100);
 /// The owned pieces of a child-process stdio pipe: the child, its stderr
 /// drain task, the bounded tail that task fills, and the exit-error label.
 pub(crate) struct PipeChild {
-    exit_prefix: &'static str,
+    exit_kind: ExitKind,
     target: String,
     child: Option<Child>,
     stderr_task: Option<JoinHandle<()>>,
@@ -101,7 +101,7 @@ impl PipeChild {
     pub(crate) fn spawn(
         mut cmd: Command,
         program: &OsStr,
-        exit_prefix: &'static str,
+        exit_kind: ExitKind,
         target: String,
     ) -> Result<(ReadHalf, WriteHalf, Self), Error> {
         cmd.stdin(Stdio::piped())
@@ -131,7 +131,7 @@ impl PipeChild {
             })
         };
         let pipe = Self {
-            exit_prefix,
+            exit_kind,
             target,
             child: Some(child),
             stderr_task: Some(stderr_task),
@@ -182,7 +182,7 @@ impl PipeChild {
             })
         } else {
             Err(Error::Exit {
-                prefix: self.exit_prefix,
+                kind: self.exit_kind,
                 target: self.target.clone(),
                 status,
                 stderr_tail,

@@ -310,7 +310,7 @@ async fn docker_client_hello_eof_reports_docker_exit_diagnostics() {
         .await
         .unwrap_err();
     let ClientError::Transport(transport::Error::Exit {
-        prefix,
+        kind,
         target,
         status,
         stderr_tail,
@@ -318,7 +318,7 @@ async fn docker_client_hello_eof_reports_docker_exit_diagnostics() {
     else {
         panic!("expected docker Exit error, got {err:?}");
     };
-    assert_eq!(prefix, "docker exec on");
+    assert_eq!(kind, transport::ExitKind::DockerExec);
     assert_eq!(target, "dev-box");
     assert_eq!(status.code(), Some(125));
     assert!(stderr_tail.contains("container dev-box is not running"));
