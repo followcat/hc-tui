@@ -39,7 +39,14 @@ fn docker_ep(target: &str, session: &str) -> Endpoint {
 async fn docker_endpoint_suppresses_branch_home_even_when_host_home_matches() {
     let (mut app, rpc_rx) = waiting_app();
     let (requests, mut recorded) = mpsc::channel(64);
-    let answers: Answers = Arc::new(|_| ran(0, false, "/home/user\n/home/user/.git\nmain\n", ""));
+    let answers: Answers = Arc::new(|_| {
+        ran(
+            0,
+            false,
+            "/home/user\n/home/user/.git\n/home/user/.git\nmain\n",
+            "",
+        )
+    });
     let serve = serve(rpc_rx, requests, METHODS, answers);
 
     let ep = docker_ep("docker://alice@dev-box", "default");
