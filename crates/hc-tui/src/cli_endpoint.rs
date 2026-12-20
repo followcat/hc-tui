@@ -48,10 +48,10 @@ Everything else types into the focused terminal.",
 /// `AttachConn`, single-flight, rebuilt once when the wire dies.
 pub(crate) fn shared_rpc(
     endpoint: &Endpoint,
-    ssh: &Option<OsString>,
+    program_override: &Option<OsString>,
     stats: Arc<hc_proto::stats::ConnStats>,
 ) -> hc_proto::watch::OpenRpc {
-    hc_proto::client::shared_rpc_counted(endpoint.clone(), ssh.clone(), stats)
+    hc_proto::client::shared_rpc_counted(endpoint.clone(), program_override.clone(), stats)
 }
 
 /// The hc terminal this client runs inside, verified against the
@@ -83,9 +83,9 @@ pub fn self_caller(env: &Env, endpoint: &Endpoint) -> Option<String> {
 /// connections either way.
 pub(crate) fn shared_attach(
     endpoint: &Endpoint,
-    ssh: &Option<OsString>,
+    program_override: &Option<OsString>,
 ) -> hc_proto::client::AttachConn {
-    hc_proto::client::AttachConn::new(endpoint.clone(), ssh.clone())
+    hc_proto::client::AttachConn::new(endpoint.clone(), program_override.clone())
 }
 
 /// Keys chrome preferences on the endpoint's own identity — the local core's
