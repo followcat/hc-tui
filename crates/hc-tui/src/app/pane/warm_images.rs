@@ -12,9 +12,13 @@
 //! and mode `1049`. The core's replay usually resets the screen modes
 //! first: it leaves the alternate screen, repaints the primary one, then
 //! enters the alternate screen again. For a VT that was on the alternate
-//! screen, that exit switches with `?47l`, keeping mode `1049` set, and the
-//! re-entry switches back with `?47h` and erases only the text, so the
-//! app's paint lands on the alternate screen and its images stay.
+//! screen, that exit switches with `?47l` and the re-entry switches back
+//! with `?47h`, resets the pen and erases only the text, so the app's paint
+//! lands on the alternate screen and its images stay. libghostty keeps modes
+//! 47, 1047 and 1049 as separate flags, so once the replay ends they are set
+//! to what the core's replay means: 47 and 1047 off, 1049 on exactly when
+//! the alternate screen shows. Apps that entered with `?47h` or `?1047h`
+//! are replayed with `?1049h` too and keep their images the same way.
 
 /// Home, then erase the display: what the core sends before every screen.
 const HOME_ERASE_DISPLAY: &[u8] = b"\x1b[H\x1b[2J";
@@ -22,13 +26,16 @@ const HOME_ERASE_DISPLAY: &[u8] = b"\x1b[H\x1b[2J";
 const HOME_ERASE_BELOW: &[u8] = b"\x1b[H\x1b[0J";
 /// Enter the alternate screen, clearing it and saving the cursor.
 const ENTER_ALT_CLEARING: &[u8] = b"\x1b[?1049h";
-/// The cursor save alone, when already on the alternate screen in mode 1049.
+/// The cursor save alone, when already on the alternate screen.
 const SAVE_CURSOR: &[u8] = b"\x1b7";
-/// Leave the alternate screen without clearing it or resetting mode 1049.
+/// Leave the alternate screen without clearing it or restoring the cursor.
 const LEAVE_ALT_KEEPING: &[u8] = b"\x1b[?47l";
 /// Return to the alternate screen the replay left: save the cursor like
-/// `?1049h`, switch without clearing, then erase the text but not the images.
-const REENTER_ALT_KEEPING: &[u8] = b"\x1b7\x1b[?47h\x1b[H\x1b[0J";
+/// `?1049h` and switch without clearing. `?47h` copies the primary screen's
+/// pen, origin mode and margins, so a soft reset comes before the home and
+/// erase; the erase then reaches every row with the default background and
+/// spares the images.
+const REENTER_ALT_KEEPING: &[u8] = b"\x1b7\x1b[?47h\x1b[!p\x1b[H\x1b[0J";
 const PATTERNS: [&[u8]; 5] = [
     HOME_ERASE_DISPLAY,
     ENTER_ALT_CLEARING,
@@ -40,7 +47,7 @@ const PATTERNS: [&[u8]; 5] = [
 /// Rewrites a replay that may arrive in pieces. The end of a piece that
 /// could start a pattern waits for the next piece.
 pub(super) struct ReplayRewriter {
-    /// The VT was on the alternate screen in mode 1049 when the replay began.
+    /// The VT was on the alternate screen when the replay began.
     keep_alt: bool,
     /// The replay has left that alternate screen and not re-entered it yet.
     left_alt: bool,
@@ -52,7 +59,7 @@ impl ReplayRewriter {
     /// images and the replay can pass unchanged.
     pub(super) fn for_vt(vt: &hc_vt::Vt) -> Option<Self> {
         vt.kitty_graphics_enabled().then(|| Self {
-            keep_alt: vt.alt_screen() == Ok(true) && vt.mode(1049) == Ok(true),
+            keep_alt: vt.alt_screen() == Ok(true),
             left_alt: false,
             carry: Vec::new(),
         })
@@ -101,19 +108,48 @@ impl ReplayRewriter {
         out
     }
 
-    /// The held-back tail, unchanged: no more of the replay follows.
-    pub(super) fn finish(&mut self) -> Vec<u8> {
+    /// The held-back tail, unchanged. A second replay may still follow,
+    /// so the screen state the rewriter tracks stays.
+    pub(super) fn flush(&mut self) -> Vec<u8> {
         std::mem::take(&mut self.carry)
+    }
+
+    /// Ends the replay in `vt`: feeds the held-back tail, then sets the
+    /// screen-mode flags the rewrite left as the core's replay means them.
+    pub(super) fn finish(&mut self, vt: &mut hc_vt::Vt) {
+        vt.feed(&self.flush());
+        settle_screen_modes(vt);
     }
 }
 
+/// Modes 47 and 1047 off and 1049 on exactly when the alternate screen
+/// shows, without the side effects of feeding the sequences.
+fn settle_screen_modes(vt: &mut hc_vt::Vt) {
+    let alt = vt.alt_screen() == Ok(true);
+    for (mode, value) in [(47, false), (1047, false), (1049, alt)] {
+        // The flag only reports state; a VT that refuses it keeps working.
+        let _ = vt.set_mode_flag(mode, value);
+    }
+}
+
+/// Feeds a whole replay into `vt` in a form that keeps the screen's images.
+pub(super) fn feed_keeping_images(vt: &mut hc_vt::Vt, replay: &[u8]) {
+    let Some(mut rewriter) = ReplayRewriter::for_vt(vt) else {
+        vt.feed(replay);
+        return;
+    };
+    vt.feed(&rewriter.push(replay));
+    rewriter.finish(vt);
+}
+
 /// A whole replay in a form that keeps the screen's images.
-pub(super) fn keep_images(vt: &hc_vt::Vt, replay: &[u8]) -> Vec<u8> {
+#[cfg(test)]
+fn keep_images(vt: &hc_vt::Vt, replay: &[u8]) -> Vec<u8> {
     let Some(mut rewriter) = ReplayRewriter::for_vt(vt) else {
         return replay.to_vec();
     };
     let mut out = rewriter.push(replay);
-    out.extend(rewriter.finish());
+    out.extend(rewriter.flush());
     out
 }
 
@@ -165,7 +201,7 @@ mod tests {
                 let mut rewriter = ReplayRewriter::for_vt(&vt).unwrap();
                 let mut out = rewriter.push(&replay[..split]);
                 out.extend(rewriter.push(&replay[split..]));
-                out.extend(rewriter.finish());
+                out.extend(rewriter.flush());
                 assert_eq!(out, expected, "split at {split}");
             }
         }
@@ -194,7 +230,7 @@ mod tests {
             let mut rewriter = ReplayRewriter::for_vt(&vt).unwrap();
             let mut out = rewriter.push(&replay[..split]);
             out.extend(rewriter.push(&replay[split..]));
-            out.extend(rewriter.finish());
+            out.extend(rewriter.flush());
             assert_eq!(out, whole, "split at {split}");
         }
     }
