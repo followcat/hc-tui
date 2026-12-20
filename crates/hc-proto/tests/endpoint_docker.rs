@@ -58,8 +58,7 @@ fn resolves_docker_container_without_user() {
             OsStr::new("dev-box"),
             OsStr::new("hc"),
             OsStr::new("connect"),
-            OsStr::new("--session"),
-            OsStr::new("default"),
+            OsStr::new("--session=default"),
         ]
     );
 }
@@ -94,7 +93,7 @@ fn resolves_docker_container_with_user_and_uid_gid() {
 
 #[test]
 fn docker_argv_passes_session_directly_without_shell_quoting() {
-    for session in ["my work", "o'clock", "a$(id)"] {
+    for session in ["my work", "o'clock", "a$(id)", "-work", "--help"] {
         let d = docker("docker://alice@dev-box", session).unwrap();
         let argv: Vec<String> = d
             .argv()
@@ -103,7 +102,7 @@ fn docker_argv_passes_session_directly_without_shell_quoting() {
             .collect();
         assert_eq!(
             argv,
-            vec![
+            [
                 "exec",
                 "-i",
                 "-u",
@@ -111,8 +110,7 @@ fn docker_argv_passes_session_directly_without_shell_quoting() {
                 "dev-box",
                 "hc",
                 "connect",
-                "--session",
-                session,
+                &format!("--session={session}"),
             ]
         );
     }

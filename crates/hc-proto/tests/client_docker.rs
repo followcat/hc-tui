@@ -289,7 +289,7 @@ async fn docker_client_framed_rpc_round_trip() {
         std::fs::read_to_string(fixtures().join("rpc.argv"))
             .unwrap()
             .trim(),
-        "exec -i -u alice dev-box hc connect --session work"
+        "exec -i -u alice dev-box hc connect --session=work"
     );
     timeout(client.close()).await.unwrap();
 }

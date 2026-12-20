@@ -32,7 +32,7 @@ A target prefixed with `docker://` (`docker://[user@]<container>`) spawns the lo
 non-TTY pipe without a shell wrapper:
 
 ```sh
-docker exec -i [-u <user>] <container> hc connect --session <session>
+docker exec -i [-u <user>] <container> hc connect --session=<session>
 ```
 
 Requirements and behavior:

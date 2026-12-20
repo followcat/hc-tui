@@ -4,7 +4,7 @@ use crate::jsonrpc::RpcError;
 use std::ffi::OsString;
 
 /// A remote core reached over `docker exec -i`: a validated container target,
-/// optional user override, and the fixed command `hc connect --session <name>`.
+/// optional user override, and the fixed command `hc connect --session=<name>`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Docker {
     /// Docker container name or ID (`[a-zA-Z0-9][a-zA-Z0-9_.-]*`).
@@ -86,9 +86,11 @@ impl Docker {
     }
 
     /// The `docker` argument vector after the program name:
-    /// `exec -i [-u <user>] <container> hc connect --session <session>`.
+    /// `exec -i [-u <user>] <container> hc connect --session=<session>`.
     /// Never allocates a PTY (`-t`) and never wraps in a shell, so `session`
-    /// passes directly as an argument without shell quoting.
+    /// passes directly as an argument without shell quoting. The session is
+    /// joined to the flag as one argument so a name starting with `-` cannot
+    /// be read as an option by `hc connect`.
     pub fn argv(&self) -> Vec<OsString> {
         let mut argv = vec![OsString::from("exec"), OsString::from("-i")];
         if let Some(user) = &self.user {
@@ -98,8 +100,9 @@ impl Docker {
         argv.push(OsString::from(&self.container));
         argv.push(OsString::from("hc"));
         argv.push(OsString::from("connect"));
-        argv.push(OsString::from("--session"));
-        argv.push(OsString::from(&self.session));
+        let mut session_arg = OsString::from("--session=");
+        session_arg.push(&self.session);
+        argv.push(session_arg);
         argv
     }
 }

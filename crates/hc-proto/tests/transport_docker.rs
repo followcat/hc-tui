@@ -141,8 +141,7 @@ async fn docker_exec_argv_has_no_tty_and_no_shell_quoting() {
             "dev-box",
             "hc",
             "connect",
-            "--session",
-            "default"
+            "--session=default"
         ]
     );
     drop(writer);
@@ -162,10 +161,17 @@ async fn docker_exec_argv_has_no_tty_and_no_shell_quoting() {
             "dev-box",
             "hc",
             "connect",
-            "--session",
-            "o'clock",
+            "--session=o'clock",
         ]
     );
+    drop(writer);
+    let closed = timeout(guard.close()).await.unwrap();
+    assert!(closed.status.unwrap().success());
+
+    let (mut reader, writer, guard) = connect_fake("argv", "docker://dev-box", "-work").await;
+    let args = read_argv(&mut reader).await;
+    assert_eq!(args.last().map(String::as_str), Some("--session=-work"));
+    assert!(!args.iter().any(|a| a == "--session"));
     drop(writer);
     let closed = timeout(guard.close()).await.unwrap();
     assert!(closed.status.unwrap().success());

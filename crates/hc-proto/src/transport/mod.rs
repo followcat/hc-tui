@@ -165,7 +165,7 @@ async fn ssh(remote: &Remote, program: &OsStr) -> Result<Connection, Error> {
     })
 }
 
-/// Runs `docker exec -i [-u <user>] <container> hc connect --session <session>`
+/// Runs `docker exec -i [-u <user>] <container> hc connect --session=<session>`
 /// as an owned child without a TTY or shell wrapper.
 async fn docker_exec(docker: &Docker, program: &OsStr) -> Result<Connection, Error> {
     let mut cmd = Command::new(program);
