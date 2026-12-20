@@ -22,6 +22,16 @@ use std::time::Duration;
 
 const DEADLINE: Duration = Duration::from_secs(15);
 
+/// Methods the fake core offers. `rpc.discover` is left out so the client
+/// makes no background call that could race the scripted request ids
+/// (as in `tests/watcher.rs`).
+const DOCKER_TEST_METHODS: &[&str] = &[
+    "hello",
+    "terminal.list",
+    "terminal.attach",
+    "events.subscribe",
+];
+
 async fn timeout<F: std::future::Future>(f: F) -> F::Output {
     tokio::time::timeout(DEADLINE, f)
         .await
@@ -111,12 +121,12 @@ fn fixtures() -> &'static PathBuf {
         let hello_framed = json_line(&json!({
             "jsonrpc": "2.0",
             "id": 0,
-            "result": fakecore::hello_result(fakecore::ALL_METHODS),
+            "result": fakecore::hello_result(DOCKER_TEST_METHODS),
         }));
         let hello_plain = json_line(&json!({
             "jsonrpc": "2.0",
             "id": 0,
-            "result": fakecore::hello_result_framed(fakecore::ALL_METHODS, &[], false),
+            "result": fakecore::hello_result_framed(DOCKER_TEST_METHODS, &[], false),
         }));
 
         // 1. Framed Client RPC fixture.
