@@ -9,9 +9,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const KEY: &str = "default_workspace";
 const HELD: &str = "Another client is creating the default workspace";
-/// A claim outlives its creator only when that client died: no creation runs
-/// longer than the action deadline.
-const CLAIM_MS: u64 = 15_000;
+/// A claim outlives its creation only when that client died, lost its
+/// connection or ran out of time: no creation runs longer than the action
+/// deadline.
+const CLAIM_MS: u64 = 20_000;
 
 #[derive(Serialize, Deserialize)]
 struct Claim {
@@ -54,15 +55,16 @@ pub(super) async fn claim(
         Err(error) => return Err(error),
     }
     // Read after the claim: a creator that finished before it is listed here.
-    let filled = client
-        .terminal_list(ListParams::default())
-        .await
-        .map_err(|e| e.to_string())?
-        .terminals
-        .iter()
-        .any(|t| {
-            known.get(&t.address) != Some(&t.created_ms) && !t.labels.contains_key(POPUP_LABEL)
-        });
+    let listed = match client.terminal_list(ListParams::default()).await {
+        Ok(listed) => listed,
+        Err(error) => {
+            abandon(client, space).await;
+            return Err(error.to_string());
+        }
+    };
+    let filled = listed.terminals.iter().any(|t| {
+        known.get(&t.address) != Some(&t.created_ms) && !t.labels.contains_key(POPUP_LABEL)
+    });
     if filled {
         super::rpc::update(client, |document| {
             release(document, space);
@@ -71,6 +73,18 @@ pub(super) async fn claim(
         .await?;
     }
     Ok(!filled)
+}
+
+/// Drop the claim of a creation that failed, so another client need not wait
+/// for it to expire. Best effort: the creation's own error is the one to show.
+/// After a timeout or a lost connection the terminal may still appear; neither
+/// gets here with a working client, so the claim stays.
+pub(super) async fn abandon(client: &Client, space: &str) {
+    let _ = super::rpc::update(client, |document| {
+        release(document, space);
+        Ok(())
+    })
+    .await;
 }
 
 /// Drop `space`'s own claim, never another client's.

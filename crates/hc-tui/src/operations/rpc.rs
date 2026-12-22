@@ -448,6 +448,9 @@ async fn start_terminal(
         return Ok(None);
     }
     let spawned = spawn(client, creation).await;
+    if spawned.is_err() {
+        super::default_workspace::abandon(client, &space).await;
+    }
     spawned.map(Some)
 }
 

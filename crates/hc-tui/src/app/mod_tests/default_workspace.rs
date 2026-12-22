@@ -16,7 +16,15 @@ struct Shared {
     version: u64,
     terminals: Vec<Value>,
     asked: usize,
-    fail: bool,
+    fail: Option<Fail>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Fail {
+    /// The core answers this method with an error.
+    Refuse(&'static str),
+    /// The connection ends before `terminal.run` is answered.
+    HangUp,
 }
 
 #[derive(Clone)]
@@ -33,7 +41,7 @@ impl Core {
                 version: 0,
                 terminals: Vec::new(),
                 asked: 0,
-                fail: false,
+                fail: None,
             })),
             runs: Arc::new(Semaphore::new(Semaphore::MAX_PERMITS)),
         }
@@ -52,6 +60,9 @@ impl Core {
         let mut shared = self.shared.lock().unwrap();
         let params = &request["params"];
         match request["method"].as_str().unwrap() {
+            method if matches!(shared.fail, Some(Fail::Refuse(refused)) if refused == method) => {
+                Err("refused")
+            }
             "doc.get" if params["name"] == "hc-tui" => {
                 Ok(json!({"value": shared.document, "version": shared.version}))
             }
@@ -65,7 +76,6 @@ impl Core {
             "terminal.list" => {
                 Ok(json!({"terminals": shared.terminals, "hidden_finished": 0, "machines": []}))
             }
-            "terminal.run" if shared.fail => Err("spawn_failed"),
             "terminal.run" => {
                 let mut terminal = testcore::minimal_terminal();
                 terminal["address"] = json!(format!("t{}", shared.asked));
@@ -88,6 +98,9 @@ impl Core {
             if request["method"] == "terminal.run" {
                 self.shared.lock().unwrap().asked += 1;
                 self.runs.acquire().await.unwrap().forget();
+                if self.shared.lock().unwrap().fail == Some(Fail::HangUp) {
+                    return;
+                }
             }
             let id = &request["id"];
             let reply = match self.answer(&request) {
@@ -256,7 +269,7 @@ async fn a_claim_left_by_a_client_that_died_expires() {
 #[tokio::test]
 async fn a_failed_creation_is_reported_once_and_not_repeated() {
     let core = Core::new();
-    core.shared.lock().unwrap().fail = true;
+    core.shared.lock().unwrap().fail = Some(Fail::Refuse("terminal.run"));
     let mut app = core.client(vec![]);
     core.publish(&mut app);
     settle(&mut app).await;
@@ -266,6 +279,45 @@ async fn a_failed_creation_is_reported_once_and_not_repeated() {
         core.publish(&mut app);
         assert_eq!(app.pending_actions, 0);
     }
+    assert_eq!(core.asked(), 1);
+}
+
+#[tokio::test]
+async fn a_failed_creation_lets_another_client_create_at_once() {
+    for method in ["terminal.list", "terminal.run"] {
+        let core = Core::new();
+        core.shared.lock().unwrap().fail = Some(Fail::Refuse(method));
+        let (mut first, mut second) = (core.client(vec![]), core.client(vec![]));
+        core.publish(&mut first);
+        settle(&mut first).await;
+        assert!(first.notice.is_some(), "{method}");
+        assert_eq!(
+            core.document()["default_workspace"],
+            Value::Null,
+            "{method}"
+        );
+
+        core.shared.lock().unwrap().fail = None;
+        core.publish(&mut second);
+        settle(&mut second).await;
+        core.publish(&mut second);
+        assert!(second.focused.is_some(), "{method}");
+    }
+}
+
+#[tokio::test]
+async fn a_creation_with_an_unknown_outcome_keeps_its_claim() {
+    let core = Core::new();
+    core.shared.lock().unwrap().fail = Some(Fail::HangUp);
+    let (mut first, mut second) = (core.client(vec![]), core.client(vec![]));
+    core.publish(&mut first);
+    settle(&mut first).await;
+    assert!(first.notice.is_some());
+
+    // The shell may still appear: a second one now could be one too many.
+    core.shared.lock().unwrap().fail = None;
+    core.publish(&mut second);
+    settle(&mut second).await;
     assert_eq!(core.asked(), 1);
 }
 
