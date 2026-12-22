@@ -686,7 +686,8 @@ Everything else on the compared surfaces still diffs normally.
     folder. herdr uses the server's home, or `terminal.new_cwd`.
   - It is made on the connected core only, and only when no known machine has a
     workspace either. herdr fills each server on its own. `hc-tui` waits while a
-    machine is still `connecting`, and does not wait for an unreachable one.
+    machine is still `connecting`, and does not wait for an unreachable one, nor
+    on a core without `machine.list`.
   - A failed attempt shows one notice and is not repeated until a workspace has
     existed again. A default workspace that ends within two seconds is not
     replaced, so a shell that cannot start does not loop.

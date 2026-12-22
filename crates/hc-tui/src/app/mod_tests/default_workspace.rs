@@ -322,6 +322,24 @@ async fn a_creation_with_an_unknown_outcome_keeps_its_claim() {
 }
 
 #[tokio::test]
+async fn a_core_without_machine_list_gets_a_workspace() {
+    let core = Core::new();
+    let mut app = core.client(vec![]);
+    app.view.machines = None;
+    // The first fetch failed, which says nothing about the machines.
+    app.view
+        .notes
+        .insert("machine.list".into(), "timeout".into());
+    app.reconcile_published_view();
+    assert_eq!(app.actions_submitted, 0);
+
+    app.view.machines_unsupported = true;
+    app.reconcile_published_view();
+    settle(&mut app).await;
+    assert_eq!(core.asked(), 1);
+}
+
+#[tokio::test]
 async fn a_shell_that_ends_at_once_does_not_loop() {
     let core = Core::new();
     let mut app = core.client(vec![]);

@@ -42,12 +42,12 @@ impl App {
             self.default_workspace.answered = None;
             return;
         }
-        // A machine still being dialled may bring its workspaces along.
-        let settled = self
-            .view
-            .machines
-            .as_ref()
-            .is_some_and(|machines| machines.iter().all(|m| m.state != "connecting"));
+        // A machine still being dialled may bring its workspaces along. So may
+        // a list not read yet, unless the core has no machines to list.
+        let settled = match &self.view.machines {
+            Some(machines) => machines.iter().all(|m| m.state != "connecting"),
+            None => self.view.machines_unsupported,
+        };
         if !settled || self.default_workspace.answered.as_ref() == Some(&core) {
             return;
         }
