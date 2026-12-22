@@ -240,7 +240,11 @@ pub(super) async fn run(
                 }
                 _ => return Err("Invalid creation placement".into()),
             }
-            let is_new_tab = matches!(&edit.change, Change::NewTab { .. });
+            let tab_name = match &edit.change {
+                Change::NewTab { name, .. } => Some(name.clone()),
+                _ => None,
+            };
+            let is_new_tab = tab_name.is_some();
             let mut written = update(client, |document| {
                 edit.apply(document)?;
                 if let Some(proposal) = &creation.space_adoption {
@@ -278,7 +282,7 @@ pub(super) async fn run(
             written.created = creation.report_created.then_some(address.clone());
             if creation.register_herdr_app
                 && !creation.report_created
-                && is_new_tab
+                && let Some(tab_name) = tab_name
                 && let (Some(raw_space), Some(raw_tab)) = (raw_space_label, raw_tab_label)
             {
                 let (machine, local_terminal) = address
@@ -293,6 +297,7 @@ pub(super) async fn run(
                     local_terminal: local_terminal.to_owned(),
                     raw_space,
                     raw_tab,
+                    tab_name,
                     new_space,
                 };
                 if let Err(warning) = super::herdr_app::register(client, reg).await {

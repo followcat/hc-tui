@@ -17,6 +17,7 @@ pub(super) struct Registration {
     pub local_terminal: String,
     pub raw_space: String,
     pub raw_tab: String,
+    pub tab_name: String,
     /// `Some((name, folder))` when creating a brand-new workspace; `None` when
     /// adding a tab inside an existing space.
     pub new_space: Option<(String, String)>,
@@ -99,7 +100,7 @@ pub(super) fn patch_document(
         return Ok(None);
     }
 
-    let tab = new_tab_value(&reg.raw_tab, &reg.local_terminal);
+    let tab = new_tab_value(&reg.raw_tab, &reg.tab_name, &reg.local_terminal);
     if let Some(space) = spaces
         .iter_mut()
         .find(|s| s.get("id").and_then(Value::as_str) == Some(&reg.raw_space))
@@ -133,10 +134,10 @@ pub(super) fn patch_document(
     Ok(Some(value))
 }
 
-fn new_tab_value(tab_id: &str, terminal: &str) -> Value {
+fn new_tab_value(tab_id: &str, tab_name: &str, terminal: &str) -> Value {
     json!({
         "id": tab_id,
-        "name": "",
+        "name": tab_name,
         "root": {
             "type": "row",
             "children": [

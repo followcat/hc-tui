@@ -10,6 +10,7 @@ fn reg(machine: Option<&str>, terminal: &str, new_space: Option<(&str, &str)>) -
         local_terminal: terminal.to_owned(),
         raw_space: "sp1".into(),
         raw_tab: "tb1".into(),
+        tab_name: String::new(),
         new_space: new_space.map(|(n, f)| (n.to_owned(), f.to_owned())),
     }
 }
@@ -56,7 +57,8 @@ fn patch_preserves_unknown_fields_and_appends_tab() {
             }]
         }]
     });
-    let r = reg(None, "t7", None);
+    let mut r = reg(None, "t7", None);
+    r.tab_name = "tests".into();
     let patched = patch_document(existing, 5, &r)
         .unwrap()
         .expect("should append tab");
@@ -65,6 +67,7 @@ fn patch_preserves_unknown_fields_and_appends_tab() {
     assert_eq!(patched["spaces"][0]["tabs"][0]["customTab"], "keep");
     assert_eq!(patched["spaces"][0]["tabs"].as_array().unwrap().len(), 2);
     assert_eq!(patched["spaces"][0]["tabs"][1]["id"], "tb1");
+    assert_eq!(patched["spaces"][0]["tabs"][1]["name"], "tests");
     assert_eq!(
         patched["spaces"][0]["tabs"][1]["root"]["children"][0]["content"]["terminal"],
         "t7"
