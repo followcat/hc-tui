@@ -2,6 +2,8 @@
 //! environments against a fake filesystem. Nothing here reads the real
 //! environment, config or runtime dir, and nothing connects.
 
+#[cfg(unix)]
+use hc_proto::endpoint::CONTROL_PATH_MAX;
 use hc_proto::endpoint::{Endpoint, MAX_SOCKET_PATH, Platform, remote, resolve, session};
 use hc_proto::jsonrpc::RpcError;
 use std::collections::BTreeMap;
@@ -395,6 +397,10 @@ fn remote_argv_shares_one_login_under_a_control_dir() {
 #[cfg(unix)]
 #[test]
 fn remote_argv_drops_control_options_for_an_unusable_or_long_dir() {
+    use std::os::unix::ffi::OsStrExt;
+
+    assert_eq!(CONTROL_PATH_MAX, MAX_SOCKET_PATH - 17);
+
     let no_control = |argv: Vec<OsString>| {
         assert!(
             argv.iter()
@@ -402,19 +408,48 @@ fn remote_argv_drops_control_options_for_an_unusable_or_long_dir() {
             "{argv:?}"
         );
     };
+    let r = remote("host-b", "default").unwrap();
     // An unusable dir comes in as None: every open is its own login.
-    no_control(remote("host-b", "default").unwrap().argv(None));
-    // `dir/%C` must fit 100 bytes — %C expands to a 40-digit hash, so a
-    // 59-byte dir exactly fits and a 60-byte dir drops the options.
-    let fits = PathBuf::from(format!("/{}", "d".repeat(58)));
-    let argv = remote("host-b", "default").unwrap().argv(Some(&fits));
+    no_control(r.argv(None));
+    // `dir/%C` must fit `CONTROL_PATH_MAX` (`MAX_SOCKET_PATH - 17`):
+    // %C expands to a 40-byte hash, so `max_dir = CONTROL_PATH_MAX - 1 - 40`.
+    let max_dir = CONTROL_PATH_MAX - 1 - 40;
+    let fits = PathBuf::from(format!("/{}", "d".repeat(max_dir - 1)));
+    assert_eq!(fits.as_os_str().as_bytes().len(), max_dir);
+    let argv = r.argv(Some(&fits));
     assert!(
         argv.iter()
             .any(|a| a.to_string_lossy().starts_with("ControlPath=")),
         "{argv:?}"
     );
-    let too_long = PathBuf::from(format!("/{}", "d".repeat(59)));
-    no_control(remote("host-b", "default").unwrap().argv(Some(&too_long)));
+    let too_long = PathBuf::from(format!("/{}", "d".repeat(max_dir)));
+    assert_eq!(too_long.as_os_str().as_bytes().len(), max_dir + 1);
+    no_control(r.argv(Some(&too_long)));
+
+    // Unsafe or non-absolute control directories omit all hc-tui control options.
+    let unsafe_dirs = [
+        "",
+        "rel/dir",
+        "./rel",
+        "~/hc-ctrl",
+        "/tmp/my dir",
+        "/tmp/my\tdir",
+        "/tmp/my\ndir",
+        "/tmp/my\u{00A0}dir",
+        "/tmp/a'b",
+        "/tmp/a\"b",
+        "/tmp/rt%C",
+        "/tmp/100%",
+        "/tmp/${HOME}",
+        "/tmp/$foo",
+        "/tmp/ctrl\x07dir",
+        "/tmp/ctrl\x7fdir",
+    ];
+    for bad in unsafe_dirs {
+        no_control(r.argv(Some(Path::new(bad))));
+    }
+    let non_utf8 = Path::new(OsStr::from_bytes(b"/tmp/bad\xffdir"));
+    no_control(r.argv(Some(non_utf8)));
 }
 
 #[test]

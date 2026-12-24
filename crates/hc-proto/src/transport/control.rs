@@ -37,6 +37,9 @@ fn control_dir_in(env: &Env) -> Option<PathBuf> {
         }
         _ => control_parent().join(format!("hc-tui-ssh-{}", unsafe { libc::getuid() })),
     };
+    if !crate::endpoint::is_safe_control_dir(&dir) {
+        return None;
+    }
     private_dir(dir)
 }
 

@@ -17,6 +17,7 @@ All notable changes to hc-tui are documented here. The format follows
 ### Fixed
 
 - Inline images drawn with Kitty Unicode placeholders, such as Claude Code's thumbnails, now show instead of staying blank. They also work on host terminals without placeholder support, such as WezTerm (#147).
+- Hardened Unix SSH `ControlPath` handling across both plain SSH and `ssh+docker://`: reserve OpenSSH's 17-byte temporary mux bind suffix (`MAX_SOCKET_PATH - 17`: 90 bytes on Linux, 86 on macOS) and omit `hc-tui`'s control options without creating a control directory whenever the resolved directory is non-absolute, non-UTF-8, or contains whitespace, quotes, `%`, `$`, or control characters.
 
 ## 0.1.56 — 2026-12-24
 

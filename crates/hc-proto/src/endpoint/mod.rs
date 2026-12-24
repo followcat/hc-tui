@@ -345,27 +345,51 @@ pub fn remote(target: &str, session: &str) -> Result<Remote, RpcError> {
     })
 }
 
-/// The longest ControlPath this layer allows: ssh must fit the socket
-/// path in `sun_path`. `%C` expands to a 40-digit hash, so the control
-/// directory plus `/%C` must stay within this bound or the control
-/// options are skipped entirely.
+/// OpenSSH `muxserver_listen` first binds `<ControlPath>.<16-random-chars>`
+/// before renaming it into place, consuming 17 extra bytes of `sun_path`.
 #[cfg(unix)]
-const CONTROL_PATH_MAX: usize = 100;
+const MUX_TEMP_SUFFIX: usize = 17;
+
+/// The longest expanded Unix `ControlPath` this layer allows:
+/// `MAX_SOCKET_PATH - 17` (90 bytes on Linux, 86 on macOS) so OpenSSH's
+/// temporary bind path fits inside `sockaddr_un.sun_path`.
+#[cfg(unix)]
+pub const CONTROL_PATH_MAX: usize = MAX_SOCKET_PATH.saturating_sub(MUX_TEMP_SUFFIX);
+
+/// Whether `dir` is safe to pass verbatim in `-o ControlPath=<dir>/...`
+/// without triggering OpenSSH option splitting, quoting errors, `%` token or
+/// `${ENV}` variable expansion, or uncontrolled `~` expansion.
+#[cfg(unix)]
+pub(crate) fn is_safe_control_dir(dir: &Path) -> bool {
+    if !dir.is_absolute() {
+        return false;
+    }
+    let Some(s) = dir.to_str() else {
+        return false;
+    };
+    !s.chars()
+        .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '\'' | '"' | '%' | '$'))
+}
 
 /// `ControlMaster=auto` + `ControlPath=<dir>/<prefix>%C` + `ControlPersist=600`:
 /// the first stream starts a master that every stream to the target
 /// rides, and it stays up 10 minutes after the last one ends — without
 /// the persist its exit would take the multiplexed streams down with
-/// it. Empty off Unix, without a usable directory, or when `dir/<prefix>%C`
-/// would exceed [`CONTROL_PATH_MAX`].
+/// it. Empty off Unix, without a usable safe directory, or when
+/// `dir/<prefix>%C` would exceed [`CONTROL_PATH_MAX`].
 #[cfg(unix)]
 fn control_options(dir: Option<&Path>, prefix: Option<&str>) -> Vec<OsString> {
+    use std::os::unix::ffi::OsStrExt;
     /// `%C` expands to this many hash digits in the socket name.
     const HASH: usize = 40;
     let Some(dir) = dir else { return Vec::new() };
+    if !is_safe_control_dir(dir) {
+        return Vec::new();
+    }
     let prefix = prefix.unwrap_or("");
     let expanded = dir
         .as_os_str()
+        .as_bytes()
         .len()
         .saturating_add(1)
         .saturating_add(prefix.len())

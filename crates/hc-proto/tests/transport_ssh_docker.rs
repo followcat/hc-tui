@@ -8,7 +8,9 @@ use hc_proto::codec::{Reader, Writer};
 use hc_proto::endpoint::{self, Endpoint};
 use hc_proto::frame::{Frame, Kind};
 use hc_proto::transport::{self, Error, ExitKind, ReadHalf, WriteHalf};
+use std::ffi::OsStr;
 use std::io;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -145,10 +147,13 @@ async fn read_argv(reader: &mut Reader<ReadHalf>) -> Vec<String> {
     .await
 }
 
-fn run_reexec(test_name: &str, gate: &str, envs: &[(&str, &str)]) {
+fn run_reexec_os(test_name: &str, gate: &str, cwd: Option<&Path>, envs: &[(&str, &OsStr)]) {
     let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
     cmd.args(["--exact", test_name, "--nocapture", "--test-threads=1"])
         .env(gate, "1");
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
     for (k, v) in envs {
         cmd.env(k, v);
     }
@@ -160,6 +165,11 @@ fn run_reexec(test_name: &str, gate: &str, envs: &[(&str, &str)]) {
         stdout.contains("1 passed"),
         "inner test did not run: {stdout}"
     );
+}
+
+fn run_reexec(test_name: &str, gate: &str, envs: &[(&str, &str)]) {
+    let os_envs: Vec<(&str, &OsStr)> = envs.iter().map(|(k, v)| (*k, OsStr::new(v))).collect();
+    run_reexec_os(test_name, gate, None, &os_envs);
 }
 
 const ARGV_CTRL_GATE: &str = "HC_TEST_SSH_DOCKER_ARGV_CTRL";
@@ -265,6 +275,53 @@ fn ssh_docker_argv_falls_back_cleanly_when_control_dir_is_unusable() {
         "ssh_docker_argv_fallback_inner",
         ARGV_FALLBACK_GATE,
         &[("XDG_RUNTIME_DIR", unsafe_runtime.path().to_str().unwrap())],
+    );
+
+    // Unsafe characters (whitespace, quotes, '%', '$'), non-UTF-8 bytes, and relative
+    // XDG_RUNTIME_DIR paths must omit control options without creating hc-tui-ssh.
+    let short_base = TestDir::new_in(Path::new("/tmp"), "sds");
+    for leaf in ["rt space", "rt'q", "rt\"q", "rt%C", "rt${HOME}"] {
+        let dir = short_base.join(leaf);
+        std::fs::create_dir_all(&dir).unwrap();
+        run_reexec_os(
+            "ssh_docker_argv_fallback_inner",
+            ARGV_FALLBACK_GATE,
+            None,
+            &[("XDG_RUNTIME_DIR", dir.as_os_str())],
+        );
+        assert!(
+            !dir.join("hc-tui-ssh").exists(),
+            "rejected XDG_RUNTIME_DIR must not create hc-tui-ssh: {}",
+            dir.display()
+        );
+    }
+
+    let non_utf8_dir = short_base.join(OsStr::from_bytes(b"rt\xffbad"));
+    // Creating non-UTF-8 filenames fails on strict filesystems like macOS APFS;
+    // either way, control_dir_in must reject it without creating hc-tui-ssh.
+    let _ = std::fs::create_dir_all(&non_utf8_dir);
+    run_reexec_os(
+        "ssh_docker_argv_fallback_inner",
+        ARGV_FALLBACK_GATE,
+        None,
+        &[("XDG_RUNTIME_DIR", non_utf8_dir.as_os_str())],
+    );
+    assert!(
+        !non_utf8_dir.join("hc-tui-ssh").exists(),
+        "non-UTF-8 XDG_RUNTIME_DIR must not create hc-tui-ssh"
+    );
+
+    let rel_dir = short_base.join("rel-rt");
+    std::fs::create_dir_all(&rel_dir).unwrap();
+    run_reexec_os(
+        "ssh_docker_argv_fallback_inner",
+        ARGV_FALLBACK_GATE,
+        Some(short_base.path()),
+        &[("XDG_RUNTIME_DIR", OsStr::new("rel-rt"))],
+    );
+    assert!(
+        !rel_dir.join("hc-tui-ssh").exists(),
+        "relative XDG_RUNTIME_DIR must not create hc-tui-ssh"
     );
 }
 

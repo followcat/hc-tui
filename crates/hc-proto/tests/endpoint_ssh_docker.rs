@@ -5,6 +5,8 @@
 #[path = "common/tmp.rs"]
 mod tmp;
 
+#[cfg(unix)]
+use hc_proto::endpoint::{CONTROL_PATH_MAX, MAX_SOCKET_PATH};
 use hc_proto::endpoint::{
     CoreDrift, CorePinError, Endpoint, Env, Platform, remote, resolve, ssh_docker,
 };
@@ -337,17 +339,52 @@ fn control_path_namespaces_by_canonical_authority_and_accounts_for_prefix_length
     assert_eq!(cp_plain, "ControlPath=/tmp/hc/%C");
     assert_ne!(cp_plain, cp_host_a);
 
-    // Exact length-bound check accounting for the 16-byte `sd<13-base32>-` prefix:
-    // dir.len() + 1 ('/') + 16 (prefix) + 40 (%C) <= 100 => max dir len is 43.
-    let exact_fit = PathBuf::from(format!("/{}", "a".repeat(42)));
-    assert_eq!(exact_fit.as_os_str().len(), 43);
+    // Exact length-bound check accounting for the 16-byte `sd<13-base32>-` prefix
+    // and OpenSSH's 17-byte temporary mux bind suffix:
+    // dir.len() + 1 ('/') + 16 (prefix) + 40 (%C) <= CONTROL_PATH_MAX (MAX_SOCKET_PATH - 17).
+    use std::os::unix::ffi::OsStrExt;
+    assert_eq!(CONTROL_PATH_MAX, MAX_SOCKET_PATH - 17);
+    let max_sd_dir = CONTROL_PATH_MAX - 1 - 16 - 40;
+    let exact_fit = PathBuf::from(format!("/{}", "a".repeat(max_sd_dir - 1)));
+    assert_eq!(exact_fit.as_os_str().as_bytes().len(), max_sd_dir);
     assert!(extract_cp(host_a.argv(Some(&exact_fit))).is_some());
 
-    let one_too_long = PathBuf::from(format!("/{}", "a".repeat(43)));
-    assert_eq!(one_too_long.as_os_str().len(), 44);
+    let one_too_long = PathBuf::from(format!("/{}", "a".repeat(max_sd_dir)));
+    assert_eq!(one_too_long.as_os_str().as_bytes().len(), max_sd_dir + 1);
     assert!(extract_cp(host_a.argv(Some(&one_too_long))).is_none());
-    // Plain SSH without the 16-byte prefix still fits at dir len 44.
+    // Plain SSH without the 16-byte prefix still fits at max_sd_dir + 1.
     assert!(extract_cp(plain.argv(Some(&one_too_long))).is_some());
+
+    // Unsafe or non-absolute control directories omit all hc-tui control options.
+    let no_control = |argv: Vec<OsString>| {
+        assert!(
+            argv.iter()
+                .all(|a| !a.to_string_lossy().starts_with("Control")),
+            "{argv:?}"
+        );
+    };
+    for bad in [
+        "",
+        "rel/dir",
+        "./rel",
+        "~/hc-ctrl",
+        "/tmp/my dir",
+        "/tmp/my\tdir",
+        "/tmp/my\ndir",
+        "/tmp/my\u{00A0}dir",
+        "/tmp/a'b",
+        "/tmp/a\"b",
+        "/tmp/rt%C",
+        "/tmp/100%",
+        "/tmp/${HOME}",
+        "/tmp/$foo",
+        "/tmp/ctrl\x07dir",
+        "/tmp/ctrl\x7fdir",
+    ] {
+        no_control(host_a.argv(Some(Path::new(bad))));
+    }
+    let non_utf8 = Path::new(OsStr::from_bytes(b"/tmp/bad\xffdir"));
+    no_control(host_a.argv(Some(non_utf8)));
 }
 
 #[test]
