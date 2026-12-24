@@ -186,7 +186,7 @@ async fn a_placeholder_image_is_placed_without_its_placeholder_glyphs() {
 
     // The host needs no placeholder support: it gets a plain placement.
     let place = format!(
-        "{}\x1b_Ga=p,i=10000,p=1,c=4,r=2,z=0,C=1,q=2;",
+        "{}\x1b_Ga=p,i=10000,p=1,c=4,r=2,z=-1,C=1,q=2;",
         cup(&app, "t1")
     );
     assert!(out.contains("a=t,t=d,f=32"), "{out:?}");

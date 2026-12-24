@@ -210,7 +210,8 @@ How it works:
   an image query as a terminal without image support, so programs fall back to text.
 - Unicode placeholder images (`U=1` plus `U+10EEEE` cells, which Claude Code uses for its thumbnails) become ordinary
   placements: hc-tui reads the image id, row and column from the visible cells and places the matching part of the
-  picture. The host terminal needs no placeholder support, and the placeholder glyphs are never sent to it.
+  picture. They sit behind text and ordinary images (`z=-1`), as in Ghostty and kitty. The host terminal needs no
+  placeholder support, and the placeholder glyphs are never sent to it.
 - Each frame, hc-tui reads the visible placements of every pane in the tiled layout, crops them to the pane's content area and
   sends the host terminal the commands for what changed: an upload once per unique image (using `o=z` zlib compression
   when it shrinks payloads of 16 KiB or more), a placement when it moves or changes, and a placement delete when it

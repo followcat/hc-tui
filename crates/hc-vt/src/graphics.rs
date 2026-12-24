@@ -178,7 +178,6 @@ impl Vt {
                     placement_id: placement_get(iter.0, ffi::PL_PLACEMENT_ID)?,
                     cols: placement_get(iter.0, ffi::PL_COLUMNS)?,
                     rows: placement_get(iter.0, ffi::PL_ROWS)?,
-                    z: placement_get(iter.0, ffi::PL_Z)?,
                 });
             } else if let Some(placement) = self.read_placement(graphics, iter.0)? {
                 out.push(placement);

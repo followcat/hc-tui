@@ -62,6 +62,7 @@ fn placeholder_cells_become_one_placement() {
     assert_eq!(shown(&vt), [((5, 2, 4, 2), (0, 0, 40, 40))]);
     let placement = &vt.kitty_placements().unwrap()[0];
     assert_eq!((placement.image_id, placement.placement_id), (7, 1));
+    assert_eq!(placement.z, -1);
 }
 
 #[test]
@@ -139,4 +140,11 @@ fn a_third_mark_extends_the_image_id_to_32_bits() {
     let placements = vt.kitty_placements().unwrap();
     assert_eq!(placements.len(), 1);
     assert_eq!(placements[0].image_id, id);
+}
+
+#[test]
+fn a_placeholder_image_stays_behind_whatever_z_the_program_asks_for() {
+    let mut vt = vt_with(40, 20, "i=7,c=4,r=1,z=5");
+    print(&mut vt, (1, 1), 0..1, 4);
+    assert_eq!(vt.kitty_placements().unwrap()[0].z, -1);
 }

@@ -22,7 +22,6 @@ pub(crate) struct VirtualPlacement {
     /// Zero means "as many cells as the image's pixels need".
     pub cols: u32,
     pub rows: u32,
-    pub z: i32,
 }
 
 /// What one placeholder cell says. Missing marks continue the cell to its
@@ -264,7 +263,9 @@ fn resolve(
     Some(KittyPlacement {
         image_id: run.image_id,
         placement_id: target.placement_id,
-        z: target.z,
+        // Behind text and ordinary placements whatever the program asked
+        // for, as Ghostty and kitty draw placeholder images.
+        z: -1,
         col: (run.x + x.skipped) as i32,
         row: (run.y + y.skipped) as i32,
         cols: x.cells,
