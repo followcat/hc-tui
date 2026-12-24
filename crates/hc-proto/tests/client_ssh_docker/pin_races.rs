@@ -122,8 +122,9 @@ async fn inflight_open_fails_closed_at_hello_with_zero_post_hello_bytes_when_dri
             "IFS= read -r _hello\n\
              : > '{ready}'\n\
              while [ ! -f '{go}' ]; do sleep 0.01; done\n\
+             : > '{post_hello}'\n\
              printf '%s\\n' '{hello_a_full}'\n\
-             cat > '{post_hello}'",
+             cat >> '{post_hello}'",
             ready = ready.display(),
             go = go.display(),
             post_hello = post_hello.display(),

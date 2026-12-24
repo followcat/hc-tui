@@ -167,8 +167,9 @@ pub(crate) fn fixtures() -> &'static Path {
                     &dir.join(name),
                     &format!(
                         "IFS= read -r _hello\n\
+                         : > '{log}'\n\
                          printf '%s\\n' '{reply}'\n\
-                         cat > '{log}'",
+                         cat >> '{log}'",
                         log = log.display(),
                     ),
                 );
@@ -236,8 +237,9 @@ pub(crate) fn fixtures() -> &'static Path {
                      mode=$(cat '{mode}')\n\
                      IFS= read -r _hello\n\
                      if [ \"$mode\" = \"b\" ]; then\n\
+                       : > '{log}'\n\
                        printf '%s\\n' '{hello_b_framed_full}'\n\
-                       cat > '{log}'\n\
+                       cat >> '{log}'\n\
                        exit 0\n\
                      fi\n\
                      printf '%s\\n' '{hello_a_framed}'\n\
@@ -263,8 +265,9 @@ pub(crate) fn fixtures() -> &'static Path {
                      mode=$(cat '{mode}')\n\
                      IFS= read -r _hello\n\
                      if [ \"$mode\" = \"b\" ]; then\n\
+                       : > '{log}'\n\
                        printf '%s\\n' '{hello_b_framed_full}'\n\
-                       cat > '{log}'\n\
+                       cat >> '{log}'\n\
                        exit 0\n\
                      fi\n\
                      printf '%s\\n' '{hello_a_framed}'\n\
@@ -294,6 +297,7 @@ pub(crate) fn fixtures() -> &'static Path {
                      case \"$hello\" in\n\
                        *'\"framed\":true'*)\n\
                          if [ \"$mode\" = \"b\" ]; then\n\
+                           : >> '{log}'\n\
                            printf '%s\\n' '{hello_b_framed_full}'\n\
                            cat >> '{log}'\n\
                            exit 0\n\
@@ -303,6 +307,7 @@ pub(crate) fn fixtures() -> &'static Path {
                          ;;\n\
                        *)\n\
                          if [ \"$mode\" = \"b\" ]; then\n\
+                           : >> '{log}'\n\
                            printf '%s\\n' '{hello_b_plain_full}'\n\
                            cat >> '{log}'\n\
                            exit 0\n\
@@ -330,8 +335,9 @@ pub(crate) fn fixtures() -> &'static Path {
                     &dir.join(name),
                     &format!(
                         "IFS= read -r _hello\n\
+                         : > '{log}'\n\
                          printf '%s\\n' '{reply}'\n\
-                         cat > '{log}'",
+                         cat >> '{log}'",
                         log = log.display(),
                     ),
                 );
