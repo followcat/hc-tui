@@ -127,7 +127,8 @@ Unofficial. Not affiliated with or endorsed by the Herdr project.
 - Use the pinned herdr's prefix model, defaults, action names and the user's configured
   bindings. Read the herdr config by default (normally `~/.config/herdr/config.toml`),
   preserving its parsing/default behavior; hc-tui config only overrides it.
-- `Ctrl+G` toggles **lock**: every key passes to the terminal until it is pressed again.
+- `toggle_lock` (default `prefix+ctrl+g`) turns on **lock**: every key, the prefix included, passes to the terminal
+  until the unlock key. A prefix binding unlocks with its key alone (`Ctrl+G`), a direct binding with itself.
 
 ### R7 Actions
 - **Terminals:**

@@ -56,6 +56,7 @@ mod install_flow;
 mod keep;
 mod key_leases;
 mod key_routing;
+mod keyboard_lock;
 mod layout_actions;
 pub(crate) mod layout_mouse;
 mod machines;

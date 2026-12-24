@@ -1,5 +1,5 @@
 //! The worktree overlays as modals (issue #129): they eat paste and IME
-//! text, own Ctrl+G and the clipboard, and a refused submit never wedges
+//! text, own the lock key and the clipboard, and a refused submit never wedges
 //! the busy state.
 use super::branch_probe_support::{Answers, ran, rpc_error, serve};
 use super::floats::{pending, publish};
@@ -122,14 +122,18 @@ async fn paste_and_ime_text_never_reach_the_pane_behind_a_worktree_overlay() {
 }
 
 #[tokio::test]
-async fn an_open_worktree_overlay_owns_ctrl_g_and_the_clipboard() {
+async fn an_open_worktree_overlay_owns_the_lock_key_and_the_clipboard() {
     let mut app = app_with_t1();
+    app.live = super::keyboard_lock::live_with_lock("ctrl+g");
     app.worktree = Some(remove_overlay());
     app.on_input(
         input::UiEvent::Key(term_key(Key::Char('g'), Mods::CTRL, Action::Press)),
         120,
     );
-    assert!(!app.keyboard_locked, "Ctrl+G must not lock behind a modal");
+    assert!(
+        !app.keyboard_locked,
+        "the lock key must not act behind a modal"
+    );
     assert!(app.clipboard_image_target().is_none());
 }
 

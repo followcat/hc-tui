@@ -1,6 +1,6 @@
 //! Key takeover while a persistent float is focused: only popup binding
 //! chords run their command (its own toggle hides the float); every other
-//! key — navigation chords, Ctrl+G and Esc included — types into the
+//! key — navigation chords, the lock key and Esc included — types into the
 //! program, and plain page keys page the float's own scrollback.
 use super::*;
 use crate::app::float::FloatKey;
@@ -92,6 +92,7 @@ fn tab_terms() -> Vec<hc_proto::terminal::Terminal> {
 fn float_live() -> crate::config::LiveKeybindConfig {
     let config: crate::config::Config = toml::from_str(
         "[keys]\n\
+         toggle_lock = \"ctrl+g\"\n\
          previous_tab = \"alt+left\"\n\
          next_tab = \"alt+right\"\n\n\
          [[keys.command]]\n\
@@ -156,7 +157,7 @@ async fn a_nav_chord_types_into_the_float() {
 }
 
 #[tokio::test]
-async fn ctrl_g_types_into_the_float_instead_of_locking() {
+async fn a_direct_lock_key_types_into_the_float_instead_of_locking() {
     let (mut app, _) = shown_float();
     press_key(
         &mut app,
@@ -176,7 +177,7 @@ async fn a_locked_keyboard_still_types_into_the_float() {
     );
     assert_eq!(float_backlog(&app), 1, "the shown float owns the keys");
     assert_eq!(app.pane.input_backlog().0, 0, "not the pane behind it");
-    // Its own chord still hides it, so Ctrl+G can unlock again.
+    // Its own chord still hides it, so the lock key can unlock again.
     press_key(
         &mut app,
         term_key(Key::Char('f'), Mods::ALT, KeyAction::Press),

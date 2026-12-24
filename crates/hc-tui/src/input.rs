@@ -84,6 +84,7 @@ pub enum KeybindAction {
     ReloadConfig,
     Update,
     Machines,
+    ToggleLock,
     OpenNotificationTarget,
     Detach,
     OpenNavigator,
@@ -180,6 +181,7 @@ pub fn resolve_non_indexed_action(
         (&keybinds.goto, KeybindAction::OpenNavigator),
         (&keybinds.update, KeybindAction::Update),
         (&keybinds.machines, KeybindAction::Machines),
+        (&keybinds.toggle_lock, KeybindAction::ToggleLock),
     ] {
         if action_matches(bindings, key, dispatch) {
             return Some(action);

@@ -88,6 +88,7 @@ impl App {
         }
         next.startup_config_diagnostic = crate::config::config_diagnostic_summary(&diagnostics);
         self.live = next.keybinds.clone();
+        self.release_lock_without_key();
         let old_sidebar_width = self.sidebar_width;
         if !self.sidebar_width_manual {
             self.sidebar_width = next.sidebar_width;

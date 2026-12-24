@@ -37,6 +37,7 @@ mod image_paste_off_loop;
 mod image_paste_upload;
 mod install_card;
 mod keep_folder;
+mod keyboard_lock;
 mod layout;
 mod layout_regressions;
 mod lifecycle_banner;

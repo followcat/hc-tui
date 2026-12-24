@@ -25,9 +25,30 @@ The defaults you'll use most:
 | `Ctrl+B z` | Zoom the pane |
 | `Ctrl+B r` | Resize mode |
 | `Ctrl+B x` | Close the pane |
-| `Ctrl+G` | Lock the keyboard, so every key goes to the program. Press again to unlock. |
+| `Ctrl+B Ctrl+G` | [Lock the keyboard](#keyboard-lock), so every key goes to the program. `Ctrl+G` unlocks. |
 
 `Ctrl+B Ctrl+B` sends a literal `Ctrl+B` to the program. Custom commands bound in your Herdr config work here too.
+
+## Keyboard lock
+
+While the keyboard is locked, every key goes to the program, `Ctrl+B` included and without delay. Use it for Vim,
+readline or a nested tmux. A `LOCKED` bar shows the key that unlocks.
+
+By default `Ctrl+B Ctrl+G` locks and `Ctrl+G` alone unlocks. Outside the lock, `Ctrl+G` belongs to the program: Claude
+Code, Pi and other agents open your prompt in an editor with it. Change the key with `toggle_lock` (hc-tui only):
+
+```toml
+[keys]
+toggle_lock = "prefix+ctrl+g"   # default
+# toggle_lock = "ctrl+g"        # herdr's key: locks and unlocks
+# toggle_lock = "f12"           # any direct key locks and unlocks
+# toggle_lock = []              # no keyboard lock
+```
+
+- A `prefix+` binding locks with the prefix and unlocks with its key alone. That key needs Ctrl, Alt or Super, or has to
+  be a function key: `prefix+l` would unlock whenever you type `l`, so it is refused with a config notice.
+- `ctrl+shift+g` needs a terminal with the kitty keyboard protocol. Others send it as `Ctrl+G`.
+- If `ctrl+g` is your prefix, the default is not available. Set `toggle_lock` to another key.
 
 ## Worktrees
 
@@ -347,7 +368,7 @@ starting, its own chord is held back until the terminal is up.
 
 While a float is shown, it takes every key except the `[[keys.command]]` popup chords: those still run their
 command, so `Alt+F` hides the float instead of typing into it. Everything else reaches the program, including the
-`Alt+arrow` tab and agent shortcuts, `Ctrl+G` and `Esc`; hide the float first to switch tabs or lock the keyboard.
+`Alt+arrow` tab and agent shortcuts, a direct lock key and `Esc`; hide the float first to switch tabs or lock the keyboard.
 A locked keyboard sends its keys to the shown float, not to the pane behind it, and the popup chord still hides the
 float. Plain `PageUp` and `PageDown` page the float's scrollback as described under
 [Scrolling a pane](#scrolling-a-pane).
@@ -358,7 +379,7 @@ auto-scrolls, and release copies the originally selected text. One-shot popups k
 selection.
 
 A worker popup (`nest_worker_terminals`, on by default: click a worker's agent row) takes the float's rules for typing: every key
-reaches the worker, `Ctrl+G` and the popup chords such as `Alt+F` included, and plain `PageUp` and `PageDown` page
+reaches the worker, a direct lock key and the popup chords such as `Alt+F` included, and plain `PageUp` and `PageDown` page
 its scrollback. It differs from a float in three ways:
 
 - The `previous_tab`/`next_tab`/`previous_agent`/`next_agent` chords still navigate: `next_agent` walks through the
@@ -378,7 +399,7 @@ For a persistent float, `width` and `height` percentages are shares of the whole
 centered float may cover the sidebar and tab chrome. Explicit cell counts still size the frame exactly.
 One-shot popups continue to resolve percentages against the pane surface.
 
-Both persistent floats and one-shot popups draw a unified modal frame: the background dims, a 1-cell outer gutter and rounded `╭╮╰╯` border lift the popup onto an elevated surface, and a 1-cell drop shadow sits right and below (terminal-default VT cells keep their translucency). Persistent floats add a rich title carrying the binding, owning tab, and program, with the hide chord hinted on the right — the hint drops when the frame is too narrow to show it clear of the title. The border is the theme accent while focused and turns muted while the keyboard is locked (`Ctrl+G`). You can toggle backdrop dimming and shadows in `~/.config/herdr/config.toml` via `[ui] popup_backdrop` (`"dim"` or `"none"`) and `popup_shadow` (`true` or `false`).
+Both persistent floats and one-shot popups draw a unified modal frame: the background dims, a 1-cell outer gutter and rounded `╭╮╰╯` border lift the popup onto an elevated surface, and a 1-cell drop shadow sits right and below (terminal-default VT cells keep their translucency). Persistent floats add a rich title carrying the binding, owning tab, and program, with the hide chord hinted on the right — the hint drops when the frame is too narrow to show it clear of the title. The border is the theme accent while focused and turns muted while the [keyboard is locked](#keyboard-lock). You can toggle backdrop dimming and shadows in `~/.config/herdr/config.toml` via `[ui] popup_backdrop` (`"dim"` or `"none"`) and `popup_shadow` (`true` or `false`).
 
 ```text
 ╭ float alt+f — work — zsh          alt+f hide · esc sends to program ╮
