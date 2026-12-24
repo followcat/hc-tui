@@ -269,6 +269,10 @@ Limits of this first version:
 - **Unicode placeholders snap to cells.** Each edge of an image fitted into its placeholder grid moves to the nearest
   cell edge, so the picture can stretch by up to half a cell per edge. An image too thin to reach two cell edges gets
   one whole cell. A source crop on the virtual placement is ignored.
+- **Placeholder placement ids.** libghostty's C API gives a placement's number but not whether the program chose it. A
+  placement id in a cell's underline color can therefore match an anonymous virtual placement that has the same
+  internal number.
+- **No relative placements on placeholders.** A placement anchored to a virtual one (`P=`, `Q=`) stays hidden.
 - **No history for a late viewer.** The core keeps no pixels, so a client that attaches later does not see images
   drawn earlier, and each client shows only what it was attached for. With several viewers every one answers and
   draws on its own.

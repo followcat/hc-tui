@@ -38,6 +38,20 @@ pub(super) fn default_side(
     }
 }
 
+/// The style of the blank drawn for an image placeholder cell: its
+/// background only. The foreground and underline colors are image and
+/// placement ids, which `inverse` or a text attribute would make visible.
+pub(super) fn placeholder_style(frame: &hc_vt::Frame, cell: &hc_vt::Cell, paint: &Paint) -> Style {
+    let plain = hc_vt::Cell {
+        inverse: false,
+        ..cell.clone()
+    };
+    Style {
+        bg: cell_style(frame, &plain, paint).bg,
+        ..Style::default()
+    }
+}
+
 pub(super) fn cell_style(frame: &hc_vt::Frame, cell: &hc_vt::Cell, paint: &Paint) -> Style {
     let rgb = |c: Rgb| Color::Rgb(c.r, c.g, c.b);
     let default_fg = default_side(frame.colors.foreground, paint.host_fg, paint.initial_fg);

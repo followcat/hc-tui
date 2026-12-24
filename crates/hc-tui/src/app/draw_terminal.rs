@@ -212,12 +212,16 @@ fn paint_row(
             }
             _ => {}
         }
+        // An image placeholder means something to the pane's VT only: the
+        // host gets the picture itself, never the glyph.
+        if cell.text.starts_with(PLACEHOLDER) {
+            surface.set_string(col as u16, y, " ", placeholder_style(frame, cell, paint));
+            continue;
+        }
         surface.set_string(
             col as u16,
             y,
-            // An image placeholder means something to the pane's VT only: the
-            // host gets the picture itself, never the glyph.
-            if cell.text.is_empty() || cell.text.starts_with(PLACEHOLDER) {
+            if cell.text.is_empty() {
                 " "
             } else {
                 &cell.text

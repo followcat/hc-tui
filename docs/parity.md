@@ -591,7 +591,7 @@ Everything else on the compared surfaces still diffs normally.
   user explicitly set `kitty_graphics = true`. Setting `kitty_graphics = false` disables inline images even on capable
   hosts. Everything painted over the pane surface occludes the images behind it — popups, floating panes, menus, modals,
   notices, the mode bar and the copy-mode marks — by cropping each placement at cell boundaries, the same rule as
-  herdr; only per-client history remains open from the parity plan. It does not set
+  herdr; only per-client history and placements relative to a placeholder image remain open. It does not set
   `TERM_PROGRAM` for panes, which `hc` owns. Without host support or with `kitty_graphics = false`, a pane's VT stores
   no images and answers image queries as unsupported. See [runtime](runtime.md#inline-images-kitty-graphics).
 
