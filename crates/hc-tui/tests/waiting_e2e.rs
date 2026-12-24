@@ -256,11 +256,17 @@ async fn run(scratch: &ScratchCore, client: &Client, name: &str, argv: Vec<Strin
 
 /// A shell that reports `state` once over OSC 7501, then stays
 /// interactive — an agent that still answers typed input.
+///
+/// Must not `exec sh` (nor let `sh -c` tail-exec the final command):
+/// `herdr-core`'s `watch_foreground` clears OSC 7501 status when the
+/// root PID becomes a bare shell (`shell_root`). Keeping the outer
+/// `sh -c` alive via a trailing `; :` keeps `at_shell` false on every
+/// POSIX shell.
 fn reporter(state: &str) -> Vec<String> {
     vec![
         "sh".into(),
         "-c".into(),
-        format!("printf '\\033]7501;state={state}\\033\\\\'; exec sh"),
+        format!("printf '\\033]7501;state={state}\\033\\\\'; sh; :"),
     ]
 }
 
