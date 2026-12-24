@@ -810,7 +810,10 @@ Everything else on the compared surfaces still diffs normally.
   completion-evidence validation, same-pane dedupe, queue, kind TTL). The
   visible card/banner, OSC 9/99 bytes and `prefix+o` focus are byte/frame
   identical; only the trigger evidence is a word diff instead of a server
-  event.
+  event. An agent whose first status is `blocked` with kind `auth` raises
+  no alert (hc-tui only): some agents report that on every start, while they
+  check a saved sign-in, and go on by themselves. The sidebar still shows it,
+  and `auth` after any other status alerts as usual.
 - **Notification sound as a host bell.** The reference plays `done.mp3` /
   `request.mp3` (or configured paths) through an audio player; hc-tui has no
   audio surface and writes a single BEL to the outer terminal per accepted
