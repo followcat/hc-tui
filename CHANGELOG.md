@@ -17,6 +17,7 @@ All notable changes to hc-tui are documented here. The format follows
 ### Fixed
 
 - Inline images drawn with Kitty Unicode placeholders, such as Claude Code's thumbnails, now show instead of staying blank. They also work on host terminals without placeholder support, such as WezTerm (#147).
+- Refined the persistent `ssh+docker://` core-drift notice to compact action-first copy (`"Core changed — restart hc-tui"` / `"Restart hc-tui to connect to the new core."`) that renders untruncated at 40, 64, and 80 columns, lets 3-second transient error/input-rejection notices display before automatically returning to the drift notice, and prevents unbounded pane notices and passive update toasts from hiding restart guidance or consuming `seen_toast_version` while drifted.
 - Enforced a terminal post-drift policy once `ssh+docker://` core-identity drift latches: `CorePin` and all `hc-proto` stream entrypoints fail closed permanently, watcher and pane reconnect loops stop, background RPC workers are cancelled, pending human input is discarded, and new input/actions are refused while retaining displayed multi-pane scrollback inspection and `Ctrl+B q` detach until restart.
 - Hardened Unix SSH `ControlPath` handling across both plain SSH and `ssh+docker://`: reserve OpenSSH's 17-byte temporary mux bind suffix (`MAX_SOCKET_PATH - 17`: 90 bytes on Linux, 86 on macOS) and omit `hc-tui`'s control options without creating a control directory whenever the resolved directory is non-absolute, non-UTF-8, or contains whitespace, quotes, `%`, `$`, or control characters.
 

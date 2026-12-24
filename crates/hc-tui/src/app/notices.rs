@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 
 /// Persistent notice title shown when an `ssh+docker://` endpoint observes a
 /// differing `hello.core.id`.
-pub const CORE_DRIFT_TITLE: &str = "Remote core identity changed";
+pub const CORE_DRIFT_TITLE: &str = "Core changed — restart hc-tui";
 /// Persistent notice body instructing the user to restart `hc-tui`.
-pub const CORE_DRIFT_BODY: &str = "The remote container or Docker context now answers as a different core. Restart hc-tui to connect to it.";
+pub const CORE_DRIFT_BODY: &str = "Restart hc-tui to connect to the new core.";
 
 pub(super) struct Notice {
     pub(super) title: String,
@@ -81,6 +81,9 @@ impl App {
     /// seconds, click opens the modal. Raising it persists
     /// `seen_toast_version` so the same release never toasts twice.
     pub(super) fn maybe_toast_update(&mut self) {
+        if self.sync_core_drift() {
+            return;
+        }
         let Some(latest) = self.update_ready_version().map(str::to_owned) else {
             return;
         };
@@ -90,13 +93,18 @@ impl App {
         let mobile = self.area.0 <= self.shell.mobile_width_threshold;
         let (title, body) =
             crate::update_check::toast(&latest, &self.live.primary_prefix_label(), mobile);
-        self.show_update_toast(&title, &body);
-        self.update_state.seen_toast_version = Some(latest);
-        self.persist_update_state();
+        if self.show_update_toast(&title, &body) {
+            self.update_state.seen_toast_version = Some(latest);
+            self.persist_update_state();
+        }
     }
 
     /// The update toast card: accent dot, five seconds, click-to-open.
-    pub(super) fn show_update_toast(&mut self, title: &str, body: &str) {
+    /// Returns `false` without modifying `self.notice` when core drift is active.
+    pub(super) fn show_update_toast(&mut self, title: &str, body: &str) -> bool {
+        if self.sync_core_drift() {
+            return false;
+        }
         self.notice = Some(Notice {
             title: title.into(),
             body: body.into(),
@@ -104,6 +112,7 @@ impl App {
             update: true,
         });
         self.sched.mark_dirty(Instant::now());
+        true
     }
 
     /// Best effort — a failed write retries on the next mutation.
@@ -327,8 +336,18 @@ pub(super) fn render(app: &mut App, buffer: &mut Buffer, area: Rect, card_offset
         hc_proto::watch::Link::Stopped => Some("The inventory connection stopped".into()),
         _ => None,
     };
+    let mobile = area.width <= app.shell.mobile_width_threshold;
     let notice = if app.core_drift.is_some() {
-        Some((CORE_DRIFT_TITLE, CORE_DRIFT_BODY, false, false))
+        if let Some(notice) = app.notice.as_ref().filter(|n| !n.update) {
+            Some((notice.title.as_str(), notice.body.as_str(), false, false))
+        } else {
+            Some((
+                CORE_DRIFT_TITLE,
+                if mobile { "" } else { CORE_DRIFT_BODY },
+                false,
+                false,
+            ))
+        }
     } else if let Some(notice) = app.notice.as_ref() {
         Some((
             notice.title.as_str(),
@@ -348,7 +367,6 @@ pub(super) fn render(app: &mut App, buffer: &mut Buffer, area: Rect, card_offset
             .as_ref()
             .map(|error| ("Connection lost", error.as_str(), false, false))
     };
-    let mobile = area.width <= app.shell.mobile_width_threshold;
     let palette = &app.shell.palette;
     // The reference's `if notice else if notification`: the endpoint
     // notice takes precedence; the toast shows only in its absence.
@@ -368,7 +386,7 @@ pub(super) fn render(app: &mut App, buffer: &mut Buffer, area: Rect, card_offset
                 buffer,
                 area,
                 title,
-                Some(body),
+                (!body.is_empty()).then_some(body),
                 dot,
                 false,
                 palette,

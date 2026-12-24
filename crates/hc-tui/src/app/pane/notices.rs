@@ -105,4 +105,16 @@ impl Pane {
             self.push_controls();
         }
     }
+
+    #[cfg(test)]
+    pub(crate) fn set_test_close_error(&mut self, error: Option<&str>) {
+        self.close_error = error.map(str::to_owned);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_test_vt_broken(&mut self, error: Option<&str>) {
+        if let State::Live(live) = &mut self.state {
+            live.vt_broken = error.map(str::to_owned);
+        }
+    }
 }
