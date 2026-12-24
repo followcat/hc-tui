@@ -34,6 +34,7 @@ fn mouse(kind: input::MouseEventKind, x: u16, y: u16) -> input::MouseInput {
 async fn an_untracked_lock_repeat_is_consumed_after_focus_loss() {
     let mut app = app_with_spaces(&[("t1", "work")]);
     pending(&mut app);
+    app.live = super::keyboard_lock::live_with_lock("ctrl+g");
     for locked in [false, true] {
         app.keyboard_locked = locked;
         app.on_input(UiEvent::Focus(false), 120);

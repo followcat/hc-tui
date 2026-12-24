@@ -76,11 +76,10 @@ pub(crate) fn render_mode_bar(
 
     let mut segments = Vec::<(String, Style)>::new();
     if keyboard_locked {
-        segments.extend([
-            (" LOCKED ".to_owned(), mode_style),
-            (" ctrl+g".to_owned(), key),
-            (" unlock".to_owned(), base),
-        ]);
+        segments.push((" LOCKED ".to_owned(), mode_style));
+        if let Some(unlock) = keybinds.keybinds.toggle_lock.unlock_label() {
+            segments.extend([(format!(" {unlock}"), key), (" unlock".to_owned(), base)]);
+        }
     } else if let Some(error) = endpoint_error {
         segments.extend([
             (" ERROR ".to_owned(), mode_style),

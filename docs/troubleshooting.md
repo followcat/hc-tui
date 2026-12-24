@@ -72,7 +72,8 @@ specific core that you manage yourself.
   reachable (Wayland with XWayland) both tools are tried, so an image only reachable through X11 still pastes.
   `The clipboard owner stopped answering` means a tool hit its deadline — the clipboard owner or the XWayland
   bridge is wedged. Check `wl-paste --list-types` and `xclip -selection clipboard -t TARGETS -o` by hand.
-- **Shortcuts do nothing and every key goes to the program.** The keyboard lock is on. Press `Ctrl+G` to turn it off.
+- **Shortcuts do nothing and every key goes to the program.** The keyboard lock is on. Press the key the `LOCKED` bar
+  names, `Ctrl+G` by default, to turn it off.
   The tab bar shows when it's on.
 - **On macOS, `Ctrl+B q` doesn't exit.** Known issue. Automated tests on macOS see hc-tui keep running after this key
   in a pseudo-terminal. The cause isn't known yet, and it hasn't been checked in a real macOS terminal. If you hit it,

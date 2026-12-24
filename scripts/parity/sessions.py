@@ -121,6 +121,25 @@ def pin_one_shot_popup(env):
     path.write_text('\n'.join(lines) + '\n')
 
 
+def pin_reference_lock_key(env):
+    """Give the candidate herdr's fixed Ctrl+G keyboard lock.
+
+    hc-tui's `keys.toggle_lock` defaults to `prefix+ctrl+g`, which its help
+    overlay shows. The reference has no such key, so only the candidate's
+    copy gets it.
+    """
+    path = Path(env['XDG_CONFIG_HOME']) / 'herdr/config.toml'
+    text = path.read_text()
+    if 'toggle_lock' in tomllib.loads(text).get('keys', {}):
+        return
+    pin = 'toggle_lock = "ctrl+g"'
+    text, found = re.subn(r'(?m)^\s*\[keys\]\s*(?:#.*)?$', lambda m: f'{m[0]}\n{pin}', text, count=1)
+    if not found:
+        text += f'\n[keys]\n{pin}\n'
+    assert tomllib.loads(text)['keys']['toggle_lock'] == 'ctrl+g'
+    path.write_text(text)
+
+
 class Owned:
     def __init__(self, binary, original_config, out, kind, cwd=None):
         self.binary = Path(binary).resolve(strict=True)

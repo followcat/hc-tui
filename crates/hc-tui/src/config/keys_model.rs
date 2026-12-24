@@ -41,6 +41,7 @@ pub struct KeysConfigOverlay {
     pub reload_config: Option<BindingConfig>,
     pub update: Option<BindingConfig>,
     pub machines: Option<BindingConfig>,
+    pub toggle_lock: Option<BindingConfig>,
     pub open_notification_target: Option<BindingConfig>,
     pub previous_workspace: Option<BindingConfig>,
     pub next_workspace: Option<BindingConfig>,
@@ -116,6 +117,9 @@ pub struct KeysConfig {
     pub reload_config: BindingConfig,
     pub update: BindingConfig,
     pub machines: BindingConfig,
+    /// Locks the keyboard so every key goes to the program. A prefix binding
+    /// unlocks with its key alone, because a locked prefix is typed through.
+    pub toggle_lock: BindingConfig,
     pub open_notification_target: BindingConfig,
     pub previous_workspace: BindingConfig,
     pub next_workspace: BindingConfig,
@@ -191,6 +195,7 @@ impl Default for KeysConfig {
             reload_config: BindingConfig::one("prefix+shift+r"),
             update: BindingConfig::one("prefix+u"),
             machines: BindingConfig::one("prefix+m"),
+            toggle_lock: BindingConfig::one("prefix+ctrl+g"),
             open_notification_target: BindingConfig::one("prefix+o"),
             previous_workspace: BindingConfig::one("alt+pageup"),
             next_workspace: BindingConfig::one("alt+pagedown"),
@@ -306,6 +311,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(reload_config);
         apply_field!(update);
         apply_field!(machines);
+        apply_field!(toggle_lock);
         apply_field!(open_notification_target);
         apply_field!(previous_workspace);
         apply_field!(next_workspace);
