@@ -25,7 +25,7 @@ mod open;
 pub use error::SubscribeError;
 
 use crate::codec::{Reader, Writer};
-use crate::endpoint::Endpoint;
+use crate::endpoint::{CorePin, Endpoint};
 use crate::events::{ServerNotification, SubscribeParams, SubscribeResult};
 use crate::hello::{Capabilities, HelloResult};
 use crate::jsonrpc::{Id, Message, Request};
@@ -95,7 +95,9 @@ impl Subscription {
             .map_err(|_| SubscribeError::Open(crate::client::Error::Timeout("connect")))?
             .map_err(crate::client::Error::Transport)?;
         let (reader, writer, guard) = conn.counted(stats).split();
-        let subscription = Subscription::negotiated(reader, writer, Some(guard), params).await?;
+        let subscription =
+            Subscription::negotiated(reader, writer, Some(guard), params, endpoint.core_pin())
+                .await?;
         stats.connected();
         Ok(subscription)
     }
@@ -108,7 +110,7 @@ impl Subscription {
         guard: Option<Guard>,
         params: &SubscribeParams,
     ) -> Result<Subscription, SubscribeError> {
-        Subscription::negotiated(Reader::new(read), Writer::new(write), guard, params).await
+        Subscription::negotiated(Reader::new(read), Writer::new(write), guard, params, None).await
     }
 
     async fn negotiated(
@@ -116,6 +118,7 @@ impl Subscription {
         mut writer: Writer<WriteHalf>,
         guard: Option<Guard>,
         params: &SubscribeParams,
+        core_pin: Option<&CorePin>,
     ) -> Result<Subscription, SubscribeError> {
         let hello = match tokio::time::timeout(HELLO_TIMEOUT, hello(&mut reader, &mut writer)).await
         {
@@ -145,6 +148,9 @@ impl Subscription {
                 .await);
             }
         };
+        if let Err(err) = crate::client::verify_core_pin(core_pin, &hello.core.id) {
+            return Err(failed(SubscribeError::Open(err), reader, writer, guard).await);
+        }
         if !caps.has_method(method::EVENTS_SUBSCRIBE) {
             return Err(failed(
                 crate::client::CallError::Unsupported {

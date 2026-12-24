@@ -242,6 +242,17 @@ impl App {
                     self.on_core_start(report);
                     kind = WakeKind::View;
                 },
+                drift = Self::core_drift_event(&mut self.core_drift_rx) => {
+                    match drift {
+                        Some(drift) => {
+                            self.on_core_drift(drift);
+                            kind = WakeKind::View;
+                        }
+                        None => {
+                            self.core_drift_rx = None;
+                        }
+                    }
+                },
                 report = Self::update_check_report(&mut self.update_check) => {
                     self.on_update_check(report);
                     kind = WakeKind::View;

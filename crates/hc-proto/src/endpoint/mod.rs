@@ -7,9 +7,11 @@
 
 mod docker;
 mod docker_context;
+mod ssh_docker;
 
 pub use docker::{Docker, docker, is_valid_context};
 pub use docker_context::docker_context;
+pub use ssh_docker::{CoreDrift, CorePin, CorePinError, SshDocker, ssh_docker};
 
 use crate::jsonrpc::RpcError;
 use serde::Deserialize;
@@ -175,13 +177,15 @@ pub enum Endpoint {
     Remote(Remote),
     /// `docker exec -i [-u <user>] <container> hc connect …`.
     Docker(Docker),
+    /// `ssh <target> "docker exec -i [-u <user>] <container> hc connect …"`.
+    SshDocker(SshDocker),
 }
 
 impl Endpoint {
     /// Whether this endpoint connects to a remote/container core rather than a
     /// local Unix socket.
     pub fn is_remote(&self) -> bool {
-        matches!(self, Self::Remote(_) | Self::Docker(_))
+        matches!(self, Self::Remote(_) | Self::Docker(_) | Self::SshDocker(_))
     }
 
     /// Canonical remote target string for preference keys and `{machine}`
@@ -191,6 +195,7 @@ impl Endpoint {
             Self::Local(_) => None,
             Self::Remote(remote) => Some(remote.target.clone()),
             Self::Docker(docker) => Some(docker.display_target()),
+            Self::SshDocker(sd) => Some(sd.display_target()),
         }
     }
 
@@ -200,6 +205,16 @@ impl Endpoint {
             Self::Local(_) => "local",
             Self::Remote(_) => "remote",
             Self::Docker(_) => "docker",
+            Self::SshDocker(_) => "ssh+docker",
+        }
+    }
+
+    /// Shared in-negotiation `hello.core.id` pin for endpoints that track
+    /// core identity across streams (`ssh+docker://`).
+    pub fn core_pin(&self) -> Option<&CorePin> {
+        match self {
+            Self::SshDocker(sd) => Some(sd.core_pin()),
+            Self::Local(_) | Self::Remote(_) | Self::Docker(_) => None,
         }
     }
 }
@@ -214,6 +229,9 @@ pub fn resolve(
 ) -> Result<Endpoint, RpcError> {
     let session = session(env, argument)?;
     match remote_target {
+        Some(target) if target.starts_with("ssh+docker://") => {
+            ssh_docker(target, &session).map(Endpoint::SshDocker)
+        }
         Some(target) if target.starts_with("docker://") => {
             let context = docker_context(env, platform)?;
             Ok(Endpoint::Docker(Docker {
@@ -313,7 +331,7 @@ fn check_target(target: &str) -> Result<(), RpcError> {
 /// One remote argument as a POSIX shell word: single-quoted, with every `'`
 /// closed and reopened (`o'clock` → `'o'\''clock'`). Applied to the session
 /// name, the only part of the remote command that varies.
-fn shell_quote(word: &str) -> String {
+pub(super) fn shell_quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 
@@ -365,6 +383,24 @@ fn control_options(_: Option<&Path>) -> Vec<OsString> {
     Vec::new()
 }
 
+/// Common non-interactive ssh options shared by [`Remote`] and `SshDocker`:
+/// `-T`, batch mode, connect timeout, keepalives, and optional Unix
+/// `ControlMaster=auto` sharing.
+pub(super) fn ssh_base_argv(control_dir: Option<&Path>) -> Vec<OsString> {
+    let mut argv = vec![OsString::from("-T")];
+    for option in [
+        "BatchMode=yes",
+        "ConnectTimeout=10",
+        "ServerAliveInterval=15",
+        "ServerAliveCountMax=4",
+    ] {
+        argv.push("-o".into());
+        argv.push(option.into());
+    }
+    argv.extend(control_options(control_dir));
+    argv
+}
+
 impl Remote {
     /// The remote command line ssh executes: `hc connect --session '<name>'`.
     /// The normalized session always goes on the command — including
@@ -385,17 +421,7 @@ impl Remote {
     /// leaves each open its own login; the user's ssh config may still
     /// share it.
     pub fn argv(&self, control_dir: Option<&Path>) -> Vec<OsString> {
-        let mut argv = vec![OsString::from("-T")];
-        for option in [
-            "BatchMode=yes",
-            "ConnectTimeout=10",
-            "ServerAliveInterval=15",
-            "ServerAliveCountMax=4",
-        ] {
-            argv.push("-o".into());
-            argv.push(option.into());
-        }
-        argv.extend(control_options(control_dir));
+        let mut argv = ssh_base_argv(control_dir);
         argv.push(self.target.clone().into());
         argv.push(self.line().into());
         argv

@@ -196,6 +196,21 @@ fn local_status(view: &View) -> ClientEndpointStatus {
     }
 }
 
+/// Degrades the primary endpoint's projected status out of `Online` to
+/// `Attention` when the endpoint's pinned `hello.core.id` has drifted.
+pub(crate) fn apply_primary_core_drift(projection: &mut Projection, drifted: bool) {
+    if !drifted {
+        return;
+    }
+    if let Some(primary) = projection
+        .endpoints
+        .iter_mut()
+        .find(|endpoint| endpoint.endpoint_id == ClientEndpointId::Local)
+    {
+        primary.status = ClientEndpointStatus::Attention;
+    }
+}
+
 /// The endpoint-owned recency map `aggregate_agent_rows` sorts on:
 /// each agent's observed status-change chronology (`state_change_seq`).
 fn recency_of(snapshot: &ClientShellSnapshot) -> std::collections::HashMap<String, u64> {

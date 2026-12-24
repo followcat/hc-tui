@@ -1,12 +1,13 @@
 # Runtime
 
 Start a local client with `hc-tui --session <name>`, or connect remotely with
-`hc-tui --remote <ssh-target> --session <name>` or
-`hc-tui --remote docker://[user@]<container> --session <name>`. The remote
-machine (or container's default `PATH`) needs `hc`. SSH targets use normal SSH
+`hc-tui --remote <ssh-target> --session <name>`,
+`hc-tui --remote docker://[user@]<container> --session <name>`, or
+`hc-tui --remote ssh+docker://[ssh_user@]ssh_host[:port]/[container_user@]<container> --session <name>`. The remote
+machine (or container's default `PATH`) needs `hc`. SSH and `ssh+docker://` targets use normal SSH
 configuration; `docker://` targets spawn non-TTY `docker exec -i` via the user's
 local `docker` CLI and active Docker context (no direct Docker Engine
-socket/TCP access from `hc-tui`, and no shell wrapper). hc-tui does not store
+socket/TCP access from `hc-tui`, and no shell wrapper), while `ssh+docker://` spawns `ssh` to run a single-layer `docker exec -i [-u <container_user>] <container> hc connect '--session=<session>'` on the remote host's POSIX login shell (scrubbing inherited local `DOCKER_HOST`, `DOCKER_CONTEXT`, `DOCKER_CONFIG`, `DOCKER_TLS_VERIFY`, and `DOCKER_CERT_PATH` so `SendEnv` cannot forward them, while pinning the first valid `hello.core.id` across all streams and failing closed with a persistent UI drift notice if a differing `core.id` answers). hc-tui does not store
 credentials. At steady state `--remote` owns three child processes (`ssh` or
 `docker exec`) per target: a dedicated plain-mode
 `events.subscribe` stream (`Subscription`); one shared framed RPC `Client`
@@ -20,12 +21,12 @@ opens, rebuilt once if it dies and closed with its last attach. Short-lived
 `ssh` or `docker exec` children overlap transiently while a reconnect or a graceful close
 replaces a wire; before `shared_rpc` the same wiring ran up to five children
 because refreshes, actions and seen writes each held their own connection.
-For SSH targets, all of these streams share one SSH login per target through hc-tui's own
+For SSH and `ssh+docker://` targets, all of these streams opportunistically share one SSH login per target through hc-tui's own
 control socket (`$XDG_RUNTIME_DIR/hc-tui-ssh`, typically
-`/run/user/*/hc-tui-ssh`, created private): the OpenSSH control-master
+`/run/user/*/hc-tui-ssh`, created private, falling back to independent SSH connections when no usable short control directory is available): the OpenSSH control-master
 daemon there persists for 10 minutes (`ControlPersist`) after the last
 stream ends — it belongs to OpenSSH, is reused by hc-tui's children, and is
-not itself an hc-tui child process. Docker targets have no shared login: each stream is its own `docker exec`.
+not itself an hc-tui child process. Local `docker://` targets have no shared login: each stream is its own `docker exec`.
 
 The default prefix is Ctrl+B. `q` detaches, `w` opens workspace
 navigation, `b` toggles the sidebar and `?` opens searchable keybind help.
@@ -335,7 +336,7 @@ The snapshot has `schema` (currently 1), `uptime_ms`, and four sections:
 - `panes.channels`: attach channels that are `live` (installed), `held`
   (reply received, install pending) and `dead` (closed by this client,
   waiting for the core's close).
-- `endpoints`: one entry, `index` 0, with `transport` `local`, `remote` or `docker`.
+- `endpoints`: one entry, `index` 0, with `transport` `local`, `remote`, `docker`, or `ssh+docker`.
 - `connections`: one entry per connection kind, each with its `endpoint`
   index and `protocol` id (`events.subscribe` for `subscription`, `json-rpc`
   for `shared_rpc`, `terminal.attach` for `attach_mux`). They carry `reads`,

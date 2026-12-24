@@ -20,7 +20,7 @@ use crate::client::call;
 use crate::client::error::{CallError, Error};
 use crate::client::{lock, pump, wire};
 use crate::codec::{Reader, Writer};
-use crate::endpoint::Endpoint;
+use crate::endpoint::{CorePin, Endpoint};
 use crate::hello::{Capabilities, HelloResult, feature};
 use crate::method;
 use crate::terminal::{AttachParams, AttachResult};
@@ -100,7 +100,7 @@ impl Conn {
         .map_err(|_| AttachError::Open(Error::Timeout("connect")))?
         .map_err(Error::Transport)?;
         let (reader, writer, guard) = conn.counted(stats).split();
-        let conn = Conn::negotiate(reader, writer, Some(guard)).await?;
+        let conn = Conn::negotiate(reader, writer, Some(guard), endpoint.core_pin()).await?;
         stats.connected();
         Ok(conn)
     }
@@ -122,6 +122,7 @@ impl Conn {
         mut reader: Reader<ReadHalf>,
         mut writer: Writer<WriteHalf>,
         guard: Option<Guard>,
+        core_pin: Option<&CorePin>,
     ) -> Result<Arc<Conn>, AttachError> {
         let hello = match tokio::time::timeout(
             super::super::HELLO_TIMEOUT,
@@ -143,6 +144,9 @@ impl Conn {
                 .await);
             }
         };
+        if let Err(err) = crate::client::verify_core_pin(core_pin, &hello.core.id) {
+            return Err(open_failed(AttachError::Open(err), reader, writer, guard).await);
+        }
         Ok(Conn::spawn(reader, writer, guard, hello))
     }
 

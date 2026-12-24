@@ -22,7 +22,8 @@
 #[path = "tmp.rs"]
 mod test_dir;
 
-pub use test_dir::TestDir;
+#[allow(unused_imports)]
+pub use test_dir::{TestDir, arm_ssh_control_dir_cleanup};
 
 use std::ffi::OsStr;
 use std::fs;

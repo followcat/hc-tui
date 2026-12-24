@@ -54,6 +54,7 @@ impl App {
                 .projections
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
+        crate::project::apply_primary_core_drift(&mut self.projection, self.core_drift.is_some());
         self.update_tab_status(Instant::now());
         self.update_window_title();
         // The reference's `apply_active_snapshot` copy arms: pane loss

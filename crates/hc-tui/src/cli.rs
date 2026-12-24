@@ -303,3 +303,7 @@ mod tests;
 #[cfg(test)]
 #[path = "cli_docker_tests.rs"]
 mod docker_tests;
+
+#[cfg(test)]
+#[path = "cli_ssh_docker_tests.rs"]
+mod ssh_docker_tests;

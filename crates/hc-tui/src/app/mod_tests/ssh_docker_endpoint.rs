@@ -1,0 +1,524 @@
+//! Client behavior and event-driven core-ID drift tests for
+//! `Endpoint::SshDocker`: branch-home suppression, remote clipboard image
+//! uploads, `{machine}` canonical expansion, pre-subscription latched drift,
+//! and idle `App::run` waking on RPC-only or attach-only core-ID mismatches.
+
+use std::ffi::OsString;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use hc_proto::client::{Attach, AttachError, Client, Error as ClientError};
+use hc_proto::endpoint::{Endpoint, Env, ssh_docker};
+use hc_proto::stats::ConnStats;
+use hc_proto::watch::Link;
+use hc_vt::{Action as KeyAction, Mods};
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+
+use super::branch_probe_support::{
+    Answers, HOME, METHODS, execs, local_branch, next_reply, publish, ran, serve,
+};
+use super::image_paste::{
+    PNG, core_id, ctrl_v, get_reply, operations, pending, png_image, press_key, settle, settle_read,
+};
+use super::waiting::waiting_app;
+use super::*;
+use crate::app::input::{MouseButton, MouseEventKind, MouseInput};
+use crate::chrome::snapshot::{ClientEndpointId, ClientEndpointStatus};
+use crate::cli_endpoint::apply_endpoint_app;
+use crate::config::FileLinkAction;
+use crate::test_support::TestDir;
+use crate::testcore;
+
+fn env_with(pairs: &[(&str, &str)]) -> Env {
+    pairs
+        .iter()
+        .map(|(k, v)| (OsString::from(k), OsString::from(v)))
+        .collect()
+}
+
+fn sd_ep(target: &str, session: &str) -> Endpoint {
+    Endpoint::SshDocker(ssh_docker(target, session).unwrap())
+}
+
+fn buffer_text(buf: &ratatui::buffer::Buffer) -> String {
+    let area = buf.area;
+    let mut out = String::new();
+    for y in area.y..area.y + area.height {
+        for x in area.x..area.x + area.width {
+            out.push_str(buf[(x, y)].symbol());
+        }
+        out.push('\n');
+    }
+    out
+}
+
+fn primary_status(app: &App) -> ClientEndpointStatus {
+    app.projection
+        .endpoints
+        .iter()
+        .find(|e| e.endpoint_id == ClientEndpointId::Local)
+        .expect("primary endpoint")
+        .status
+}
+
+#[tokio::test]
+async fn ssh_docker_endpoint_suppresses_branch_home_even_when_host_home_matches() {
+    let (mut app, rpc_rx) = waiting_app();
+    let (requests, mut recorded) = mpsc::channel(64);
+    let answers: Answers = Arc::new(|_| {
+        ran(
+            0,
+            false,
+            "/home/user\n/home/user/.git\n/home/user/.git\nmain\n",
+            "",
+        )
+    });
+    let serve = serve(rpc_rx, requests, METHODS, answers);
+
+    let ep = sd_ep("ssh+docker://alice@host-a:2222/dev-box", "default");
+    apply_endpoint_app(&mut app, &ep, &env_with(&[("HOME", HOME)]));
+
+    let mut home = crate::sidebar::fixture::term("t1");
+    home.cwd = HOME.into();
+    publish(&mut app, vec![home], &[]);
+    next_reply(&mut app).await;
+    assert_eq!(local_branch(&app).as_deref(), Some("main"));
+    let sent = execs(&mut recorded);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0]["on"], Value::Null);
+    assert_eq!(sent[0]["argv"][2], HOME);
+    serve.abort();
+}
+
+#[tokio::test]
+async fn ssh_docker_endpoint_uploads_clipboard_image_via_terminal_put() {
+    let mut app = app_with(&["t1"]);
+    pending(&mut app);
+    app.image_paste_reader = Arc::new(png_image);
+    apply_endpoint_app(
+        &mut app,
+        &sd_ep("ssh+docker://host-a/dev-box", "work"),
+        &env_with(&[]),
+    );
+    app.reconcile_published_view();
+
+    let mut rx = operations(&mut app);
+    core_id(&mut app, "core-fake-1");
+    let server = tokio::spawn(async move {
+        let mut core = rx.recv().await.unwrap();
+        core.read_hello().await;
+        core.answer_hello(true, &["terminal.get", "terminal.put"], &[])
+            .await;
+        let get = core.read_request().await;
+        assert_eq!(get["method"], "terminal.get");
+        core.reply(&get["id"], get_reply("t1", 0)).await;
+        let put = core.read_request().await;
+        assert_eq!(put["method"], "terminal.put");
+        assert_eq!(put["params"]["terminal"], "t1");
+        assert_eq!(
+            put["params"]["data"],
+            json!(crate::selection::base64_encode(PNG))
+        );
+        core.reply(&put["id"], json!({"path": "/tmp/remote-container.png"}))
+            .await;
+    });
+
+    press_key(&mut app, ctrl_v(KeyAction::Press));
+    assert_eq!(app.pane.input_backlog().0, 0);
+    settle_read(&mut app).await;
+    settle(&mut app).await;
+    server.await.unwrap();
+    assert_eq!(app.pane.input_backlog().0, 1);
+}
+
+#[tokio::test]
+async fn ssh_docker_endpoint_uploads_clipboard_image_via_put_chunks_when_advertised() {
+    let mut app = app_with(&["t1"]);
+    pending(&mut app);
+    app.image_paste_reader = Arc::new(png_image);
+    apply_endpoint_app(
+        &mut app,
+        &sd_ep("ssh+docker://alice@host-a/dev-box", "work"),
+        &env_with(&[]),
+    );
+    app.view.features = vec![hc_proto::hello::feature::PUT_CHUNKS.into()];
+    app.reconcile_published_view();
+
+    let mut rx = operations(&mut app);
+    core_id(&mut app, "core-fake-1");
+    let server = tokio::spawn(async move {
+        let mut core = rx.recv().await.unwrap();
+        core.read_hello().await;
+        core.answer_hello(
+            true,
+            &[
+                "terminal.get",
+                "terminal.put_begin",
+                "terminal.put_chunk",
+                "terminal.put_finish",
+            ],
+            &[hc_proto::hello::feature::PUT_CHUNKS],
+        )
+        .await;
+        let get = core.read_request().await;
+        assert_eq!(get["method"], "terminal.get");
+        core.reply(&get["id"], get_reply("t1", 0)).await;
+
+        let begin = core.read_request().await;
+        assert_eq!(begin["method"], "terminal.put_begin");
+        assert_eq!(begin["params"]["terminal"], "t1");
+        assert_eq!(begin["params"]["bytes"], json!(PNG.len()));
+        core.reply(&begin["id"], json!({})).await;
+
+        let chunk = core.read_request().await;
+        assert_eq!(chunk["method"], "terminal.put_chunk");
+        assert_eq!(
+            chunk["params"]["data"],
+            json!(crate::selection::base64_encode(PNG))
+        );
+        core.reply(&chunk["id"], json!({"bytes": PNG.len()})).await;
+
+        let finish = core.read_request().await;
+        assert_eq!(finish["method"], "terminal.put_finish");
+        core.reply(&finish["id"], json!({"path": "/tmp/chunked-sd.png"}))
+            .await;
+    });
+
+    press_key(&mut app, ctrl_v(KeyAction::Press));
+    settle_read(&mut app).await;
+    settle(&mut app).await;
+    server.await.unwrap();
+    assert_eq!(app.pane.input_backlog().0, 1);
+}
+
+#[tokio::test]
+async fn ssh_docker_endpoint_machine_placeholder_precedence_and_canonical_ipv6() {
+    let setup = |pane_id: &str, cwd: &str| {
+        let mut app = app();
+        let mut term = crate::sidebar::fixture::term(pane_id);
+        term.pid = Some(1);
+        term.created_ms = 1;
+        term.cwd = cwd.to_owned();
+        term.labels.insert("herdr.space".into(), "demo".into());
+        term.labels.insert("herdr.tab".into(), "main".into());
+        let mut view = View {
+            link: Link::Online,
+            rpc: Link::Online,
+            core: Some(hc_proto::hello::CoreInfo {
+                id: "core-fake-1".into(),
+                name: "fake-core".into(),
+                hostname: None,
+            }),
+            machines: Some(
+                crate::project::machine_of(pane_id)
+                    .map(|m| vec![crate::sidebar::fixture::machine(m, "online")])
+                    .unwrap_or_default(),
+            ),
+            ..Default::default()
+        };
+        view.inventory_mut().replace(1, vec![term]);
+        app.view = view;
+        app.shell.sidebar_start_collapsed = true;
+        app.shell_state.sidebar_collapsed = true;
+        app.focused = Some(pane_id.to_owned());
+        app.refresh_projection();
+        app.sync_target();
+        let mut vt = hc_vt::Vt::new(80, 10, 1024);
+        vt.feed(b"edit src/main.rs:9 ok");
+        app.pane.install_vt(vt);
+
+        apply_endpoint_app(
+            &mut app,
+            &sd_ep("ssh+docker://alice@[0:0::1]:2222/bob@dev-box", "work"),
+            &env_with(&[]),
+        );
+        app.shell.file_link_action = FileLinkAction::External;
+        app.shell.file_link_opener = vec![
+            "open-remote".into(),
+            "{machine}".into(),
+            "{path}:{line}".into(),
+        ];
+        let opened = Arc::new(Mutex::new(Vec::new()));
+        let hook = Arc::clone(&opened);
+        app.open_external = Arc::new(move |argv: &[String]| {
+            hook.lock().unwrap().push(argv.to_vec());
+            Ok(())
+        });
+
+        draw_to(&mut app, 100, 30);
+        let rect = app.hit_map.panes[0].inner_rect;
+        app.on_mouse(MouseInput {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            col: rect.x + 7,
+            row: rect.y,
+            mods: Mods::CTRL,
+            sgr_position: None,
+        });
+        opened.lock().unwrap().clone()
+    };
+
+    assert_eq!(
+        setup("t1", "/work/demo"),
+        vec![vec![
+            "open-remote".to_owned(),
+            "ssh+docker://alice@[::1]:2222/bob@dev-box".to_owned(),
+            "/work/demo/src/main.rs:9".to_owned(),
+        ]]
+    );
+    assert_eq!(
+        setup("host-b/t1", "/srv/demo"),
+        vec![vec![
+            "open-remote".to_owned(),
+            "host-b".to_owned(),
+            "/srv/demo/src/main.rs:9".to_owned(),
+        ]]
+    );
+}
+
+#[tokio::test]
+async fn ssh_docker_pre_subscription_latched_drift_surfaces_immediately_and_persists() {
+    let ep = sd_ep("ssh+docker://host-a/dev-box", "default");
+    let pin = ep.core_pin().unwrap();
+    pin.verify("core-1").unwrap();
+    assert!(pin.verify("core-2").is_err());
+
+    let mut app = app_with(&["t1"]);
+    app.view.link = Link::Online;
+    app.view.rpc = Link::Online;
+    app.reconcile_published_view();
+    assert_eq!(primary_status(&app), ClientEndpointStatus::Online);
+
+    // Wiring the endpoint after drift already latched must degrade status and
+    // render the persistent notice right away.
+    apply_endpoint_app(&mut app, &ep, &env_with(&[]));
+    assert_eq!(primary_status(&app), ClientEndpointStatus::Attention);
+
+    let first = buffer_text(draw_to(&mut app, 100, 30).buffer());
+    assert!(
+        first.contains("Remote core identity changed"),
+        "expected drift title in frame:\n{first}"
+    );
+    assert!(
+        first.contains("Restart hc-tui"),
+        "expected restart guidance in frame:\n{first}"
+    );
+
+    // Remains Attention + persistent notice across subsequent Online view
+    // updates and unrelated redraws.
+    app.reconcile_published_view();
+    assert_eq!(primary_status(&app), ClientEndpointStatus::Attention);
+    let second = buffer_text(draw_to(&mut app, 104, 30).buffer());
+    assert!(second.contains("Remote core identity changed"), "{second}");
+    assert!(second.contains("Restart hc-tui"), "{second}");
+}
+
+#[cfg(unix)]
+fn write_mismatch_script(dir: &TestDir, name: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let reply = serde_json::to_string(&json!({
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+            "generation": 1,
+            "version": "fake-core 0.0",
+            "framed": true,
+            "core": {"id": "core-drifted-2", "name": "other-core"},
+            "methods": ["hello", "rpc.discover", "terminal.attach", "terminal.list"],
+            "features": [],
+        },
+    }))
+    .unwrap();
+    let path = dir.join(name);
+    std::fs::write(
+        &path,
+        format!("#!/bin/sh\nIFS= read -r _hello\nprintf '%s\\n' '{reply}'\ncat >/dev/null\n"),
+    )
+    .unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+#[cfg(unix)]
+fn idle_online_app() -> (App, mpsc::Receiver<testcore::FakeCore>) {
+    let (sub_accepted, sub_rx) = mpsc::channel(4);
+    let (_rpc, sub) = testcore::openers(sub_accepted);
+    let (rpc_accepted, mut rpc_rx) = mpsc::channel(4);
+    let (rpc, _sub) = testcore::openers(rpc_accepted);
+    tokio::spawn(async move {
+        while let Some(mut core) = rpc_rx.recv().await {
+            core.read_hello().await;
+            tokio::spawn(testcore::serve_rpc(core));
+        }
+    });
+    let watcher = Watcher::with_openers(
+        rpc,
+        sub,
+        hc_proto::watch::WatchParams {
+            documents: Vec::new(),
+            traversal: Some(crate::project::agent_traversal),
+            ..hc_proto::watch::WatchParams::default()
+        },
+    );
+    let open: OpenAttach = Arc::new(|_params| {
+        Box::pin(async {
+            std::future::pending::<Result<hc_proto::client::Attach, hc_proto::client::AttachError>>(
+            )
+            .await
+        })
+    });
+    let config = crate::config::Config::default();
+    let live = config.live_keybinds();
+    let shell = crate::chrome::ClientShellConfig::from_config(
+        &config,
+        None,
+        None,
+        std::path::PathBuf::new(),
+    );
+    let app = App::new(watcher, open, live, shell, Arc::new(Probe::default()));
+    (app, sub_rx)
+}
+
+#[cfg(unix)]
+async fn assert_idle_online_app_wakes_on_independent_drift(trigger_attach: bool) {
+    crate::test_support::arm_ssh_control_dir_cleanup();
+    let scratch = TestDir::new("hc-tui-sd-drift");
+    let fake_ssh = write_mismatch_script(&scratch, "fake-ssh-mismatch");
+
+    let ep = sd_ep("ssh+docker://alice@host-a/dev-box", "default");
+    ep.core_pin().unwrap().verify("core-initial-1").unwrap();
+
+    let (mut app, mut sub_rx) = idle_online_app();
+    apply_endpoint_app(&mut app, &ep, &env_with(&[]));
+    let probe = Arc::clone(&app.probe);
+
+    // Serve ONE Online snapshot, then keep the subscription completely silent.
+    let (subscribed_tx, subscribed_rx) = tokio::sync::oneshot::channel::<()>();
+    let sub_task = tokio::spawn(async move {
+        let mut core = sub_rx.recv().await.unwrap();
+        core.serve_hello().await;
+        let req = core.read_message().await;
+        assert_eq!(req["method"], "events.subscribe");
+        let mut t1 = testcore::minimal_terminal();
+        t1["address"] = json!("t1");
+        t1["labels"] = json!({"herdr.space": "demo", "herdr.tab": "main"});
+        core.reply_line(&req["id"], json!({"seq": 1, "terminals": [t1]}))
+            .await;
+        let _ = subscribed_tx.send(());
+        // Stay alive and silent — no further watcher updates!
+        let _ = std::future::pending::<()>().await;
+    });
+
+    let (ui_tx, mut ui_rx) = mpsc::channel::<UiEvent>(16);
+    let (_rep_tx, mut rep_rx) = mpsc::channel::<crate::host::HostReply>(4);
+    let mut term = Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+
+    let ep_bg = ep.clone();
+    let probe_bg = Arc::clone(&probe);
+    let driver = async move {
+        // Wait for initial Online view to publish, draw, and go completely idle.
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let _ = subscribed_rx.await;
+            while probe_bg.draws.load(Ordering::Relaxed) < 1 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("initial online draw");
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        let draws_before = probe_bg.draws.load(Ordering::Relaxed);
+
+        // Trigger an independent mismatch on RPC or Attach with NO user input,
+        // NO watcher update, and NO forced draw.
+        if trigger_attach {
+            let params = hc_proto::terminal::AttachParams {
+                terminal: "t1".into(),
+                observe: true,
+                resize_notifications: true,
+                size_control: false,
+                quiet_human_release: false,
+                history: 0,
+                cols: 80,
+                rows: 24,
+                display: None,
+                resumed: false,
+                caller: None,
+            };
+            let err = Attach::connect(&ep_bg, Some(fake_ssh.as_os_str()), &params)
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(err, AttachError::Open(ClientError::CoreMismatch { .. })),
+                "expected CoreMismatch on attach, got {err:?}"
+            );
+        } else {
+            let stats = Arc::new(ConnStats::default());
+            let err = Client::connect_counted(&ep_bg, Some(fake_ssh.as_os_str()), &stats)
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(err, ClientError::CoreMismatch { .. }),
+                "expected CoreMismatch on RPC, got {err:?}"
+            );
+            assert_eq!(stats.snapshot().connects, 0);
+        }
+
+        // The idle App::run loop must wake via core_drift_rx and draw promptly.
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while probe_bg.draws.load(Ordering::Relaxed) <= draws_before {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("idle app should wake and redraw on core drift");
+
+        // Confirm no repeated spurious redraws occur after the drift draw.
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        let draws_after = probe_bg.draws.load(Ordering::Relaxed);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            probe_bg.draws.load(Ordering::Relaxed),
+            draws_after,
+            "core drift must disarm its select arm and not cause repeated redraws"
+        );
+
+        drop(ui_tx);
+    };
+
+    let (run_res, ()) = tokio::join!(app.run(&mut term, &mut ui_rx, &mut rep_rx), driver);
+    run_res.unwrap();
+    sub_task.abort();
+
+    // Verify both the rendered screen and projected primary endpoint status.
+    assert_eq!(primary_status(&app), ClientEndpointStatus::Attention);
+    let rendered = buffer_text(term.backend().buffer());
+    assert!(
+        rendered.contains("Remote core identity changed"),
+        "missing persistent drift title:\n{rendered}"
+    );
+    assert!(
+        rendered.contains("Restart hc-tui"),
+        "missing restart guidance:\n{rendered}"
+    );
+
+    // Verify both remain after an unrelated redraw.
+    let after_redraw = buffer_text(draw_to(&mut app, 104, 30).buffer());
+    assert_eq!(primary_status(&app), ClientEndpointStatus::Attention);
+    assert!(
+        after_redraw.contains("Remote core identity changed"),
+        "drift notice lost after unrelated redraw:\n{after_redraw}"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ssh_docker_idle_online_app_wakes_on_rpc_only_drift() {
+    assert_idle_online_app_wakes_on_independent_drift(false).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ssh_docker_idle_online_app_wakes_on_attach_only_drift() {
+    assert_idle_online_app_wakes_on_independent_drift(true).await;
+}

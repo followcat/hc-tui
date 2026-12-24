@@ -14,7 +14,7 @@ mod control;
 
 pub use child::{Closed, Guard};
 
-use crate::endpoint::{Docker, Endpoint, Remote};
+use crate::endpoint::{Docker, Endpoint, Remote, SshDocker};
 use child::PipeChild;
 use std::ffi::OsStr;
 use std::io;
@@ -63,6 +63,8 @@ pub enum ExitKind {
     Ssh,
     /// A `docker exec` child.
     DockerExec,
+    /// An `ssh … docker exec` child.
+    SshDocker,
 }
 
 impl std::fmt::Display for ExitKind {
@@ -70,6 +72,7 @@ impl std::fmt::Display for ExitKind {
         f.write_str(match self {
             ExitKind::Ssh => "ssh to",
             ExitKind::DockerExec => "docker exec on",
+            ExitKind::SshDocker => "ssh+docker on",
         })
     }
 }
@@ -145,6 +148,9 @@ pub async fn connect(
         Endpoint::Docker(docker) => {
             docker_exec(docker, program_override.unwrap_or(OsStr::new("docker"))).await
         }
+        Endpoint::SshDocker(sd) => {
+            ssh_docker(sd, program_override.unwrap_or(OsStr::new("ssh"))).await
+        }
     }
 }
 
@@ -179,6 +185,37 @@ async fn ssh(remote: &Remote, program: &OsStr) -> Result<Connection, Error> {
         read,
         write,
         backend: Backend::Child(Box::new(pipe), "ssh"),
+    })
+}
+
+/// Inherited local Docker CLI variables removed from `ssh+docker://` child
+/// processes so an OpenSSH `SendEnv` rule cannot leak local Docker settings
+/// onto the remote host.
+const SCRUBBED_DOCKER_ENV: &[&str] = &[
+    "DOCKER_HOST",
+    "DOCKER_CONTEXT",
+    "DOCKER_CONFIG",
+    "DOCKER_TLS_VERIFY",
+    "DOCKER_CERT_PATH",
+];
+
+/// Runs `ssh <target> "docker exec -i [-u <user>] <container> hc connect '--session=<session>'"`
+/// as an owned child sharing the same non-interactive hardening and
+/// opportunistic Unix `ControlMaster=auto` directory as [`ssh`].
+async fn ssh_docker(sd: &SshDocker, program: &OsStr) -> Result<Connection, Error> {
+    let control = control::control_dir();
+    let mut cmd = Command::new(program);
+    cmd.args(sd.argv(control.as_deref()));
+    disable_askpass(&mut cmd);
+    for var in SCRUBBED_DOCKER_ENV {
+        cmd.env_remove(var);
+    }
+    let (read, write, pipe) =
+        PipeChild::spawn(cmd, program, ExitKind::SshDocker, sd.exit_target())?;
+    Ok(Connection {
+        read,
+        write,
+        backend: Backend::Child(Box::new(pipe), "ssh+docker"),
     })
 }
 

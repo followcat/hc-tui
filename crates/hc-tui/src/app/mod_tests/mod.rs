@@ -91,6 +91,7 @@ mod sidebar_tab_rows_focus;
 mod sidebar_tab_rows_short;
 mod sidebar_tab_rows_worktree;
 mod size_notice_retarget;
+mod ssh_docker_endpoint;
 mod sync_output;
 mod update_card;
 mod update_source;

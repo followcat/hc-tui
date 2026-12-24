@@ -26,6 +26,26 @@ pub enum Error {
     Rpc(RpcError),
     /// The hello reply was not a response, or its result did not fit.
     Shape(String),
+    /// The endpoint's pinned `hello.core.id` changed on a later stream or reconnect.
+    CoreMismatch {
+        /// The `hello.core.id` pinned by the first valid handshake.
+        expected: String,
+        /// The differing `hello.core.id` presented by this peer.
+        actual: String,
+    },
+}
+
+pub(crate) fn verify_core_pin(
+    pin: Option<&crate::endpoint::CorePin>,
+    core_id: &str,
+) -> Result<(), Error> {
+    let Some(pin) = pin else { return Ok(()) };
+    pin.verify(core_id).map_err(|err| match err {
+        crate::endpoint::CorePinError::EmptyId => Error::Shape("hello core.id is empty".into()),
+        crate::endpoint::CorePinError::Mismatch { expected, actual } => {
+            Error::CoreMismatch { expected, actual }
+        }
+    })
 }
 
 impl fmt::Display for Error {
@@ -41,6 +61,10 @@ impl fmt::Display for Error {
             }
             Error::Rpc(e) => write!(f, "hello failed: {e}"),
             Error::Shape(what) => write!(f, "hello reply malformed: {what}"),
+            Error::CoreMismatch { expected, actual } => write!(
+                f,
+                "remote core identity changed (expected {expected:?}, got {actual:?}); restart hc-tui to connect to it"
+            ),
         }
     }
 }

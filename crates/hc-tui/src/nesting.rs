@@ -99,6 +99,16 @@ mod tests {
         assert!(check(&env_with(INSIDE), &docker).is_ok());
     }
 
+    /// `--remote ssh+docker://...` from a host `hc` pane connects into a remote container.
+    #[test]
+    fn allows_an_ssh_docker_endpoint() {
+        let ep = Endpoint::SshDocker(
+            hc_proto::endpoint::ssh_docker("ssh+docker://alice@host-a:2222/dev-box", "scratch")
+                .unwrap(),
+        );
+        assert!(check(&env_with(INSIDE), &ep).is_ok());
+    }
+
     /// The escape hatch for a deliberate nested client.
     #[test]
     fn override_variable_allows_nesting() {

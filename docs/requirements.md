@@ -50,6 +50,14 @@ Unofficial. Not affiliated with or endorsed by the Herdr project.
     context is pinned once at startup unless `DOCKER_HOST` is set; requiring `docker` on
     local `PATH`, an active Docker CLI daemon/context, and `hc` on the container's default `PATH`;
     with manual `hc server start` inside the container).
+  - **Docker over SSH (hc-tui only):** `hc-tui --remote ssh+docker://[ssh_user@]ssh_host[:port]/[container_user@]<container> [--session <s>]`
+    speaks the same JSON-RPC and framed attach streams by running single-layer
+    `docker exec -i [-u <container_user>] <container> hc connect '--session=<s>'` over `ssh`
+    with non-interactive hardening, opportunistic Unix `ControlMaster=auto` sharing (falling back
+    when no usable control directory fits), local `DOCKER_*` `SendEnv` scrubbing (without reading
+    local `DOCKER_CONTEXT` or `DOCKER_HOST`), and in-negotiation `hello.core.id` pinning that
+    fails closed on differing core IDs and surfaces a persistent UI drift notice (cloned state
+    sharing an identical `core.id` is outside core-ID detection).
   - Attach streams multiplex in framed mode on one shared `hc connect`: each attach gets its
     own channel, so a burst of attaches costs one transport and one `hello`. RPC and
     subscription streams keep their own connections.

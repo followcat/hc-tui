@@ -224,6 +224,7 @@ impl AttachConn {
                     Reader::new(parts.read),
                     Writer::new(parts.write),
                     parts.guard,
+                    None,
                 )
                 .await
             }

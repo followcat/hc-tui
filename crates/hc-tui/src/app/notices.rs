@@ -5,6 +5,12 @@ use super::App;
 use ratatui::{buffer::Buffer, layout::Rect};
 use std::time::{Duration, Instant};
 
+/// Persistent notice title shown when an `ssh+docker://` endpoint observes a
+/// differing `hello.core.id`.
+pub const CORE_DRIFT_TITLE: &str = "Remote core identity changed";
+/// Persistent notice body instructing the user to restart `hc-tui`.
+pub const CORE_DRIFT_BODY: &str = "The remote container or Docker context now answers as a different core. Restart hc-tui to connect to it.";
+
 pub(super) struct Notice {
     pub(super) title: String,
     pub(super) body: String,
@@ -116,6 +122,53 @@ impl App {
         false
     }
 
+    /// Wires an endpoint's shared [`CorePin`](hc_proto::endpoint::CorePin) into
+    /// the UI so any `hello.core.id` mismatch (already latched or arriving on
+    /// any stream) surfaces as a persistent notice and degrades the primary
+    /// endpoint status out of `Online`.
+    pub fn set_core_pin(&mut self, pin: Option<hc_proto::endpoint::CorePin>) {
+        let Some(pin) = pin else {
+            self.core_drift = None;
+            self.core_drift_rx = None;
+            return;
+        };
+        let rx = pin.subscribe_drift();
+        let latched = rx.borrow().clone();
+        if let Some(drift) = latched {
+            self.on_core_drift(drift);
+        } else {
+            self.core_drift_rx = Some(rx);
+        }
+    }
+
+    /// `pending()` while no pin receiver is armed; resolves once on the first
+    /// `CoreDrift` (or `None` if all senders dropped).
+    pub(super) async fn core_drift_event(
+        rx: &mut Option<tokio::sync::watch::Receiver<Option<hc_proto::endpoint::CoreDrift>>>,
+    ) -> Option<hc_proto::endpoint::CoreDrift> {
+        match rx {
+            Some(rx) => rx
+                .wait_for(Option::is_some)
+                .await
+                .ok()
+                .and_then(|slot| slot.clone()),
+            None => std::future::pending().await,
+        }
+    }
+
+    /// Latches the first observed core-ID drift, disarms the select arm so no
+    /// repeated wakeups occur, recomputes the primary endpoint projection, and
+    /// marks the screen dirty once.
+    pub(super) fn on_core_drift(&mut self, drift: hc_proto::endpoint::CoreDrift) {
+        self.core_drift_rx = None;
+        if self.core_drift.is_some() {
+            return;
+        }
+        self.core_drift = Some(drift);
+        self.refresh_projection();
+        self.sched.mark_dirty(Instant::now());
+    }
+
     /// Installs the one-shot `hc server start` report — `cli` calls it
     /// once terminal setup succeeded.
     pub fn set_core_start(&mut self, report: Option<crate::core_start::Report>) {
@@ -188,7 +241,9 @@ pub(super) fn render(app: &mut App, buffer: &mut Buffer, area: Rect, card_offset
         hc_proto::watch::Link::Stopped => Some("The inventory connection stopped".into()),
         _ => None,
     };
-    let notice = if let Some(notice) = app.notice.as_ref() {
+    let notice = if app.core_drift.is_some() {
+        Some((CORE_DRIFT_TITLE, CORE_DRIFT_BODY, false, false))
+    } else if let Some(notice) = app.notice.as_ref() {
         Some((
             notice.title.as_str(),
             notice.body.as_str(),

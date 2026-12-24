@@ -21,8 +21,10 @@ Options:
       --session <NAME>   Use session NAME (default: $HC_SESSION or \"default\")
       --remote <TARGET>  Connect to a remote or container core:
                          SSH (`ssh TARGET hc connect`, one shared login kept
-                         10 minutes) or Docker (`docker://[user@]<container>`
-                         via non-TTY `docker exec -i ... hc connect`)
+                         10 minutes), local Docker (`docker://[user@]<container>`
+                         via non-TTY `docker exec -i ... hc connect`), or remote
+                         Docker over SSH
+                         (`ssh+docker://[ssh_user@]ssh_host[:port]/[container_user@]<container>`)
   -h, --help             Print this help
   -V, --version          Print the version
       --skill            Print the Agent Skill manual for coding agents
@@ -104,27 +106,32 @@ pub(crate) fn apply_endpoint_shell(
         Endpoint::Docker(docker) => {
             shell.with_remote_endpoint(env, &docker.prefs_target(), &docker.session)
         }
+        Endpoint::SshDocker(sd) => {
+            shell.with_remote_endpoint(env, &sd.display_target(), &sd.session)
+        }
     }
 }
 
 /// Applies endpoint-derived client settings (branch home probing, remote image
-/// paste upload context, and `{machine}` opener target) to `app`.
+/// paste upload context, `{machine}` opener target, and core-identity pin) to
+/// `app`.
 pub(crate) fn apply_endpoint_app(app: &mut App, endpoint: &Endpoint, env: &Env) {
     // The branch probe's home rule: this client's own home, only when the
     // core runs on this machine (no lookup on the core's side).
     app.set_branch_home(match endpoint {
-        Endpoint::Remote(_) | Endpoint::Docker(_) => None,
+        Endpoint::Remote(_) | Endpoint::Docker(_) | Endpoint::SshDocker(_) => None,
         Endpoint::Local(_) => env
             .get(std::ffi::OsStr::new("HOME"))
             .and_then(|home| home.to_str())
             .map(str::to_owned),
     });
     // `endpoint_accepts_local_images` client arms: a `--remote`
-    // endpoint (SSH or Docker), or this client itself running inside an SSH session.
+    // endpoint (SSH, Docker, or ssh+docker), or this client itself running inside an SSH session.
     app.set_image_paste_context(
         endpoint.is_remote(),
         env.get(std::ffi::OsStr::new("SSH_CONNECTION")).is_some()
             || env.get(std::ffi::OsStr::new("SSH_TTY")).is_some(),
     );
     app.set_remote_core_target(endpoint.remote_target());
+    app.set_core_pin(endpoint.core_pin().cloned());
 }

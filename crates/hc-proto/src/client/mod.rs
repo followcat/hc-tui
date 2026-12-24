@@ -22,6 +22,7 @@ mod wire;
 #[doc(hidden)]
 pub use attach::ConnectParts;
 pub use attach::{Attach, AttachConn, AttachError, AttachGauges, CloseReason, Ended, Output};
+pub(crate) use error::verify_core_pin;
 pub use error::{CallError, Error};
 #[doc(hidden)]
 pub use shared_rpc::shared_rpc_with;
@@ -29,7 +30,7 @@ pub use shared_rpc::{shared_rpc, shared_rpc_counted};
 
 use crate::OpenRpcDocument;
 use crate::codec::{Reader, Writer};
-use crate::endpoint::Endpoint;
+use crate::endpoint::{CorePin, Endpoint};
 use crate::hello::{Capabilities, CoreInfo, HelloResult};
 use crate::transport::{self, Guard, ReadHalf, WriteHalf};
 use std::collections::BTreeSet;
@@ -153,7 +154,7 @@ impl Client {
             .map_err(|_| Error::Timeout("connect"))?
             .map_err(Error::Transport)?;
         let (reader, writer, guard) = conn.counted(stats).split();
-        let client = Client::negotiated(reader, writer, Some(guard)).await?;
+        let client = Client::negotiated(reader, writer, Some(guard), endpoint.core_pin()).await?;
         stats.connected();
         Ok(client)
     }
@@ -165,13 +166,14 @@ impl Client {
         write: WriteHalf,
         guard: Option<Guard>,
     ) -> Result<Client, Error> {
-        Client::negotiated(Reader::new(read), Writer::new(write), guard).await
+        Client::negotiated(Reader::new(read), Writer::new(write), guard, None).await
     }
 
     async fn negotiated(
         mut reader: Reader<ReadHalf>,
         mut writer: Writer<WriteHalf>,
         guard: Option<Guard>,
+        core_pin: Option<&CorePin>,
     ) -> Result<Client, Error> {
         let hello =
             match tokio::time::timeout(HELLO_TIMEOUT, wire::negotiate(&mut reader, &mut writer))
@@ -189,6 +191,9 @@ impl Client {
                     .await);
                 }
             };
+        if let Err(err) = verify_core_pin(core_pin, &hello.core.id) {
+            return Err(Client::hello_failed(err, reader, writer, guard).await);
+        }
         let client = Client::spawn(reader, writer, guard, hello);
         // Discovery is optional enrichment: it never blocks `open`, its own
         // call is bounded by DISCOVERY_TIMEOUT, and the task captures wire

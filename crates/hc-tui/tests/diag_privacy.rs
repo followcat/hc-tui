@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use hc_proto::client::AttachConn;
-use hc_proto::endpoint::{Endpoint, docker, remote};
+use hc_proto::endpoint::{Endpoint, docker, remote, ssh_docker};
 use hc_proto::stats::ConnStats;
 use hc_proto::watch::{OpenRpc, WatchParams, Watcher};
 use hc_tui::app::{App, Probe, UiEvent};
@@ -149,5 +149,33 @@ async fn a_snapshot_of_a_run_with_fixture_secrets_holds_none_of_them() {
     assert_eq!(
         docker_snap["endpoints"],
         json!([{"index": 0, "transport": "docker"}])
+    );
+
+    let sd_ep = Endpoint::SshDocker(
+        ssh_docker("ssh+docker://alice@host-a:2222/bob@dev-box", "acme-shop").unwrap(),
+    );
+    let sd_sources = Sources::new(
+        Arc::clone(&probe),
+        &sd_ep,
+        Arc::new(ConnStats::default()),
+        Arc::new(ConnStats::default()),
+        AttachConn::new(sd_ep.clone(), None),
+    );
+    let sd_path = dir.join("ssh-docker-snap.json");
+    Diag::new(sd_path.clone(), sd_sources).write().unwrap();
+    let sd_text = std::fs::read_to_string(&sd_path).unwrap();
+    for secret in SECRETS
+        .into_iter()
+        .chain(["2222", "bob", "dev-box", "ssh+docker://"])
+    {
+        assert!(
+            !sd_text.contains(secret),
+            "ssh+docker snapshot holds {secret:?}: {sd_text}"
+        );
+    }
+    let sd_snap: Value = serde_json::from_str(&sd_text).unwrap();
+    assert_eq!(
+        sd_snap["endpoints"],
+        json!([{"index": 0, "transport": "ssh+docker"}])
     );
 }

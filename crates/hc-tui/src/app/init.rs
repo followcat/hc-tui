@@ -116,6 +116,8 @@ impl App {
         pane.set_attach_history(shell.attach_history_lines);
         App {
             notice: None,
+            core_drift: None,
+            core_drift_rx: None,
             core_start: None,
             update_check: None,
             update_latest: None,

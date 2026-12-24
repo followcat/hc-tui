@@ -44,6 +44,7 @@ impl Attach {
             crate::codec::Reader::new(read),
             crate::codec::Writer::new(write),
             guard,
+            None,
         )
         .await?;
         match conn.attach(params).await {

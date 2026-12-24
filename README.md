@@ -143,7 +143,7 @@ See [docs/install.md](docs/install.md) for checksum tools, package-manager safeg
       <p>Attach from multiple devices, containers, and SSH hosts simultaneously with zero extra wrappers.</p>
       <ul>
         <li><strong>Multi-client sessions out of the box:</strong> each attached client keeps independent focus while sharing spaces, tabs, splits, and zoom, using ordered <code>SIZE_CONTROL</code> / <code>FACTS.size</code> passive PTY sizing so viewing or resizing on one device never steals terminal geometry or triggers redraw churn until you type or click.</li>
-        <li><strong>Plain SSH, Docker &amp; <code>Ctrl+V</code> image paste:</strong> attach over SSH (<code>--remote host-a</code>, reusing <code>~/.ssh/config</code> &amp; a 10m control socket) or inside a container (<code>--remote docker://[user@]&lt;container&gt;</code>); <code>Ctrl+V</code> uploads local clipboard images via <code>put_chunks</code> (<code>Ctrl+Shift+V</code> stays text paste).</li>
+        <li><strong>Plain SSH, Docker &amp; <code>Ctrl+V</code> image paste:</strong> attach over SSH (<code>--remote host-a</code>, reusing <code>~/.ssh/config</code> &amp; a 10m control socket), inside a local container (<code>--remote docker://[user@]&lt;container&gt;</code>), or inside a container on an SSH host (<code>--remote ssh+docker://[ssh_user@]ssh_host[:port]/[container_user@]&lt;container&gt;</code>); <code>Ctrl+V</code> uploads local clipboard images via <code>put_chunks</code> (<code>Ctrl+Shift+V</code> stays text paste).</li>
         <li><strong>Git worktrees &amp; Machines (<code>Ctrl+B m</code>):</strong> live branch &amp; upstream (<code>↑N ↓M</code>), nested linked worktrees (distinguishing submodules cleanly), New/Open/safe Delete overlays, and SSH + peer-to-peer <code>network</code> machine states (<code>enter connect</code>, <code>! needs login</code>, <code>--hidden</code> hiding) — even on official <code>hc</code>.</li>
       </ul>
     </td>
@@ -223,11 +223,13 @@ See [docs/install.md](docs/install.md) for checksum tools, package-manager safeg
 ## Usage
 
 ```sh
-hc-tui                                          # default local session (auto-starts hc)
+hc-tui                                                        # default local session (auto-starts hc)
 hc-tui --session work
-hc-tui --remote host-a --session work           # attach over plain SSH
-hc-tui --remote docker://dev-box --session work # attach inside a Docker container
-hc-tui --skill                                  # print the coding-agent manual
+hc-tui --remote host-a --session work                         # attach over plain SSH
+hc-tui --remote docker://dev-box --session work               # attach inside a local Docker container
+hc-tui --remote ssh+docker://alice@host-a/dev-box             # attach inside a Docker container over SSH
+hc-tui --remote 'ssh+docker://alice@[::1]:2222/dev-box'       # quote bracketed IPv6 targets in shells
+hc-tui --skill                                                # print the coding-agent manual
 ```
 
 > [!TIP]

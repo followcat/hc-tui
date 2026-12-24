@@ -1,0 +1,507 @@
+//! SSH-tunneled Docker exec endpoint parsing, allowlist validation, argv,
+//! CorePin, and real POSIX shell unquoting tests.
+
+#[cfg(unix)]
+#[path = "common/tmp.rs"]
+mod tmp;
+
+use hc_proto::endpoint::{CoreDrift, CorePinError, Endpoint, Env, Platform, resolve, ssh_docker};
+use std::ffi::{OsStr, OsString};
+use std::io;
+use std::path::{Path, PathBuf};
+
+#[derive(Default)]
+struct NoPlatform;
+
+impl Platform for NoPlatform {
+    fn run_user_dir(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn read_file(&self, _path: &Path) -> io::Result<String> {
+        Err(io::Error::from(io::ErrorKind::NotFound))
+    }
+}
+
+struct PanicPlatform;
+
+impl Platform for PanicPlatform {
+    fn run_user_dir(&self) -> Option<PathBuf> {
+        panic!("ssh+docker resolution must not consult run_user_dir")
+    }
+
+    fn read_file(&self, path: &Path) -> io::Result<String> {
+        panic!(
+            "ssh+docker resolution must not read local files: {}",
+            path.display()
+        )
+    }
+}
+
+fn mk_env(pairs: &[(&str, &str)]) -> Env {
+    pairs
+        .iter()
+        .map(|(k, v)| (OsString::from(k), OsString::from(v)))
+        .collect()
+}
+
+#[test]
+fn resolves_basic_alias_and_default_session() {
+    let env = mk_env(&[]);
+    let ep = resolve(&env, None, Some("ssh+docker://host-a/dev-box"), &NoPlatform).unwrap();
+    let Endpoint::SshDocker(sd) = &ep else {
+        panic!("expected ssh+docker endpoint, got {ep:?}");
+    };
+    assert_eq!(sd.ssh_user, None);
+    assert_eq!(sd.ssh_host, "host-a");
+    assert_eq!(sd.ssh_port, None);
+    assert_eq!(sd.container_user, None);
+    assert_eq!(sd.container, "dev-box");
+    assert_eq!(sd.session, "default");
+    assert_eq!(sd.display_target(), "ssh+docker://host-a/dev-box");
+    assert_eq!(sd.exit_target(), "host-a/dev-box");
+    assert_eq!(
+        sd.line(),
+        "docker exec -i dev-box hc connect '--session=default'"
+    );
+    assert!(ep.is_remote());
+    assert_eq!(
+        ep.remote_target().as_deref(),
+        Some("ssh+docker://host-a/dev-box")
+    );
+    assert_eq!(ep.diag_transport(), "ssh+docker");
+    assert!(ep.core_pin().is_some());
+}
+
+#[test]
+fn resolves_full_target_ipv4_and_ipv6_canonicalization() {
+    let env = mk_env(&[]);
+
+    let full = resolve(
+        &env,
+        Some(OsStr::new("work")),
+        Some("ssh+docker://alice@host-a:2222/1000:1000@dev-box"),
+        &NoPlatform,
+    )
+    .unwrap();
+    let Endpoint::SshDocker(sd) = full else {
+        panic!("expected ssh+docker");
+    };
+    assert_eq!(sd.ssh_user.as_deref(), Some("alice"));
+    assert_eq!(sd.ssh_host, "host-a");
+    assert_eq!(sd.ssh_port, Some(2222));
+    assert_eq!(sd.container_user.as_deref(), Some("1000:1000"));
+    assert_eq!(sd.container, "dev-box");
+    assert_eq!(sd.session, "work");
+    assert_eq!(
+        sd.display_target(),
+        "ssh+docker://alice@host-a:2222/1000:1000@dev-box"
+    );
+    assert_eq!(sd.exit_target(), "alice@host-a:2222/dev-box");
+    assert_eq!(
+        sd.line(),
+        "docker exec -i -u 1000:1000 dev-box hc connect '--session=work'"
+    );
+
+    // Valid IPv4 and numeric alias (without dots) and underscore/dot SSH user.
+    let v4 = ssh_docker("ssh+docker://_ops.1-a@127.0.0.1:22/bob@0123abcd", "default").unwrap();
+    assert_eq!(v4.ssh_host, "127.0.0.1");
+    assert_eq!(v4.ssh_port, Some(22));
+    assert_eq!(
+        v4.display_target(),
+        "ssh+docker://_ops.1-a@127.0.0.1:22/bob@0123abcd"
+    );
+
+    let numeric_alias = ssh_docker("ssh+docker://123/dev-box", "default").unwrap();
+    assert_eq!(numeric_alias.ssh_host, "123");
+
+    // Equivalent bracketed IPv6 spellings canonicalize identically.
+    let v6_long = ssh_docker("ssh+docker://alice@[0:0::1]:2222/dev-box", "default").unwrap();
+    let v6_short = ssh_docker("ssh+docker://alice@[::1]:2222/dev-box", "default").unwrap();
+    assert_eq!(v6_long, v6_short);
+    assert_eq!(v6_long.ssh_host, "::1");
+    assert_eq!(
+        v6_long.display_target(),
+        "ssh+docker://alice@[::1]:2222/dev-box"
+    );
+    assert_eq!(v6_long.exit_target(), "alice@[::1]:2222/dev-box");
+
+    let v6_plain = ssh_docker("ssh+docker://[2001:0db8::0001]/dev-box", "default").unwrap();
+    assert_eq!(v6_plain.ssh_host, "2001:db8::1");
+    assert_eq!(
+        v6_plain.display_target(),
+        "ssh+docker://[2001:db8::1]/dev-box"
+    );
+}
+
+#[test]
+fn session_precedence_and_local_docker_env_isolation() {
+    // Invalid local DOCKER_CONTEXT / DOCKER_HOST / config must never be read.
+    let env = mk_env(&[
+        ("HC_SOCKET", "/tmp/ignored.sock"),
+        ("XDG_RUNTIME_DIR", "/tmp/ignored-runtime"),
+        ("DOCKER_CONTEXT", "bad context!! ; rm -rf"),
+        ("DOCKER_HOST", "ssh://broken-host"),
+        ("DOCKER_CONFIG", "/nonexistent/docker-config"),
+        ("DOCKER_TLS_VERIFY", "1"),
+        ("DOCKER_CERT_PATH", "/nonexistent/certs"),
+        ("HC_SESSION", "env-work"),
+    ]);
+
+    let Endpoint::SshDocker(from_env) = resolve(
+        &env,
+        None,
+        Some("ssh+docker://host-a/dev-box"),
+        &PanicPlatform,
+    )
+    .unwrap() else {
+        panic!("expected ssh+docker");
+    };
+    assert_eq!(from_env.session, "env-work");
+
+    let Endpoint::SshDocker(from_arg) = resolve(
+        &env,
+        Some(OsStr::new("cli-work")),
+        Some("ssh+docker://host-a/dev-box"),
+        &PanicPlatform,
+    )
+    .unwrap() else {
+        panic!("expected ssh+docker");
+    };
+    assert_eq!(from_arg.session, "cli-work");
+
+    let empty_env = mk_env(&[("HC_SESSION", "   ")]);
+    let Endpoint::SshDocker(defaulted) = resolve(
+        &empty_env,
+        None,
+        Some("ssh+docker://host-a/dev-box"),
+        &PanicPlatform,
+    )
+    .unwrap() else {
+        panic!("expected ssh+docker");
+    };
+    assert_eq!(defaulted.session, "default");
+}
+
+#[test]
+fn argv_formats_control_master_fallback_port_and_unbracketed_ipv6() {
+    let sd = ssh_docker("ssh+docker://alice@[0:0::1]:2222/bob@dev-box", "work").unwrap();
+
+    // Without control dir: no ControlMaster/ControlPath/ControlPersist.
+    let no_ctrl: Vec<String> = sd
+        .argv(None)
+        .into_iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        no_ctrl,
+        [
+            "-T",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=4",
+            "-p",
+            "2222",
+            "alice@::1",
+            "docker exec -i -u bob dev-box hc connect '--session=work'",
+        ]
+    );
+
+    // Overlong control dir falls back cleanly without control options.
+    let long_dir = PathBuf::from(format!("/{}", "a".repeat(80)));
+    assert_eq!(sd.argv(Some(&long_dir)), sd.argv(None));
+
+    // Usable short control dir on Unix includes ControlMaster options.
+    #[cfg(unix)]
+    {
+        let ctrl_dir = Path::new("/tmp/hc-ctrl");
+        let with_ctrl: Vec<String> = sd
+            .argv(Some(ctrl_dir))
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            with_ctrl,
+            [
+                "-T",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=10",
+                "-o",
+                "ServerAliveInterval=15",
+                "-o",
+                "ServerAliveCountMax=4",
+                "-o",
+                "ControlMaster=auto",
+                "-o",
+                "ControlPath=/tmp/hc-ctrl/%C",
+                "-o",
+                "ControlPersist=600",
+                "-p",
+                "2222",
+                "alice@::1",
+                "docker exec -i -u bob dev-box hc connect '--session=work'",
+            ]
+        );
+    }
+
+    // Without port or ssh_user, -p is omitted and IPv6 destination has no brackets.
+    let plain_v6 = ssh_docker("ssh+docker://[::1]/dev-box", "default").unwrap();
+    let argv: Vec<String> = plain_v6
+        .argv(None)
+        .into_iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    assert!(!argv.contains(&"-p".to_string()));
+    assert_eq!(argv[argv.len() - 2], "::1");
+}
+
+#[test]
+fn rejects_malformed_and_hostile_targets_with_usage_error() {
+    let env = mk_env(&[]);
+    let bad_targets = [
+        // Missing / or extra / or empty segments
+        "ssh+docker://",
+        "ssh+docker://host-a",
+        "ssh+docker://host-a/",
+        "ssh+docker:///dev-box",
+        "ssh+docker://host-a/a/b",
+        "ssh+docker://host-a/dev-box/",
+        // Bad SSH user
+        "ssh+docker://@host-a/dev-box",
+        "ssh+docker://-alice@host-a/dev-box",
+        "ssh+docker://.alice@host-a/dev-box",
+        "ssh+docker://a@b@host-a/dev-box",
+        "ssh+docker://al;ice@host-a/dev-box",
+        "ssh+docker://al%h@host-a/dev-box",
+        "ssh+docker://al$x@host-a/dev-box",
+        // Bad SSH host / punctuation / options / percent / query / fragment
+        "ssh+docker://-oProxyCommand=x/dev-box",
+        "ssh+docker://-host/dev-box",
+        "ssh+docker://.host/dev-box",
+        "ssh+docker://_host/dev-box",
+        "ssh+docker://host;id/dev-box",
+        "ssh+docker://host%h/dev-box",
+        "ssh+docker://host%20a/dev-box",
+        "ssh+docker://host$x/dev-box",
+        "ssh+docker://host*/dev-box",
+        "ssh+docker://host?user=bob/dev-box",
+        "ssh+docker://host#frag/dev-box",
+        "ssh+docker://host a/dev-box",
+        "ssh+docker://host\ta/dev-box",
+        "ssh+docker://host\na/dev-box",
+        "ssh+docker://host\x00a/dev-box",
+        // Malformed dotted-numeric IPv4
+        "ssh+docker://999.1.1.1/dev-box",
+        "ssh+docker://1.2.3.4.5/dev-box",
+        "ssh+docker://1..2/dev-box",
+        "ssh+docker://1.2.3/dev-box",
+        "ssh+docker://01.2.3.4/dev-box",
+        "ssh+docker://1.2.3.4./dev-box",
+        // Unmatched/stray brackets, unbracketed IPv6, scoped IPv6
+        "ssh+docker://[::1/dev-box",
+        "ssh+docker://::1]/dev-box",
+        "ssh+docker://::1/dev-box",
+        "ssh+docker://fe80::1/dev-box",
+        "ssh+docker://[fe80::1%eth0]/dev-box",
+        "ssh+docker://[fe80::1%25eth0]/dev-box",
+        "ssh+docker://[]/dev-box",
+        "ssh+docker://[host-a]/dev-box",
+        "ssh+docker://[::1]extra/dev-box",
+        "ssh+docker://ho[st]/dev-box",
+        "ssh+docker://[[::1]]/dev-box",
+        // Bad ports
+        "ssh+docker://host-a:/dev-box",
+        "ssh+docker://host-a:0/dev-box",
+        "ssh+docker://host-a:022/dev-box",
+        "ssh+docker://host-a:65536/dev-box",
+        "ssh+docker://host-a:99999/dev-box",
+        "ssh+docker://host-a:-22/dev-box",
+        "ssh+docker://host-a:+22/dev-box",
+        "ssh+docker://host-a:ssh/dev-box",
+        "ssh+docker://host-a:22:22/dev-box",
+        "ssh+docker://[::1]:0/dev-box",
+        "ssh+docker://[::1]:022/dev-box",
+        "ssh+docker://[::1]:65536/dev-box",
+        // Bad Docker part
+        "ssh+docker://host-a/@dev-box",
+        "ssh+docker://host-a/bob@",
+        "ssh+docker://host-a/-dev-box",
+        "ssh+docker://host-a/_dev-box",
+        "ssh+docker://host-a/.dev-box",
+        "ssh+docker://host-a/dev:box",
+        "ssh+docker://host-a/dev%20box",
+        "ssh+docker://host-a/dev;id",
+        "ssh+docker://host-a/dev$x",
+        "ssh+docker://host-a/dev*",
+        "ssh+docker://host-a/-u@dev-box",
+        "ssh+docker://host-a/1000:@dev-box",
+        "ssh+docker://host-a/:1000@dev-box",
+        "ssh+docker://host-a/1:2:3@dev-box",
+        "ssh+docker://host-a/a@b@dev-box",
+        "ssh+docker://host-a/dev-box?x=1",
+        "ssh+docker://host-a/dev-box#x",
+    ];
+
+    for bad in bad_targets {
+        let err = resolve(&env, None, Some(bad), &NoPlatform).unwrap_err();
+        assert_eq!(err.kind(), Some("usage"), "{bad:?} -> {err}");
+        assert!(
+            err.hint()
+                .unwrap_or_default()
+                .contains("ssh+docker://[ssh_user@]ssh_host[:port]/[container_user@]<container>"),
+            "{bad:?} hint missing expected syntax: {:?}",
+            err.hint()
+        );
+    }
+
+    // Wrong scheme passed directly to ssh_docker()
+    assert_eq!(
+        ssh_docker("docker://dev-box", "default")
+            .unwrap_err()
+            .kind(),
+        Some("usage")
+    );
+}
+
+#[test]
+fn core_pin_verifies_latches_drift_and_is_ignored_by_partial_eq() {
+    let a = ssh_docker("ssh+docker://host-a/dev-box", "default").unwrap();
+    let b = ssh_docker("ssh+docker://host-a/dev-box", "default").unwrap();
+    let a_clone = a.clone();
+
+    // Empty / whitespace core.id is rejected without pinning or drifting.
+    assert_eq!(a.core_pin().verify(""), Err(CorePinError::EmptyId));
+    assert_eq!(a.core_pin().verify("   \t\n "), Err(CorePinError::EmptyId));
+    assert_eq!(a.core_pin().pinned(), None);
+    assert_eq!(a.core_pin().drifted(), None);
+
+    // First valid non-empty ID pins atomically.
+    let rx = a_clone.core_pin().subscribe_drift();
+    assert_eq!(a.core_pin().verify("core-1"), Ok(()));
+    assert_eq!(a_clone.core_pin().pinned().as_deref(), Some("core-1"));
+    assert_eq!(a_clone.core_pin().verify("core-1"), Ok(()));
+    assert!(rx.borrow().is_none());
+
+    // PartialEq ignores pin state.
+    assert_eq!(a, b);
+
+    // Differing core.id latches the first CoreDrift and notifies subscribers.
+    assert_eq!(
+        a_clone.core_pin().verify("core-2"),
+        Err(CorePinError::Mismatch {
+            expected: "core-1".into(),
+            actual: "core-2".into(),
+        })
+    );
+    let expected_drift = CoreDrift {
+        expected: "core-1".into(),
+        actual: "core-2".into(),
+    };
+    assert_eq!(a.core_pin().drifted(), Some(expected_drift.clone()));
+    assert_eq!(*rx.borrow(), Some(expected_drift.clone()));
+
+    // A third differing ID still fails, while preserving the first latched drift.
+    assert_eq!(
+        a.core_pin().verify("core-3"),
+        Err(CorePinError::Mismatch {
+            expected: "core-1".into(),
+            actual: "core-3".into(),
+        })
+    );
+    assert_eq!(a.core_pin().drifted(), Some(expected_drift));
+    assert_eq!(a, b);
+}
+
+#[cfg(unix)]
+#[test]
+fn line_unquotes_intact_under_real_posix_shells() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
+    let tmp = tmp::TestDir::new("hct-sd-sh");
+
+    // Stub `docker` that prints each argument on its own NUL-terminated record
+    // and never runs any subcommand.
+    let stub = tmp.join("docker");
+    std::fs::write(
+        &stub,
+        "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\0' \"$a\"; done\n",
+    )
+    .unwrap();
+    let mut perms = std::fs::metadata(&stub).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&stub, perms).unwrap();
+
+    let marker = tmp.join("pwned");
+    let shells: Vec<&str> = ["/bin/sh", "bash"]
+        .into_iter()
+        .filter(|sh| Command::new(sh).arg("-c").arg("true").status().is_ok())
+        .collect();
+    assert!(shells.contains(&"/bin/sh"), "/bin/sh must be available");
+
+    let sessions = [
+        "default",
+        "my work",
+        "o'clock",
+        "a$(touch pwned)",
+        "a;touch pwned",
+        "-work",
+        "--help",
+        "quote'and$var;end",
+    ];
+
+    let path_env = format!(
+        "{}:{}",
+        tmp.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+
+    for sh in shells {
+        for session in sessions {
+            let sd = ssh_docker("ssh+docker://alice@host-a/bob@dev-box", session).unwrap();
+            let output = Command::new(sh)
+                .arg("-c")
+                .arg(sd.line())
+                .current_dir(tmp.path())
+                .env("PATH", &path_env)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{sh} failed for session {session:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(
+                !marker.exists(),
+                "{sh} executed injected command for session {session:?}"
+            );
+            let got: Vec<String> = output
+                .stdout
+                .split(|&b| b == 0)
+                .filter(|s| !s.is_empty())
+                .map(|s| String::from_utf8(s.to_vec()).unwrap())
+                .collect();
+            assert_eq!(
+                got,
+                vec![
+                    "exec",
+                    "-i",
+                    "-u",
+                    "bob",
+                    "dev-box",
+                    "hc",
+                    "connect",
+                    &format!("--session={session}"),
+                ],
+                "shell={sh} session={session:?}"
+            );
+        }
+    }
+}

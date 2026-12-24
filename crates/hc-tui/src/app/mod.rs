@@ -160,6 +160,11 @@ type KeyLeases = key_leases::InputLeaseTable<u8, key_routing::Context, u64>;
 /// The whole application.
 pub struct App {
     notice: Option<notices::Notice>,
+    /// Latched remote `hello.core.id` drift for an `ssh+docker://` endpoint;
+    /// persists until restart and degrades the primary endpoint out of `Online`.
+    core_drift: Option<hc_proto::endpoint::CoreDrift>,
+    /// Event-driven watch receiver armed until the first `CoreDrift` fires.
+    core_drift_rx: Option<tokio::sync::watch::Receiver<Option<hc_proto::endpoint::CoreDrift>>>,
     /// The one-shot `hc server start` report — `Some` until it lands.
     core_start: Option<crate::core_start::Report>,
     update_check: Option<crate::update_check::Report>,

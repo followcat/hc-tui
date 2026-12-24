@@ -125,3 +125,38 @@ pub fn create_private_state_dir(root: &Path, session: &str) -> io::Result<PathBu
     create_private_dir(&session_dir)?;
     Ok(session_dir)
 }
+
+#[cfg(unix)]
+static CLEANUP_SSH_CONTROL_DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+
+/// Arms process-exit cleanup for the fallback `$TMPDIR/hc-tui-ssh-<uid>`
+/// directory when `XDG_RUNTIME_DIR` is unset and the directory did not exist
+/// before this test binary ran. Uses `remove_dir` (empty directory only) so a
+/// pre-existing or socket-bearing user directory is never harmed.
+#[cfg(unix)]
+pub fn arm_ssh_control_dir_cleanup() {
+    CLEANUP_SSH_CONTROL_DIR.get_or_init(|| {
+        if std::env::var_os("XDG_RUNTIME_DIR").is_some_and(|v| !v.is_empty()) {
+            return None;
+        }
+        #[cfg(target_os = "macos")]
+        let parent = PathBuf::from("/tmp");
+        #[cfg(not(target_os = "macos"))]
+        let parent = std::env::temp_dir();
+        let dir = parent.join(format!("hc-tui-ssh-{}", unsafe { libc::getuid() }));
+        if dir.exists() {
+            return None;
+        }
+        unsafe {
+            libc::atexit(remove_fallback_ssh_control_dir);
+        }
+        Some(dir)
+    });
+}
+
+#[cfg(unix)]
+extern "C" fn remove_fallback_ssh_control_dir() {
+    if let Some(Some(dir)) = CLEANUP_SSH_CONTROL_DIR.get() {
+        let _ = fs::remove_dir(dir);
+    }
+}

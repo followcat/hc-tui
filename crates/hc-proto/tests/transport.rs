@@ -40,6 +40,7 @@ impl Scratch {
 fn fixtures() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
+        tmp::arm_ssh_control_dir_cleanup();
         let dir = fixture_dir();
         std::fs::create_dir_all(&dir).unwrap();
         for (name, body) in SCRIPTS {

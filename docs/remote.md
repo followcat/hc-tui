@@ -9,7 +9,7 @@ hc-tui --remote host-a              # the default session on host-a
 hc-tui --remote host-a --session work
 ```
 
-`--remote` takes anything your `ssh` accepts, such as a host alias from `~/.ssh/config` or `user@host`. hc-tui runs
+`--remote` reserves the `docker://` and `ssh+docker://` prefixes for container targets; any other value is passed straight to `ssh`, such as a host alias from `~/.ssh/config`, `user@host`, or `ssh://…`. hc-tui runs
 `ssh <target> hc connect --session <s>`, so `hc` has to be on the remote machine's non-interactive `PATH`. Check with
 `ssh host-a hc -V`.
 
@@ -59,6 +59,31 @@ Requirements and behavior:
   the container bind-mounts that same host core's Unix socket, `hc-tui` cannot detect the loop from
   `HC_TERMINAL_SOCKET` alone. Detach from the outer client first (`Ctrl+B q`), or use a separate `--session` / socket
   inside the container.
+
+## `hc-tui --remote ssh+docker://` (Docker containers over SSH, hc-tui only)
+
+```sh
+hc-tui --remote ssh+docker://host-a/dev-box
+hc-tui --remote ssh+docker://alice@host-a:2222/1000:1000@dev-box --session work
+hc-tui --remote 'ssh+docker://alice@[::1]:2222/dev-box'
+```
+
+Quote bracketed IPv6 targets in `zsh`/`bash` so `[...]` is not expanded as a shell glob. Equivalent IPv6 spellings (such as `[0:0::1]` and `[::1]`) canonicalize to the same target and share one saved-preferences identity; explicit vs omitted SSH user, port, or container user keep distinct preference identities. Percent-encoding (`%xx`) and scoped IPv6 zone IDs (`[fe80::1%eth0]`) are rejected.
+
+An `ssh+docker://[ssh_user@]ssh_host[:port]/[container_user@]<container>` target spawns `ssh` with non-interactive hardening (`-T`, `BatchMode=yes`, askpass disabled) and optional `-p <port>`, running a single-layer remote `docker exec` command on the SSH host without wrapping the container command in `sh -c`:
+
+```sh
+ssh [options] [-p <port>] [ssh_user@]<ssh_host> "docker exec -i [-u <container_user>] <container> hc connect '--session=<session>'"
+```
+
+Requirements and behavior:
+
+- **Opportunistic SSH connection sharing:** on Unix, `hc-tui` passes `ControlMaster=auto`, `ControlPath=<dir>/%C`, and `ControlPersist=600` (using `$XDG_RUNTIME_DIR/hc-tui-ssh` or `/tmp/hc-tui-ssh-<uid>`) so steady-state streams share one SSH login per `(host, port, user)`. Concurrent initial opens can race while creating the master and fall back cleanly to independent connections; subsequent streams reuse the established master. Off Unix, or when the control directory is unusable or exceeds the socket path bound, `hc-tui` omits the control options and falls back to independent SSH connections.
+- **POSIX remote login shell & container `PATH`:** OpenSSH runs the remote command through the remote account's login shell once; `docker` must be on the remote host's non-interactive `PATH`, the remote login shell must be POSIX-compatible (`sh`, `dash`, `bash`, `zsh`, `ksh`) for session names containing single quotes or shell metacharacters, and `hc` must be on the container's default `PATH`. Preflight check:
+  `ssh [-p <port>] [ssh_user@]<ssh_host> docker exec -i [-u <container_user>] <container> hc -V`.
+- **Local Docker env isolation vs SSH `SetEnv`:** `hc-tui` never reads local `DOCKER_CONTEXT`, `DOCKER_HOST`, or `~/.docker/config.json` for `ssh+docker://`, and scrubs inherited local `DOCKER_HOST`, `DOCKER_CONTEXT`, `DOCKER_CONFIG`, `DOCKER_TLS_VERIFY`, and `DOCKER_CERT_PATH` from the spawned `ssh` child so an OpenSSH `SendEnv` rule cannot leak local Docker settings to the server. Explicit OpenSSH `SetEnv` directives, remote login environment variables, and an existing `ControlMaster`'s environment remain under your control; the remote host's default active Docker context is used.
+- **Core identity pinning & drift detection:** `hc-tui` atomically pins the first valid non-empty `hello.core.id` across all `ssh+docker://` streams (subscription, shared RPC, and attach) and reconnects. Reconnects to the same `core.id` (such as after network drops or `hc server restart` / `docker restart` preserving core state) succeed. If a later stream answers with a differing `core.id` (for example after a remote Docker context switch or recreated container with fresh state), `hc-tui` fails closed before issuing `rpc.discover`, `events.subscribe`, or `terminal.attach`, shows a persistent **"Remote core identity changed"** notice, and degrades the primary endpoint status to `! attention` until you restart `hc-tui`. *Caveat:* pinning is scoped to differing `core.id` values; two distinct containers or daemons sharing cloned/restored `herdr-core` state with the exact same permanent `core.id` are not distinguished.
+- **Manual core startup & nesting:** like SSH and `docker://`, `hc-tui` does not auto-start a remote/container core (run `hc server start` inside the container) and cannot detect a host-socket loop if the remote/container bind-mounts the same outer `hc` socket.
 
 Terminals and agents stay on the server. If you detach (`Ctrl+B q`) or lose the connection, they keep running and you
 can attach again later, from any client. Clients on the same core share workspaces, tabs, splits, and zoom structure
