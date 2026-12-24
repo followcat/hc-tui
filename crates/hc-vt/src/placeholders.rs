@@ -220,8 +220,9 @@ fn diacritic_index(cp: u32) -> Option<u32> {
 /// Fits the image into its grid, keeping its shape and centering it, then
 /// takes the part `run` shows. `None` when the run shows only the margin.
 ///
-/// ceiling: the fitted image snaps to whole cells, because the host places
-/// in cells; it is off by at most half a cell per axis.
+/// ceiling: each edge of the fitted image snaps to its nearest cell edge,
+/// because the host places in whole cells, so the picture stretches by up to
+/// half a cell per edge. One too thin to reach two edges gets one cell.
 fn resolve(
     run: &Run,
     target: &VirtualPlacement,
@@ -237,27 +238,23 @@ fn resolve(
     };
     let grid_cols = or_natural(target.cols, image.width, cell_w);
     let grid_rows = or_natural(target.rows, image.height, cell_h);
-    let (box_w, box_h) = (
-        f64::from(grid_cols) * f64::from(cell_w),
-        f64::from(grid_rows) * f64::from(cell_h),
-    );
-    let (image_w, image_h) = (f64::from(image.width), f64::from(image.height));
-    let scale = (box_w / image_w).min(box_h / image_h);
-    let snap = |pixels: f64, cell: u32, grid: u32| {
-        ((pixels / f64::from(cell)).round() as u32).clamp(1, grid)
+    let (image_w, image_h) = (u128::from(image.width), u128::from(image.height));
+    let box_w = u128::from(grid_cols) * u128::from(cell_w);
+    let box_h = u128::from(grid_rows) * u128::from(cell_h);
+    // The scale as a fraction: the tighter axis fills its side of the box.
+    let (num, den) = if image_w * box_h > image_h * box_w {
+        (box_w, image_w)
+    } else {
+        (box_h, image_h)
     };
-    let x = span(
+    let x = fitted_cells(grid_cols, cell_w, image_w * num, den).shown(
         run.image_col,
         run.cols,
-        grid_cols,
-        snap(image_w * scale, cell_w, grid_cols),
         image.width,
     )?;
-    let y = span(
+    let y = fitted_cells(grid_rows, cell_h, image_h * num, den).shown(
         run.image_row,
         run.rows,
-        grid_rows,
-        snap(image_h * scale, cell_h, grid_rows),
         image.height,
     )?;
     Some(KittyPlacement {
@@ -281,6 +278,30 @@ fn resolve(
     })
 }
 
+/// The grid cells the image covers on one axis.
+struct Fitted {
+    start: u32,
+    end: u32,
+}
+
+/// Centers an image `num / den` pixels long in `grid` cells and rounds each
+/// edge on its own. Integers keep an edge halfway between cells exact.
+fn fitted_cells(grid: u32, cell: u32, num: u128, den: u128) -> Fitted {
+    let doubled_box = u128::from(grid) * u128::from(cell) * den;
+    let doubled_cell = 2 * den * u128::from(cell);
+    let round = |edge: u128| ((2 * edge + doubled_cell) / (2 * doubled_cell)) as u32;
+    let start = round(doubled_box - num);
+    let end = round(doubled_box + num);
+    if start < end {
+        return Fitted { start, end };
+    }
+    let middle = grid.saturating_sub(1) / 2;
+    Fitted {
+        start: middle,
+        end: middle + 1,
+    }
+}
+
 /// One axis of a run: the margin cells skipped, the cells drawn and the
 /// source pixels they show.
 struct Span {
@@ -290,25 +311,33 @@ struct Span {
     source_len: u32,
 }
 
-/// `fitted` cells of the image sit centered in `grid` cells. Edges are
-/// computed from absolute cells, so neighboring runs share them exactly.
-fn span(first: u32, cells: u32, grid: u32, fitted: u32, pixels: u32) -> Option<Span> {
-    let margin = (grid - fitted) / 2;
-    let start = first.max(margin);
-    let end = first.saturating_add(cells).min(margin + fitted);
-    if start >= end {
-        return None;
+impl Fitted {
+    /// The part of the image in the `cells` grid cells from `first`. Source
+    /// edges come from absolute cells, so neighboring runs share them.
+    fn shown(&self, first: u32, cells: u32, pixels: u32) -> Option<Span> {
+        let start = first.max(self.start);
+        let end = first.saturating_add(cells).min(self.end);
+        if start >= end {
+            return None;
+        }
+        let fitted = u64::from(self.end - self.start);
+        let pixels = u64::from(pixels);
+        let from = u64::from(start - self.start) * pixels;
+        let to = u64::from(end - self.start) * pixels;
+        let round = |edge: u64| (2 * edge + fitted) / (2 * fitted);
+        let (mut source, mut source_end) = (round(from), round(to));
+        if source == source_end {
+            // Less than a source pixel: the one under the middle.
+            source = (from + to) / (2 * fitted);
+            source_end = source + 1;
+        }
+        Some(Span {
+            skipped: start - first,
+            cells: end - start,
+            source: source as u32,
+            source_len: (source_end - source) as u32,
+        })
     }
-    let edge =
-        |cell: u32| (u64::from(cell - margin) * u64::from(pixels) / u64::from(fitted)) as u32;
-    let source = edge(start).min(pixels - 1);
-    Some(Span {
-        skipped: start - first,
-        cells: end - start,
-        source,
-        // An upscaled sliver still needs one source pixel.
-        source_len: edge(end).saturating_sub(source).max(1),
-    })
 }
 
 /// The protocol's row/column marks; a mark's position is its value. From

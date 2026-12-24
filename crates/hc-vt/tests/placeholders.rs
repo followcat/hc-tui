@@ -148,3 +148,49 @@ fn a_placeholder_image_stays_behind_whatever_z_the_program_asks_for() {
     print(&mut vt, (1, 1), 0..1, 4);
     assert_eq!(vt.kitty_placements().unwrap()[0].z, -1);
 }
+
+#[test]
+fn a_fractional_fit_keeps_the_image_part_in_every_row() {
+    // 28 pixels centered in 40 cover 6..34: 14 pixels of each row.
+    for (rows, expected) in [
+        (0..2, ((0, 0, 4, 2), (0, 0, 40, 28))),
+        (0..1, ((0, 0, 4, 1), (0, 0, 40, 14))),
+        (1..2, ((0, 0, 4, 1), (0, 14, 40, 14))),
+    ] {
+        let mut vt = vt_with(40, 28, "i=7,c=4,r=2");
+        print(&mut vt, (1, 1), rows, 4);
+        assert_eq!(shown(&vt), [expected]);
+    }
+}
+
+#[test]
+fn a_tall_image_rounds_its_left_and_right_edges_apart() {
+    // 24 pixels centered in 40 cover 8..32, so columns 0.8 to 3.2.
+    let mut vt = vt_with(24, 40, "i=7,c=4,r=2");
+    print(&mut vt, (1, 1), 0..2, 4);
+    assert_eq!(shown(&vt), [((1, 0, 2, 2), (0, 0, 24, 40))]);
+}
+
+#[test]
+fn an_image_thinner_than_a_cell_still_gets_one() {
+    // 4 pixels centered in 40 cover 18..22, around the edge between rows.
+    let mut vt = vt_with(40, 4, "i=7,c=4,r=2");
+    print(&mut vt, (1, 1), 0..2, 4);
+    assert_eq!(shown(&vt), [((0, 0, 4, 1), (0, 0, 40, 4))]);
+}
+
+#[test]
+fn a_partly_covered_upscaled_image_keeps_its_last_source_pixel() {
+    // Two source pixels over four cells; text covers the last cell, then
+    // the middle ones.
+    let mut vt = vt_with(2, 1, "i=7,c=4,r=1");
+    print(&mut vt, (1, 1), 0..1, 4);
+    vt.feed(b"\x1b[1;4Hx");
+    assert_eq!(shown(&vt), [((0, 0, 3, 1), (0, 0, 2, 1))]);
+    print(&mut vt, (1, 1), 0..1, 4);
+    vt.feed(b"\x1b[1;2Hxx");
+    assert_eq!(
+        shown(&vt),
+        [((0, 0, 1, 1), (0, 0, 1, 1)), ((3, 0, 1, 1), (1, 0, 1, 1)),]
+    );
+}

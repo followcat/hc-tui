@@ -266,8 +266,9 @@ Limits of this first version:
 - **No images inside popups.** A program running in a popup, peek or floating pane terminal never shows images at all:
   hc-tui composes popup terminals as cells only and collects placements only from the tiled panes. herdr 0.9.5 renders
   them through its `SurfaceGraphicsTarget::Popup` overlay channel; that is not implemented here.
-- **Unicode placeholders snap to cells.** An image fitted into its placeholder grid keeps its shape to the nearest
-  whole cell, so its edges can be off by up to half a cell. A source crop on the virtual placement is ignored.
+- **Unicode placeholders snap to cells.** Each edge of an image fitted into its placeholder grid moves to the nearest
+  cell edge, so the picture can stretch by up to half a cell per edge. An image too thin to reach two cell edges gets
+  one whole cell. A source crop on the virtual placement is ignored.
 - **No history for a late viewer.** The core keeps no pixels, so a client that attaches later does not see images
   drawn earlier, and each client shows only what it was attached for. With several viewers every one answers and
   draws on its own.
