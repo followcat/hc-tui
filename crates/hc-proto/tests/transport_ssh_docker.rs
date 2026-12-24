@@ -10,7 +10,7 @@ use hc_proto::frame::{Frame, Kind};
 use hc_proto::transport::{self, Error, ExitKind, ReadHalf, WriteHalf};
 use std::io;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 use tmp::TestDir;
@@ -166,7 +166,17 @@ const ARGV_CTRL_GATE: &str = "HC_TEST_SSH_DOCKER_ARGV_CTRL";
 
 #[test]
 fn ssh_docker_argv_includes_control_master_port_and_ipv6_dest() {
-    let runtime = TestDir::new("hct-sd");
+    let runtime = TestDir::new_in(Path::new("/tmp"), "sd");
+    let ctrl_dir = runtime.join("hc-tui-ssh");
+    let sd =
+        endpoint::ssh_docker("ssh+docker://alice@[0:0::1]:2222/bob@dev-box", "o'clock").unwrap();
+    assert!(
+        sd.argv(Some(&ctrl_dir))
+            .iter()
+            .any(|a| a == "ControlMaster=auto"),
+        "fixture control dir must fit within ControlPath bound: {}",
+        ctrl_dir.display()
+    );
     run_reexec(
         "ssh_docker_argv_ctrl_inner",
         ARGV_CTRL_GATE,
@@ -221,9 +231,18 @@ const ARGV_FALLBACK_GATE: &str = "HC_TEST_SSH_DOCKER_ARGV_FALLBACK";
 
 #[test]
 fn ssh_docker_argv_falls_back_cleanly_when_control_dir_is_unusable() {
+    let sd = endpoint::ssh_docker("ssh+docker://host-a/dev-box", "default").unwrap();
     let base = TestDir::new("hct-sd-fb");
     let long_runtime = base.join("x".repeat(70));
     std::fs::create_dir_all(&long_runtime).unwrap();
+    let long_ctrl = long_runtime.join("hc-tui-ssh");
+    assert!(
+        !sd.argv(Some(&long_ctrl))
+            .iter()
+            .any(|a| a == "ControlMaster=auto"),
+        "overlong fixture control dir must exceed ControlPath bound: {}",
+        long_ctrl.display()
+    );
     run_reexec(
         "ssh_docker_argv_fallback_inner",
         ARGV_FALLBACK_GATE,
@@ -231,8 +250,15 @@ fn ssh_docker_argv_falls_back_cleanly_when_control_dir_is_unusable() {
     );
 
     // Also verify unsafe (world-writable) hc-tui-ssh dir drops control options.
-    let unsafe_runtime = TestDir::new("hct-sd-bad");
+    let unsafe_runtime = TestDir::new_in(Path::new("/tmp"), "sdu");
     let unsafe_ctrl = unsafe_runtime.join("hc-tui-ssh");
+    assert!(
+        sd.argv(Some(&unsafe_ctrl))
+            .iter()
+            .any(|a| a == "ControlMaster=auto"),
+        "unsafe-permission fixture control dir must fit within ControlPath bound: {}",
+        unsafe_ctrl.display()
+    );
     std::fs::create_dir_all(&unsafe_ctrl).unwrap();
     std::fs::set_permissions(&unsafe_ctrl, std::fs::Permissions::from_mode(0o777)).unwrap();
     run_reexec(

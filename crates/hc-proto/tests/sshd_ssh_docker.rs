@@ -331,7 +331,16 @@ const INNER_GATE: &str = "HC_TEST_SSHD_SSH_DOCKER_INNER";
 #[test]
 #[ignore = "requires local sshd and spawns ephemeral 127.0.0.1 SSH servers"]
 fn sshd_ssh_docker_end_to_end() {
-    let runtime = TestDir::new("hct-rt");
+    let runtime = TestDir::new_in(Path::new("/tmp"), "srt");
+    let ctrl_dir = runtime.join("hc-tui-ssh");
+    let sd = endpoint::ssh_docker("ssh+docker://alice@127.0.0.1:22/dev-box", "default").unwrap();
+    assert!(
+        sd.argv(Some(&ctrl_dir))
+            .iter()
+            .any(|a| a == "ControlMaster=auto"),
+        "fixture control dir must fit within ControlPath bound: {}",
+        ctrl_dir.display()
+    );
     let output = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
