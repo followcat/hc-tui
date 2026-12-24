@@ -1,14 +1,13 @@
 //! Buffer-level depth, gutter/padding/rounded border, drop shadow, CJK shadow
-//! seam, shrink-ladder, and `[ui]` switch toggle tests.
+//! seam, and shrink-ladder tests.
 
 use ratatui::buffer::{Buffer, CellDiffOption, CellWidth};
-use ratatui::layout::{Position, Rect};
+use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 
 use super::palette::Palette;
 use super::popup_frame::{PopupChrome, dim_backdrop, overlay_bg, paint_frame, resolve_centered};
 use super::wide::mark_wide_tail_slots;
-use crate::config::PopupBackdrop;
 
 fn seed_busy_buffer(area: Rect, fg: Color, bg: Color) -> Buffer {
     let mut buf = Buffer::empty(area);
@@ -33,9 +32,9 @@ fn outside_cells_dim_and_inside_stay_bright_while_no_popup_leaves_buffer_untouch
 
     // Open a Standard popup: outside dims, inside stays bright elevated overlay.
     let mut buf = seed_busy_buffer(area, p.text, p.panel_bg);
-    dim_backdrop(&mut buf, &p, PopupBackdrop::Dim, None);
+    dim_backdrop(&mut buf, &p, None);
     let geom = resolve_centered(area, 20, 4, 4, 4, PopupChrome::Standard).unwrap();
-    paint_frame(&mut buf, geom, p.accent, PopupChrome::Standard, &p, true).unwrap();
+    paint_frame(&mut buf, geom, p.accent, PopupChrome::Standard, &p).unwrap();
 
     // Top-left corner outside popup + shadow is attenuated (not raw panel_bg / text).
     let out = &buf[(0, 0)];
@@ -58,9 +57,9 @@ fn standard_frame_renders_gutter_rounded_corners_padding_and_shadow() {
     let elev = p.elevation();
     let area = Rect::new(0, 0, 40, 16);
     let mut buf = seed_busy_buffer(area, p.text, p.active_row_bg);
-    dim_backdrop(&mut buf, &p, PopupBackdrop::Dim, None);
+    dim_backdrop(&mut buf, &p, None);
     let geom = resolve_centered(area, 20, 4, 4, 4, PopupChrome::Standard).unwrap();
-    paint_frame(&mut buf, geom, p.accent, PopupChrome::Standard, &p, true).unwrap();
+    paint_frame(&mut buf, geom, p.accent, PopupChrome::Standard, &p).unwrap();
 
     // Outer 1-cell gutter + 1 border + 2/1 pad -> 20+8=28 wide, 4+6=10 tall.
     assert_eq!(geom.inner.width, 20);
@@ -121,11 +120,11 @@ fn cjk_text_under_gutter_border_and_shadow_edges_never_splits_half_glyph() {
             );
         }
         mark_wide_tail_slots(&mut buf);
-        dim_backdrop(&mut buf, &p, PopupBackdrop::Dim, None);
+        dim_backdrop(&mut buf, &p, None);
 
         let sub = Rect::new(host_x, 0, area.width - 1, area.height);
         let geom = resolve_centered(sub, 17, 4, 4, 4, PopupChrome::Standard).unwrap();
-        paint_frame(&mut buf, geom, p.accent, PopupChrome::Standard, &p, true).unwrap();
+        paint_frame(&mut buf, geom, p.accent, PopupChrome::Standard, &p).unwrap();
         mark_wide_tail_slots(&mut buf);
 
         for y in geom.outer.top()..geom.outer.bottom() {
@@ -192,25 +191,4 @@ fn small_terminal_shrinks_gutter_then_padding_before_content() {
     let tight =
         resolve_centered(Rect::new(0, 0, 20, 6), 24, 6, 4, 4, PopupChrome::Standard).unwrap();
     assert_eq!(tight.inner, Rect::new(1, 1, 18, 4));
-}
-
-#[test]
-fn popup_backdrop_none_and_shadow_false_disable_each_independently() {
-    let p = Palette::catppuccin();
-    let area = Rect::new(0, 0, 40, 16);
-    let base = seed_busy_buffer(area, p.text, p.panel_bg);
-
-    let mut buf = seed_busy_buffer(area, p.text, p.panel_bg);
-    dim_backdrop(&mut buf, &p, PopupBackdrop::None, None);
-    let geom = resolve_centered(area, 16, 4, 4, 4, PopupChrome::Standard).unwrap();
-    paint_frame(&mut buf, geom, p.accent, PopupChrome::Standard, &p, false).unwrap();
-
-    // Outside popup + shadow cells remain completely identical to baseline.
-    for y in 0..area.height {
-        for x in 0..area.width {
-            if !geom.outer.contains(Position::new(x, y)) {
-                assert_eq!(buf[(x, y)], base[(x, y)], "({x},{y}) should stay untouched");
-            }
-        }
-    }
 }

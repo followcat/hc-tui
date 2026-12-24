@@ -110,16 +110,21 @@ async fn a_popup_crops_the_image_behind_it_at_cell_boundaries() {
 
 #[tokio::test]
 async fn the_drop_shadow_crops_more_cells_than_the_bare_popup_frame() {
-    // Shadow on: the default configuration.
+    // RGB palette draws a drop shadow.
     let mut app = big_app(|_| {});
     let mut term = graphics_term();
     frame(&mut app, &mut term);
     open_popup(&mut app);
     let shadowed = frame(&mut app, &mut term);
-    assert!(app.shell.popup_shadow, "fixture expects the default shadow");
+    assert!(
+        crate::chrome::popup_frame::draws_shadow(&app.shell.palette),
+        "fixture expects an RGB palette with drop shadow"
+    );
 
-    // Shadow off: same geometry, less occlusion.
-    let mut plain_app = big_app(|shell| shell.popup_shadow = false);
+    // 16-color terminal palette has no drop shadow: same geometry, less occlusion.
+    let mut plain_app = big_app(|shell| {
+        shell.palette = crate::chrome::palette::Palette::terminal();
+    });
     let mut plain_term = graphics_term();
     frame(&mut plain_app, &mut plain_term);
     open_popup(&mut plain_app);

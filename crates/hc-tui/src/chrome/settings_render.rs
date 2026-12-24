@@ -62,11 +62,10 @@ fn draw_choice(
     );
 }
 
-pub(crate) fn render_settings_overlay_with_shadow(
+pub(crate) fn render_settings_overlay(
     buffer: &mut Buffer,
     settings: &SettingsOverlay,
     palette: &Palette,
-    shadow: bool,
 ) -> Option<SettingsRender> {
     // The reference also reserves rows for install messages; hc-tui's
     // integration list is always empty, so no messages exist.
@@ -86,7 +85,6 @@ pub(crate) fn render_settings_overlay_with_shadow(
         palette.accent,
         PopupChrome::Standard,
         palette,
-        shadow,
     )?;
     let popup = geom.outer;
     let inner = geom.inner;

@@ -3,15 +3,11 @@
 //! and the herdr-app document/view shapes the structure tests read.
 
 use crate::sidebar::fixture::{agent, term, view};
-use crate::structure::ReadOptions;
 use hc_proto::machine::MachineView;
 use hc_proto::terminal::Terminal;
 use hc_proto::watch::{Document, View};
 use serde_json::{Value, json};
 use std::sync::Arc;
-
-#[rustfmt::skip]
-pub(crate) const NEST: ReadOptions = ReadOptions { nest_workers: true };
 
 /// A worker of `parent`, in creation order `created_ms`, reporting `word`
 /// as program `app`, or with no reporter when `word` is `None`.

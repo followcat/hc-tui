@@ -45,7 +45,7 @@ impl App {
         endpoint_id: &ClientEndpointId,
         pane_id: &str,
     ) -> Option<String> {
-        if !self.shell.pinned_agents || self.projection.snapshot.agent_view_label.is_some() {
+        if self.projection.snapshot.agent_view_label.is_some() {
             return None;
         }
         let snapshot = self.endpoint_snapshot(endpoint_id)?;
@@ -104,9 +104,9 @@ impl App {
     }
 
     /// Toggle expansion of the sidebar `pinned` group and persist it. No-op
-    /// when `pinned_agents` is disabled or an agent view filter is active.
+    /// when an agent view filter is active.
     pub(in crate::app) fn toggle_pinned_agent_group(&mut self) {
-        if !self.shell.pinned_agents || self.projection.snapshot.agent_view_label.is_some() {
+        if self.projection.snapshot.agent_view_label.is_some() {
             return;
         }
         let next = !self.shell_state.agent_pinned_group_expanded.unwrap_or(true);

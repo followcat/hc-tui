@@ -31,7 +31,6 @@ async fn marks_match_between_workspace_and_agents_across_sections_sorts_and_endp
                 |cfg| {
                     cfg.ui.space_identity_marks = style;
                     cfg.ui.agent_panel_sort = sort;
-                    cfg.ui.pinned_agents = true;
                     cfg.ui.fold_idle_agents = true;
                 },
             );
@@ -143,9 +142,7 @@ async fn children_and_headers_omit_marks_while_flat_workers_show_marks_and_clear
 
     let mut nested = build_app(fixture(), vec![], |cfg| {
         cfg.ui.space_identity_marks = SpaceIdentityMarkStyle::Letter;
-        cfg.ui.fold_worker_helpers = true;
         cfg.ui.fold_idle_agents = true;
-        cfg.ui.pinned_agents = true;
     });
     nested.shell_state.pinned_agents.insert("t4".into());
     inject_worktree(&mut nested, "acme-shop", "auth-flow");
@@ -203,28 +200,25 @@ async fn children_and_headers_omit_marks_while_flat_workers_show_marks_and_clear
         assert!(!mark_fills.contains(&buf_nested.buffer()[(hr.x + 1, hr.y)].bg));
     }
 
-    for (sort, nest) in [(Spaces, false), (Priority, true)] {
-        let mut flat = build_app(fixture(), vec![], |cfg| {
-            cfg.ui.space_identity_marks = SpaceIdentityMarkStyle::Letter;
-            cfg.ui.agent_panel_sort = sort;
-            cfg.ui.nest_worker_terminals = nest;
-        });
-        let fbuf = draw_at(&mut flat, 80, 32, t0);
-        let hr = flat
-            .hit_map
-            .agents
-            .iter()
-            .find(|(_, id)| id == "t2")
-            .unwrap()
-            .0;
-        assert_eq!(
-            (
-                fbuf.buffer()[(hr.x + 1, hr.y)].symbol(),
-                fbuf.buffer()[(hr.x + 1, hr.y)].bg
-            ),
-            ("A", palette.green)
-        );
-    }
+    let mut flat = build_app(fixture(), vec![], |cfg| {
+        cfg.ui.space_identity_marks = SpaceIdentityMarkStyle::Letter;
+        cfg.ui.agent_panel_sort = Priority;
+    });
+    let fbuf = draw_at(&mut flat, 80, 32, t0);
+    let hr = flat
+        .hit_map
+        .agents
+        .iter()
+        .find(|(_, id)| id == "t2")
+        .unwrap()
+        .0;
+    assert_eq!(
+        (
+            fbuf.buffer()[(hr.x + 1, hr.y)].symbol(),
+            fbuf.buffer()[(hr.x + 1, hr.y)].bg
+        ),
+        ("A", palette.green)
+    );
 
     let mut col_app = build_app(
         vec![
@@ -243,7 +237,6 @@ async fn children_and_headers_omit_marks_while_flat_workers_show_marks_and_clear
         vec![],
         |cfg| {
             cfg.ui.space_identity_marks = SpaceIdentityMarkStyle::Letter;
-            cfg.ui.fold_worker_helpers = true;
         },
     );
     col_app.sync_agent_status_clock(t0);

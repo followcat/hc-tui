@@ -106,7 +106,7 @@ pub(crate) fn effective_pin_target(
     ordered_pane_ids: &[String],
     pane_id: &str,
 ) -> Option<String> {
-    if !config.pinned_agents || view_label.is_some() {
+    if view_label.is_some() {
         return None;
     }
     let nest = agent_panel_nests_workers(config, view_label);

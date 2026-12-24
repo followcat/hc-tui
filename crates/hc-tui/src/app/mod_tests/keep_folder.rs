@@ -227,7 +227,6 @@ async fn a_split_in_a_remote_folder_space_promotes_that_machines_space_only() {
     let mut app = app_multi(vec![agent("t1", "working"), agent("host-a/t3", "working"),
             child("host-a/t5", "host-a/t3", 1),], vec![machine("host-a", "connected")]);
     app.area = (120, 40);
-    app.shell.nest_worker_terminals = true;
     pending_attach(&mut app);
     app.focused = Some("host-a/t3".into());
     app.refresh_projection();

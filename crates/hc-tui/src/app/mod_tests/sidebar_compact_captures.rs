@@ -39,11 +39,7 @@ fn capture_app(
 ) -> App {
     let mut cfg = crate::config::Config::default();
     cfg.ui.agent_panel_sort = Spaces;
-    cfg.ui.agent_panel_space_headers = true;
-    cfg.ui.nest_worker_terminals = true;
-    cfg.ui.fold_worker_helpers = fold_features;
     cfg.ui.fold_idle_agents = fold_features;
-    cfg.ui.pinned_agents = fold_features;
     cfg.ui.compact_sidebar = compact_sidebar;
     cfg.ui.sidebar_search_bar = sidebar_search_bar;
     let live = cfg.live_keybinds();

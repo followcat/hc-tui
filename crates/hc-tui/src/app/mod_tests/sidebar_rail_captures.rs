@@ -38,14 +38,10 @@ fn capture_rail_app(
 ) -> App {
     let mut cfg = crate::config::Config::default();
     cfg.ui.agent_panel_sort = Spaces;
-    cfg.ui.agent_panel_space_headers = true;
     cfg.ui.compact_sidebar = compact_sidebar;
     cfg.ui.sidebar_collapsed_mode = mode;
     cfg.ui.space_identity_marks = marks;
-    cfg.ui.nest_worker_terminals = true;
-    cfg.ui.fold_worker_helpers = true;
     cfg.ui.fold_idle_agents = true;
-    cfg.ui.pinned_agents = true;
     cfg.ui.mobile_width_threshold = 4;
     let live = cfg.live_keybinds();
     let shell = crate::chrome::ClientShellConfig::from_config(&cfg, None, None, PathBuf::new());

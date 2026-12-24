@@ -24,7 +24,6 @@ pub(super) fn grouped_app(
     let mut app = app_multi(terms, machines);
     app.area = (120, 40);
     app.shell.agent_panel_sort = crate::config::AgentPanelSortConfig::Spaces;
-    app.shell.agent_panel_space_headers = true;
     pending_attach(&mut app);
     app.refresh_projection();
     app

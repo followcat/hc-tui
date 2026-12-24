@@ -21,7 +21,6 @@ use crate::chrome::snapshot::{
 };
 use crate::chrome::status::{AgentStatus, agent_status_from_word, status_priority};
 use crate::sidebar::clean;
-use crate::structure::ReadOptions;
 
 #[cfg(test)]
 #[path = "project_tests.rs"]
@@ -56,12 +55,8 @@ pub(crate) type EndpointSnapshot = (
 /// the same `project` traversal the shell draws — hc-tui layout overrides,
 /// then the `herdr-app` structure order, then label/repository/cwd
 /// fallback — flattened in endpoint order.
-///
-/// The traversal is a plain `fn` pointer in the watch parameters, so it
-/// cannot carry `ui.nest_worker_terminals`: it always ranks workers in the
-/// flat order.
 pub(crate) fn agent_traversal(view: &View) -> Vec<String> {
-    project_with_options(view, None, ReadOptions::default())
+    project(view, None)
         .endpoints
         .iter()
         .flat_map(|endpoint| {
@@ -217,9 +212,20 @@ fn remote_status(state: &str) -> ClientEndpointStatus {
 /// Project the whole view: local endpoint first (always — it owns the
 /// active snapshot), then `machine.list` entries and stray prefixes,
 /// remote rows sorted by name like the previous sidebar's grouping.
-#[cfg(test)]
 pub(crate) fn project(view: &View, selected: Option<&str>) -> Projection {
-    project_with_options(view, selected, ReadOptions::default())
+    let own = layout_document(view).unwrap_or_default();
+    project_with(view, selected, &own, |machine, terms, selected_here| {
+        let spaces = crate::structure::read(terms, app_document(view, machine), machine);
+        structured_snapshot_from_spaces(
+            &spaces,
+            terms,
+            selected_here,
+            view.generation,
+            view.version,
+            &own,
+            machine,
+        )
+    })
 }
 
 /// The projection loop with the per-endpoint builder injected: `build`
@@ -361,7 +367,7 @@ use endpoint_detail::remote_detail;
 pub(crate) mod cache;
 #[path = "project_options.rs"]
 mod options;
-pub(crate) use options::{project_with_options, projected};
+pub(crate) use options::projected;
 #[path = "project_snapshot.rs"]
 mod snapshot_builder;
 #[path = "project_worker_rows.rs"]

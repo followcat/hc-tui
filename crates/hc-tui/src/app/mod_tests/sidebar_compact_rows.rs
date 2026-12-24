@@ -47,7 +47,6 @@ fn base_compact_app(
 ) -> App {
     let mut cfg = crate::config::Config::default();
     cfg.ui.agent_panel_sort = Spaces;
-    cfg.ui.agent_panel_space_headers = true;
     cfg.ui.compact_sidebar = true;
     cfg.ui.sidebar_search_bar = true;
     configure(&mut cfg);
@@ -189,10 +188,7 @@ async fn compact_agent_rows_ignore_rows_2_compose_folds_pins_tabs_and_machines()
     ];
     let mut app = base_compact_app(terms, vec![], |cfg| {
         cfg.ui.sidebar.agents.row_gap = 2;
-        cfg.ui.nest_worker_terminals = true;
-        cfg.ui.fold_worker_helpers = true;
         cfg.ui.fold_idle_agents = true;
-        cfg.ui.pinned_agents = true;
     });
     app.focused = Some("t1".into());
     app.shell_state.pinned_agents.insert("t1".into());

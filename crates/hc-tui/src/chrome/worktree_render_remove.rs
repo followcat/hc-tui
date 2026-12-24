@@ -21,7 +21,6 @@ pub(super) fn render_remove(
     buf: &mut Buffer,
     remove: &WorktreeRemove,
     p: &Palette,
-    shadow: bool,
 ) -> Option<WorktreeRender> {
     // Everything the user consents to losing is wrapped to the popup's
     // real inner width (one column goes to the leading space) so none of
@@ -64,7 +63,6 @@ pub(super) fn render_remove(
         p.red,
         PopupChrome::Standard,
         p,
-        shadow,
     )?;
     let i = geom.inner;
     let bg = overlay_bg(p);

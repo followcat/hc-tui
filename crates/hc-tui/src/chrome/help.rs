@@ -108,27 +108,16 @@ fn help_lines(
     lines
 }
 
-pub(crate) fn render_help_overlay_with_shadow(
+pub(crate) fn render_help_overlay(
     b: &mut Buffer,
     h: &HelpState,
     k: &LiveKeybindConfig,
     p: &Palette,
-    shadow: bool,
 ) -> Option<HelpRender> {
     use ratatui::widgets::{Paragraph, Widget, Wrap};
 
-    let geom = popup_frame::open_centered(
-        b,
-        b.area,
-        74,
-        20,
-        4,
-        4,
-        p.accent,
-        PopupChrome::Standard,
-        p,
-        shadow,
-    )?;
+    let geom =
+        popup_frame::open_centered(b, b.area, 74, 20, 4, 4, p.accent, PopupChrome::Standard, p)?;
     let q = geom.outer;
     let i = geom.inner;
     if i.width < 20 || i.height < 6 {
@@ -272,8 +261,7 @@ mod tests {
         let live = crate::config::load(&path).config.live_keybinds();
         let palette = Palette::catppuccin();
         let mut buf = Buffer::empty(Rect::new(0, 0, 100, 40));
-        render_help_overlay_with_shadow(&mut buf, &HelpState::default(), &live, &palette, false)
-            .unwrap();
+        render_help_overlay(&mut buf, &HelpState::default(), &live, &palette).unwrap();
         (0..buf.area.height)
             .map(|y| (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect())
             .collect()

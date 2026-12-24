@@ -54,7 +54,6 @@ pub(super) fn build_app(
 ) -> App {
     let mut cfg = crate::config::Config::default();
     cfg.ui.agent_panel_sort = Spaces;
-    cfg.ui.agent_panel_space_headers = true;
     cfg.ui.compact_sidebar = true;
     cfg.ui.sidebar_search_bar = true;
     configure(&mut cfg);

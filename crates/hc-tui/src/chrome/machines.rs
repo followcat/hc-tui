@@ -46,7 +46,6 @@ pub(crate) fn render(
     enter: EnterAction,
     can_new_workspace: bool,
     palette: &Palette,
-    shadow: bool,
 ) -> (MachineRows, Rect) {
     let count = u16::try_from(endpoints.len()).unwrap_or(u16::MAX);
     let Some(geometry) = open_centered(
@@ -59,7 +58,6 @@ pub(crate) fn render(
         palette.accent,
         PopupChrome::Standard,
         palette,
-        shadow,
     ) else {
         return (Vec::new(), Rect::default());
     };

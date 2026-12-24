@@ -57,12 +57,7 @@ pub(crate) fn contrast(p: &Palette) -> ratatui::style::Color {
     }
 }
 
-pub(crate) fn render_rename_with_shadow(
-    b: &mut Buffer,
-    v: &Rename,
-    p: &Palette,
-    shadow: bool,
-) -> Option<DialogRender> {
+pub(crate) fn render_rename(b: &mut Buffer, v: &Rename, p: &Palette) -> Option<DialogRender> {
     let geom = super::popup_frame::open_centered(
         b,
         b.area,
@@ -73,7 +68,6 @@ pub(crate) fn render_rename_with_shadow(
         p.accent,
         super::popup_frame::PopupChrome::Standard,
         p,
-        shadow,
     )?;
     let q = geom.outer;
     let i = geom.inner;
@@ -126,12 +120,7 @@ pub(crate) fn render_rename_with_shadow(
     })
 }
 
-pub(crate) fn render_confirm_with_shadow(
-    b: &mut Buffer,
-    c: &Confirm,
-    p: &Palette,
-    shadow: bool,
-) -> Option<DialogRender> {
+pub(crate) fn render_confirm(b: &mut Buffer, c: &Confirm, p: &Palette) -> Option<DialogRender> {
     let geom = super::popup_frame::open_centered(
         b,
         b.area,
@@ -142,7 +131,6 @@ pub(crate) fn render_confirm_with_shadow(
         p.red,
         super::popup_frame::PopupChrome::Standard,
         p,
-        shadow,
     )?;
     let q = geom.outer;
     let i = geom.inner;

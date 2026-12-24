@@ -9,7 +9,6 @@ pub(crate) mod workers;
 pub(crate) use reader::is_app_space_id;
 pub(crate) use reader::is_opaque_id;
 pub use reader::read;
-pub use reader::read_with;
 pub use tree::Tree;
 
 use serde::{Deserialize, Serialize};
@@ -24,8 +23,7 @@ pub struct Space {
     pub custom_name: bool,
     pub folder: String,
     pub tabs: Vec<Tab>,
-    /// Workers with no tab of their own (see [`ReadOptions::nest_workers`]),
-    /// in creation order.
+    /// Workers with no tab of their own, in creation order.
     pub workers: Vec<HiddenWorker>,
 }
 
@@ -45,16 +43,6 @@ pub struct Tab {
     pub name: String,
     pub custom_name: bool,
     pub root: Tree,
-}
-
-/// Inputs to `read` beyond the terminals and documents. `Default` is the
-/// flat herdr TUI behaviour; every flag is opt-in.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ReadOptions {
-    /// Keep a terminal started from another terminal (a worker), with no
-    /// placement of its own, out of every tab: its agent row nests under its
-    /// parent's, it opens in a popup, and it is hidden once finished.
-    pub nest_workers: bool,
 }
 
 /// Only overrides belong here: inventory and herdr-app remain authoritative

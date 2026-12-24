@@ -115,17 +115,7 @@ fn stack(inner: Rect, footer: bool, actions: bool) -> Stack {
 
 /// Draws the card over `buf` and returns its hit map; `None` when the
 /// terminal is too small for even the bare card.
-#[cfg(test)]
 pub(crate) fn render(buf: &mut Buffer, view: &ModalView<'_>, p: &Palette) -> Option<ModalRender> {
-    render_with_shadow(buf, view, p, true)
-}
-
-pub(crate) fn render_with_shadow(
-    buf: &mut Buffer,
-    view: &ModalView<'_>,
-    p: &Palette,
-    shadow: bool,
-) -> Option<ModalRender> {
     let geom = open_centered(
         buf,
         buf.area,
@@ -136,7 +126,6 @@ pub(crate) fn render_with_shadow(
         p.accent,
         PopupChrome::Standard,
         p,
-        shadow,
     )?;
     let inner = geom.inner;
     let mut out = ModalRender {

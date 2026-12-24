@@ -53,23 +53,19 @@ accent, counts as empty, so the root message shows instead. Accents on
 visible letters stay. Only the first 4 KiB of a message is read, in one
 pass, so a long or hostile message costs a fixed amount of work.
 
-hc-tui only: `[ui] agent_row_status_message` (default `true`) is a
-shortcut for that token on the default rows. It makes the second line of the
-agent row `claude-code · 2 shells still running`, the same as writing
-`rows = [["state_icon", "machine", "workspace", "tab"], ["agent",
+hc-tui only: default agent rows include `status_message` after the app name,
+making the second line read `claude-code · 2 shells still running`, the same
+as writing `rows = [["state_icon", "machine", "workspace", "tab"], ["agent",
 "status_message"]]`. How it combines with other settings:
 
-- Custom `[ui.sidebar.agents] rows` or `rows_by_agent` win. The shortcut
-  never edits them and does nothing for the agents they cover: add
-  `status_message` to those rows to show the message. A row set that equals
-  the defaults counts as the defaults. The token shows the message whether
-  or not the shortcut is on.
+- Custom `[ui.sidebar.agents] rows` or `rows_by_agent` win and are never
+  modified: add `status_message` to those rows to show the message. A row
+  set that equals the defaults counts as the defaults.
 - `compact_sidebar` draws one fixed line per agent and ignores
-  `[ui.sidebar.agents]` rows, so the token has no effect there. The shortcut
-  does: the message is the last ` · ` segment of an ordinary row, after the
-  tab and machine, and truncates with the row. Hidden worker rows keep only
-  their name there.
-- An agent with no message keeps today's text.
+  `[ui.sidebar.agents]` rows; the status message is appended as the last
+  ` · ` segment of an ordinary row, after the tab and machine, and truncates
+  with the row. Hidden worker rows keep only their name there.
+- An agent with no message keeps its normal text.
 
 There is one deliberate exception to "no inferred status": **Waiting**, an
 overlay that stands in for a shown `Idle` — and, for Claude Code, a shown
@@ -157,13 +153,12 @@ are already localized and must be matched verbatim; a bare parent is not
 automatically prefixed with the worker's machine. The reference sidebar has
 no separate parent-note field, so workers use its ordinary agent rows.
 
-With `[ui] nest_worker_terminals` (on by default), a worker with no placement
-of its own gets no tab and follows the Herdr app's agents list (`parity.md`):
-Set it to `false` to keep workers as tabs as before.
+A worker with no placement of its own gets no tab and follows the Herdr app's
+agents list (`parity.md`):
 
-- Its row nests under its parent's in the grouped panel, with or without
-  space headers, to any depth, with `├`, `└` and `│` connectors on the first
-  line and the later lines. By priority the rows stay flat.
+- Its row nests under its parent's in the grouped panel, to any depth, with
+  `├`, `└` and `│` connectors on the first line and the later lines. By
+  priority the rows stay flat.
 - The row reads as the worker's own name, in every panel mode: in the
   `workspace` slot of the configured rows (the default rows have it), else
   the `pane` and terminal-title slots, else `agent`. When the name takes the
@@ -298,8 +293,8 @@ outranks real work, even where it stands in for a reported `working`). Workspace
 default agent sort is
 `priority` (an hc-tui difference from herdr, whose configured default is
 space order); an explicit `agent_panel_sort = "spaces"` keeps space order.
-`agent_panel_space_headers` (default `true`) heads each space's run of agents in that
-order with the space's name, as the herdr app's grouped list does. With
+When sorted by space with no active view filter, each space's run of agents
+is headed with the space's name, as the herdr app's grouped list does. With
 several machines, each machine's spaces are headed separately and the header
 does not name the machine. A header carries a fold chevron (`▾` open, `▸`
 folded): a click on its label line folds the space down to its header, and
@@ -449,11 +444,11 @@ can aim a new workspace at any connected machine without opening its menu.
 
 ## Sidebar folding and pinned agents
 
-Sidebar organization controls under `[ui]` can be overridden in `config.toml`; helper folding and pinned agents are enabled by default while idle folding and workspace tab rows remain opt-in:
+Helper folding and pinned agents are built-in sidebar behavior, while idle folding and workspace tab rows remain opt-in under `[ui]` (retired `[ui]` toggle keys `agent_panel_space_headers`, `agent_row_status_message`, `fold_worker_helpers`, `nest_worker_terminals`, `pinned_agents`, `popup_backdrop`, and `popup_shadow` are silently ignored if present in existing `config.toml` files):
 
-- **`fold_worker_helpers`** (default `true`; requires `nest_worker_terminals = true`, `agent_panel_sort = "spaces"`, and no active view filter): parents with nested descendants start folded. Non-`Blocked` descendants collapse into a clickable `▸ +N helper` / `▸ +N helpers` summary row, while `Blocked` descendants peek through with coherent tree connectors. When all helpers are `Blocked`, the summary row is omitted and a right-aligned `▸` chevron appears on the parent's first row; expanded parents keep a `▾` chevron. Clicking the summary row or chevron toggles expansion without activating the parent row, clicking elsewhere on the parent row activates it normally, and per-endpoint overrides persist in chrome preferences (`expanded_agent_helpers` and `remote_expanded_agent_helpers`). Newly spawned non-`Blocked` helpers stay folded under an already folded parent.
-- **`fold_idle_agents`** (default `false`; active when no view filter is set, in both `spaces` and `priority` modes): partitions `Idle` agents into a trailing `▸ idle N` / `▾ idle N` group, omitted when `N == 0`. When `nest_worker_terminals` is enabled, partitioning happens at the depth-0 subtree boundary so an idle parent with a non-`Idle` descendant stays in the active list; space headers with no remaining active entries are suppressed. Manual toggles persist in `agent_idle_group_expanded`.
-- **`pinned_agents`** (default `true`, active when no view filter is set in single- and multi-endpoint expanded panels): moves pinned agents to a collapsible `▾ pinned N` / `▸ pinned N` group at the top of the agents panel (omitted when `N == 0` or only stale IDs exist, defaulting expanded unless manually toggled in `agent_pinned_group_expanded`). Pinning takes precedence over `fold_idle_agents` so pinned all-`Idle` subtrees stay in `pinned`. When `nest_worker_terminals = true`, pinning or unpinning a nested child resolves to its enclosing depth-0 subtree root and moves the full subtree together while preserving `fold_worker_helpers` peek-through and coherent connectors; when flat (`nest_worker_terminals = false` or `priority`), rows pin individually. Per-endpoint pins persist in `pinned_agents` and `remote_pinned_agents`. Toggle via header click, agent right-click (**Pin agent** / **Unpin agent**), footer `menu` (`pin agent` / `unpin agent` and `toggle pinned agents`), or `[keys]` actions `toggle_pin_agent` / `toggle_pinned_agents`.
+- **Worker helper folding** (active when `agent_panel_sort = "spaces"` and no view filter is set): parents with nested descendants start folded. Non-`Blocked` descendants collapse into a clickable `▸ +N helper` / `▸ +N helpers` summary row, while `Blocked` descendants peek through with coherent tree connectors. When all helpers are `Blocked`, the summary row is omitted and a right-aligned `▸` chevron appears on the parent's first row; expanded parents keep a `▾` chevron. Clicking the summary row or chevron toggles expansion without activating the parent row, clicking elsewhere on the parent row activates it normally, and per-endpoint overrides persist in chrome preferences (`expanded_agent_helpers` and `remote_expanded_agent_helpers`). Newly spawned non-`Blocked` helpers stay folded under an already folded parent.
+- **`fold_idle_agents`** (default `false`; active when no view filter is set, in both `spaces` and `priority` modes): partitions `Idle` agents into a trailing `▸ idle N` / `▾ idle N` group, omitted when `N == 0`. In `spaces` sort, partitioning happens at the depth-0 subtree boundary so an idle parent with a non-`Idle` descendant stays in the active list; space headers with no remaining active entries are suppressed. Manual toggles persist in `agent_idle_group_expanded`.
+- **Pinned agents** (active when no view filter is set in single- and multi-endpoint expanded panels): moves pinned agents to a collapsible `▾ pinned N` / `▸ pinned N` group at the top of the agents panel (omitted when `N == 0` or only stale IDs exist, defaulting expanded unless manually toggled in `agent_pinned_group_expanded`). Pinning takes precedence over `fold_idle_agents` so pinned all-`Idle` subtrees stay in `pinned`. In `spaces` sort, pinning or unpinning a nested child resolves to its enclosing depth-0 subtree root and moves the full subtree together while preserving helper folding peek-through and coherent connectors; in `priority` sort, rows pin individually. Per-endpoint pins persist in `pinned_agents` and `remote_pinned_agents`. Toggle via header click, agent right-click (**Pin agent** / **Unpin agent**), footer `menu` (`pin agent` / `unpin agent` and `toggle pinned agents`), or `[keys]` actions `toggle_pin_agent` / `toggle_pinned_agents`.
 - **`workspace_tab_rows`** (hc-tui only, default `false`): adds child rows under each workspace in the `spaces` and `machines` trees, after the workspace's own rows (and its branch line). A workspace with two or more tabs, or a tab holding two or more visible agents lists every tab on its own row with the tab's status icon, and under a tab with two or more visible agents one row per agent with that agent's status, named by its pane name, else its title, else its app name, else its pane id, so agents of one app are told apart by their titles. Hidden worker popups get no row but still count in their tab's status; a tab with no agent shows `·`. The workspace's active tab is bold. In the workspace you are in, the focus background moves from the workspace row to the child row of the focused place: the focused pane's agent row when its tab lists agents, else the active tab's row, as wide as the workspace highlight; the workspace row keeps its bold name. A workspace without child rows, or whose focused row was cut off, keeps the background on its own row, and other workspaces' active tabs stay bold without one. Rows use `├` / `└` connectors and nest one level deeper under worktree children. A workspace with linked worktrees listed below it draws a `│` rail beside its own rows, so the worktrees read as its siblings, not as tabs. Rows dim with their workspace on a machine that is not online. A collapsed worktree group lists the parent's own tabs, plus those of its focused child, and a collapsed machine shows none. The rows add to their workspace's height, so the list scrolls when they do not all fit; when one workspace's rows would not fit the sidebar on their own (in the `machines` tree, with their machine's heading above them), they end with a `+N more` row. Clicking a tab row focuses that tab, an agent row its pane, and `+N more` the workspace, on local and remote machines. It applies only to the expanded sidebar, not to `compact_sidebar`, the collapsed strip or `"rail"`, or the mobile layout.
 - **Reveal without render-time mutation:** rendering indicates focus inside a folded subtree, collapsed `pinned` header, or collapsed `idle` group without modifying saved preferences. Explicit keyboard navigation (`NextAgent`, `PreviousAgent`, `FocusAgent`) unfolds the `pinned` group, `idle` group, and non-urgent (`!Blocked && !Error`) helper ancestors as needed without spuriously expanding `idle` or a collapsed source space for pinned targets, while navigating to a peeking `Blocked`/`Error` helper leaves non-urgent siblings folded.
 
@@ -465,7 +460,7 @@ Opt-in settings under `[ui]` enable the high-density desktop sidebar layout and 
   - **Header and footer:** the top `spaces` / `machines` heading includes `+` (left of `«` when the search bar is hidden, flush right otherwise) and omits the running version string. The bottom footer displays the active machine on the left (`Local` in single-endpoint mode) and `menu` on the right, prefixed by a `● ` indicator when an update or restart is ready.
   - **Single-line space rows:** indented worktree children render with `└` / `├` connectors and strip an automatic leading `worktree/` prefix when no custom space label is set; branch labels align right and drop on auto-labeled worktrees or narrow sidebars so space names keep priority, and parent groups place their `▸` / `▾` toggle chevron immediately left of the status dot.
   - **Agents divider, header, and counts:** a full-width rule separates `spaces` from `agents` with `agents {N}` (or `{filter} {N}` when filtered) on the left and `{M} blocked` on the right whenever `M > 0` and width permits. `N` and `M` count all agents in the rendered panel scope, including folded helpers, idle agents, and pinned rows; clicking `agents {N}` toggles the sort mode when unfiltered.
-  - **Single-line agent rows and client-observed status age:** ordinary rows show the bold space label, optional ` · <tab>` (when a space has multiple tabs or a custom tab label), and ` · <machine>` when multiple endpoints are ungrouped; hidden worker popups show tree connectors and the worker name. On `hc v0.1.23+`, root terminal `status_ms` hydrates initial attach, core reconnect, and updated server timestamps (`<1m`, `{m}m`, `{h}h`, `{d}d`) left of the status dot or helper chevron, clamping forward remote clock skew up to 60 s to `<1m`, omitting ages when skew exceeds 60 s, age exceeds monotonic uptime, or status is `Unknown`, and leaving named sub-agent rows without inherited root timestamps; when `status_ms` is absent or unchanged across a transition (pre-`v0.1.23` cores, completion acknowledgement, or client-side overlays), client-side monotonic tracking stamps transitions observed after attachment with no idle minute rollover timer, keeping `compact_sidebar = false` unchanged and composing with `fold_worker_helpers`, `fold_idle_agents`, and `pinned_agents`.
+  - **Single-line agent rows and client-observed status age:** ordinary rows show the bold space label, optional ` · <tab>` (when a space has multiple tabs or a custom tab label), and ` · <machine>` when multiple endpoints are ungrouped; hidden worker popups show tree connectors and the worker name. On `hc v0.1.23+`, root terminal `status_ms` hydrates initial attach, core reconnect, and updated server timestamps (`<1m`, `{m}m`, `{h}h`, `{d}d`) left of the status dot or helper chevron, clamping forward remote clock skew up to 60 s to `<1m`, omitting ages when skew exceeds 60 s, age exceeds monotonic uptime, or status is `Unknown`, and leaving named sub-agent rows without inherited root timestamps; when `status_ms` is absent or unchanged across a transition (pre-`v0.1.23` cores, completion acknowledgement, or client-side overlays), client-side monotonic tracking stamps transitions observed after attachment with no idle minute rollover timer, keeping `compact_sidebar = false` unchanged and composing with helper folding, `fold_idle_agents`, and pinned agents.
 - **`sidebar_search_bar`** (defaults to `false`, active only when `compact_sidebar = true`): prepends a 1-row `/ Search` bar at the top of the compact sidebar alongside the collapse `«` button. When `[keys] goto` is bound and fits cleanly without overlapping `/ Search` or `«`, its key label renders right-aligned inside the bar; left-clicking the search bar opens the jump overlay directly (including through an open worker popup).
 - **`space_identity_marks`** (`"none"`, `"color"`, or `"letter"`, defaults to `"none"`, active in expanded sidebars only when `compact_sidebar = true`; folded `"rail"` always uses marks, mapping `"none"` to `"letter"`): prepends a 1-cell space-identity mark plus 1-space separator to top-level single-line workspace rows and top-level or flat agent rows across `spaces`, `pinned`, `agents`, `idle`, and multi-endpoint panels (using deterministic 64-bit FNV-1a hashing over the trimmed lowercase label or fallback `workspace_id` across six non-red theme accents (`teal`, `blue`, `mauve`, `peach`, `green`, `yellow`)). Linked worktree children, nested worker helpers, `▸ +N helper(s)` summary rows, endpoint/space/section headers, non-compact expanded sidebars, and mobile items omit marks. `"color"` draws a `▪` accent square preserving row selection/drag/focus backgrounds; `"letter"` draws a bold 1-cell uppercase glyph chip (`A`–`Z`, `0`–`9`, any single-character uppercase expansion with display width 1, or `?` fallback) inverted on the mark fill (or `REVERSED` on `Color::Reset` in `terminal` / low-contrast palettes); both `"color"` and `"letter"` marks dim to `overlay0` with `DIM` on stale unreachable endpoints. Narrow rows drop marks when fewer than 3 content columns remain and drop elapsed age when fewer than 4 columns remain after the mark, always keeping chevrons and the flush-right status dot intact; unrecognized config values record a `[ui]` diagnostic without aborting startup.
 

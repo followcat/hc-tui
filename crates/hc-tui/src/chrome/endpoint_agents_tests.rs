@@ -15,11 +15,10 @@ fn no_folds() -> AgentFolds<'static> {
 }
 
 #[rustfmt::skip]
-fn shell(sort: AgentPanelSortConfig, space_headers: bool) -> crate::chrome::ClientShellConfig {
+fn shell(sort: AgentPanelSortConfig) -> crate::chrome::ClientShellConfig {
     let mut shell = crate::chrome::ClientShellConfig::from_config(&crate::config::Config::default(), None, None,
         std::path::PathBuf::new());
     shell.agent_panel_sort = sort;
-    shell.agent_panel_space_headers = space_headers;
     shell
 }
 
@@ -71,23 +70,15 @@ fn panel_with(endpoints: &[ClientShellEndpoint], agent_view_label: Option<&str>,
 #[rustfmt::skip]
 #[test]
 fn space_headers_head_each_machines_space_without_naming_the_machine() {
-    assert_eq!(panel(&three_machines(), None, &shell(AgentPanelSortConfig::Spaces, true)), ["[dotfiles]", "t1", "t2",
+    assert_eq!(panel(&three_machines(), None, &shell(AgentPanelSortConfig::Spaces)), ["[dotfiles]", "t1", "t2",
             "~[dotfiles]", "host-a/t3", "~[proj]", "host-a/t4", "~[proj]", "host-b/t5",]
     );
 }
 
 #[rustfmt::skip]
 #[test]
-fn multi_machine_panel_has_no_headers_unless_asked() {
-    assert_eq!(panel(&three_machines(), None, &shell(AgentPanelSortConfig::Spaces, false)),
-        ["t1", "t2", "host-a/t3", "host-a/t4", "host-b/t5"]
-    );
-}
-
-#[rustfmt::skip]
-#[test]
 fn multi_machine_priority_panel_stays_flat_with_space_headers_on() {
-    let rows = panel(&three_machines(), None, &shell(AgentPanelSortConfig::Priority, true));
+    let rows = panel(&three_machines(), None, &shell(AgentPanelSortConfig::Priority));
     assert_eq!(rows.len(), 5);
     assert!(rows.iter().all(|row| !row.contains('[')), "{rows:?}"); }
 
@@ -97,7 +88,7 @@ fn multi_machine_agent_view_stays_flat_with_space_headers_on() {
         panel(
             &three_machines(),
             Some("blocked"),
-            &shell(AgentPanelSortConfig::Spaces, true)
+            &shell(AgentPanelSortConfig::Spaces)
         ),
         ["t1", "t2", "host-a/t3", "host-a/t4", "host-b/t5"]
     );
@@ -107,15 +98,14 @@ fn multi_machine_agent_view_stays_flat_with_space_headers_on() {
 #[test]
 fn agent_entry_index_counts_the_space_headers_above_it() {
     let endpoints = three_machines();
-    let index = |space_headers: bool| {
+    assert_eq!(
         super::agent_entry_index(&endpoints, &ClientEndpointId::Local, None,
-            &shell(AgentPanelSortConfig::Spaces, space_headers), no_folds(), &ClientEndpointId::Remote("host-b".into()),
-            "host-b/t5")
-    };
-    assert_eq!(index(true), Some(8));
-    assert_eq!(index(false), Some(4));
+            &shell(AgentPanelSortConfig::Spaces), no_folds(), &ClientEndpointId::Remote("host-b".into()),
+            "host-b/t5"),
+        Some(8)
+    );
     assert_eq!(super::agent_entry_index(&endpoints, &ClientEndpointId::Local, None,
-            &shell(AgentPanelSortConfig::Spaces, true), no_folds(), &ClientEndpointId::Remote("host-a".into()),
+            &shell(AgentPanelSortConfig::Spaces), no_folds(), &ClientEndpointId::Remote("host-a".into()),
             "host-b/t5"), None, "an agent is matched on its machine as well as its pane"
     );
 }
@@ -133,7 +123,7 @@ fn space_of(endpoints: &[ClientShellEndpoint], endpoint_id: &ClientEndpointId, l
 #[test]
 fn a_folded_remote_space_keeps_its_header_and_leaves_the_same_named_local_space_open() {
     let endpoints = three_machines();
-    let shell = shell(AgentPanelSortConfig::Spaces, true);
+    let shell = shell(AgentPanelSortConfig::Spaces);
     let host_a = ClientEndpointId::Remote("host-a".into());
     let local = HashSet::new();
     let remote = HashMap::from([(host_a.clone(), HashSet::from([space_of(&endpoints, &host_a, "dotfiles")]))]);
@@ -149,7 +139,7 @@ fn a_folded_remote_space_keeps_its_header_and_leaves_the_same_named_local_space_
 #[test]
 fn a_fold_on_one_machine_never_folds_the_same_space_id_on_another() {
     let endpoints = three_machines();
-    let shell = shell(AgentPanelSortConfig::Spaces, true);
+    let shell = shell(AgentPanelSortConfig::Spaces);
     let host_b = ClientEndpointId::Remote("host-b".into());
     let local = HashSet::new();
     let remote = HashMap::from([(host_b.clone(), HashSet::from([space_of(&endpoints, &host_b, "proj")]))]);
@@ -174,13 +164,18 @@ fn workers_nest_under_their_own_machines_parent_and_never_across_machines() {
         // Its parent lives on another machine: flat, in a space of its own.
         worker("host-a/t9", "t1", 2),];
     let machines = vec![machine("host-a", "connected")];
-    let nest = crate::structure::ReadOptions { nest_workers: true };
-    let endpoints = crate::project::project_with_options(&view(terms, machines), Some("t1"), nest).endpoints;
-    let mut shell = shell(AgentPanelSortConfig::Spaces, true);
-    shell.nest_worker_terminals = true;
-    shell.fold_worker_helpers = false;
+    let endpoints = project(&view(terms, machines), Some("t1")).endpoints;
+    let shell_spaces = shell(AgentPanelSortConfig::Spaces);
+    let host_a = ClientEndpointId::Remote("host-a".into());
+    let local_expanded = HashSet::from(["t1".to_string()]);
+    let remote_expanded = HashMap::from([(host_a, HashSet::from(["host-a/t3".to_string()]))]);
+    let expanded_folds = AgentFolds {
+        expanded_helpers_local: &local_expanded,
+        expanded_helpers_remote: &remote_expanded,
+        ..AgentFolds::empty()
+    };
     let depths = |shell: &crate::chrome::ClientShellConfig| {
-        super::panel_entries(&endpoints, &ClientEndpointId::Local, None, shell, no_folds()).into_iter()
+        super::panel_entries(&endpoints, &ClientEndpointId::Local, None, shell, expanded_folds).into_iter()
         .map(|entry| match entry { super::PanelEntry::Space { label, gap, .. } => {
                 format!("{}[{label}]", if gap { "~" } else { "" })
             }
@@ -198,11 +193,11 @@ fn workers_nest_under_their_own_machines_parent_and_never_across_machines() {
             }
         }).collect::<Vec<_>>()
     };
-    assert_eq!(depths(&shell), ["[S]", "t1 d0", "t2 d1", "~[S]", "host-a/t3 d0", "host-a/t4 d1", "~[proj]",
+    assert_eq!(depths(&shell_spaces), ["[S]", "t1 d0", "t2 d1", "~[S]", "host-a/t3 d0", "host-a/t4 d1", "~[proj]",
             "host-a/t9 d0",]
     );
-    shell.nest_worker_terminals = false;
-    assert!(depths(&shell).iter().all(|row| row.starts_with('~') || row.starts_with('[') || row.ends_with("d0")));
+    let shell_priority = shell(AgentPanelSortConfig::Priority);
+    assert!(depths(&shell_priority).iter().all(|row| row.starts_with('~') || row.starts_with('[') || row.ends_with("d0")));
 }
 
 #[test]
@@ -230,15 +225,12 @@ fn agent_entry_index_handles_folded_and_expanded_worker_helpers_across_endpoints
             2,
         ),
     ];
-    let endpoints = crate::project::project_with_options(
+    let endpoints = project(
         &view(terms, vec![machine("host-a", "connected")]),
         Some("t1"),
-        crate::structure::ReadOptions { nest_workers: true },
     )
     .endpoints;
-    let mut cfg = shell(AgentPanelSortConfig::Spaces, true);
-    cfg.nest_worker_terminals = true;
-    cfg.fold_worker_helpers = true;
+    let cfg = shell(AgentPanelSortConfig::Spaces);
     let host_a = ClientEndpointId::Remote("host-a".into());
     let empty = HashSet::new();
     let empty_remote = HashMap::new();
@@ -322,15 +314,12 @@ fn agent_entry_index_handles_folded_and_expanded_idle_group() {
         spaced("host-a/r1", "working", "beta"),
         spaced("host-a/ri1", "idle", "beta"),
     ];
-    let endpoints = crate::project::project_with_options(
+    let endpoints = project(
         &view(terms, vec![machine("host-a", "connected")]),
         Some("t1"),
-        crate::structure::ReadOptions { nest_workers: true },
     )
     .endpoints;
-    let mut cfg = shell(AgentPanelSortConfig::Spaces, true);
-    cfg.nest_worker_terminals = true;
-    cfg.fold_worker_helpers = true;
+    let mut cfg = shell(AgentPanelSortConfig::Spaces);
     cfg.fold_idle_agents = true;
     let host_a = ClientEndpointId::Remote("host-a".into());
     let empty = HashSet::new();

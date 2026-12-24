@@ -95,7 +95,7 @@ difference.
 | Repository-root fallback label | C3 `checkout.repo_root` and `repository.auto_label` replace launch-cwd inference; explicit herdr-app/space/tab membership retains precedence. A plain-directory observation is distinct from an unsupported absent repository object. Validated against the pinned `.8` fixtures. |
 | Workspace/agent tokens | No documented mapping for the source configurable token/context-usage values. Leave token collections empty. Unknown protocol extensions are retained without guessing their meaning. |
 | Agent state labels | No documented equivalent for the source server's state-label collection. Leave it empty; core parent addresses or record sources are not state labels. |
-| Worker relationship | Core `parent` is available and remains verbatim. The reference sidebar has no parent-note field; a worker uses an ordinary agent row with its own identity. Unknown parents do not hide it. `ui.nest_worker_terminals` (on by default) instead follows the Herdr app's agents and peek mods (nested rows, the worker's own name, `from <parent>`, keep into the parent's space): see Workers with no tab and the worker popup under Slice 5. |
+| Worker relationship | Core `parent` is available and remains verbatim. Unknown parents do not hide it. Unplaced workers follow the Herdr app's agents and peek mods (nested rows, the worker's own name, `from <parent>`, keep into the parent's space): see Workers with no tab and the worker popup under Slice 5. |
 | Endpoint state | Local connection/subscription state and remote `machine.list` states drive the reference endpoint enum. Offline snapshots remain listed. RPC-only loss retains streaming terminal reports and marks stale machine information; subscription loss makes the retained inventory stale. Use the source stale/dimming presentation. |
 | Size-owner identity | Active/observe role, size and focus facts are available, but the tested protocol does not name another size owner. Preserve role and authoritative sizes, and omit an invented owner name. Visible ownership notices and explicit take-control behavior still require validation. |
 | Hostname | Use optional `hello.core.hostname` only with `os_hostname`, and connected/fresh `MachineView.hostname` for remote endpoints. Both title and tab status use the fact; missing/unconfirmed/offline facts produce no hostname text. Never substitute configured `core.name` or a relay alias, or run discovery commands. Validated against the pinned `.8` fixtures. |
@@ -923,12 +923,10 @@ Everything else on the compared surfaces still diffs normally.
   herdr's own value (`agent_panel_sort = "spaces"`), which restores the
   reference header label and agent order; with the previous default the
   header said `priority` and the list followed status order.
-- **Agent-panel space headers.** Opt-in: with `[ui]
-  agent_panel_space_headers = true` and the panel sorted by space, a dim
-  row with the space's name heads each run of that space's agents and a
-  blank line separates the groups, as the herdr app's grouped agents list
-  does. Off by default, so the space order matches the reference, which
-  draws no headers; `priority` and filtered agent views stay flat. With
+- **Agent-panel space headers.** Deliberate: when sorted by space and
+  unfiltered, a dim row with the space's name heads each run of that space's
+  agents and a blank line separates the groups, as the herdr app's grouped
+  agents list does; `priority` and filtered agent views stay flat. With
   machines added (`hc machine add`), each machine's spaces get their own
   headers without naming the machine, so a space of the same name on two
   machines heads two groups.
@@ -940,18 +938,18 @@ Everything else on the compared surfaces still diffs normally.
   remote machine, in the same preferences file; older files load with
   nothing folded). Agent navigation — previous/next/indexed agent, the
   mobile switcher and the multi-machine walk — onto an agent of a folded
-  space unfolds it first, only while the panel shows space headers (with
-  them off, or sorted by priority, a saved fold is left as it is). Folding
+  space unfolds it first, only while the panel shows space headers (when
+  sorted by priority or filtered, a saved fold is left as it is). Folding
   never renumbers agents: the agent order still lists every one. The flat
   and priority panels have no headers and ignore folds. Whether the Herdr
   app folds or persists its agent list is not verified.
 - **Workers with no tab.** An hc concept that follows the Herdr app's
   agents and peek mods (read as shipped with app 0.1.18; the app itself was
-  not driven for this page), under `[ui] nest_worker_terminals`, on by default. A worker — a terminal started from another
+  not driven for this page). A worker — a terminal started from another
   terminal — with no `herdr.space` placement of its own gets no tab and no
   pane. Its agent row is the only place it shows, so a worker that is no
   reporter still gets one. What follows the app:
-  - **Nesting.** In the grouped panel, with space headers or without them, a
+  - **Nesting.** In the grouped panel, a
     worker's row sits under its parent's, to any depth. A child with a
     sibling below draws `├`, the last child `└`, and `│` carries a branch
     past a deeper child, on the row's first line and on its later lines.
@@ -985,12 +983,12 @@ Everything else on the compared surfaces still diffs normally.
     refused with a notice.
 
   A worker whose parent is gone, closed or a popup falls back to its folder
-  space as a tab, as without the setting. A finished worker with no
+  space as a tab. A finished worker with no
   placement is hidden; the app's tree likewise lists live children only.
 
   Differences from the app:
   - Nested only when the panel is sorted by space and no agent view filters
-    it; `nest_worker_terminals = false` keeps workers as tabs.
+    it.
   - Keep always uses the parent's space. The app uses the space on screen
     when it is on the worker's machine, and the nearest ancestor's only
     otherwise; the two differ only when the popup is opened from another
@@ -1022,7 +1020,7 @@ Everything else on the compared surfaces still diffs normally.
   keyboard sends its keys to the popup. Plain page keys page the popup's
   own scrollback under the pane rule. The reference routes Ctrl+G and the
   lock before the popup and never pages a popup's scrollback. A worker
-  popup (`nest_worker_terminals`) takes the lock and paging rules too, but
+  popup takes the lock and paging rules too, but
   keeps the four navigation bindings and runs its own prefix chord, and its
   popup-command chords reach the worker. Under the lock only the chord's
   exit remains, so the popup can always be closed: prefix then Esc.
@@ -1129,7 +1127,7 @@ Everything else on the compared surfaces still diffs normally.
   `terminal.keep` exactly like `terminal.keep` semantics describe; close
   detaches without writes. Keep is refused with a notice when the peeked
   terminal is on another machine than the focused one.
-- **Worker popup.** With `nest_worker_terminals`, a worker's row opens it
+- **Worker popup.** A worker's row opens it
   in the same 80%×80% frame, but as an `Active` attach: keys type into
   the worker and it takes the host cursor, and its size claim resizes the
   worker to the popup. Closing — `×`, a click outside, prefix then `Esc`,
@@ -1142,13 +1140,10 @@ Everything else on the compared surfaces still diffs normally.
   once the popup has painted. A hidden worker never presents a
   finished-unseen `done`, so no row or dot changes when it is read; the
   acknowledgement matters if the worker later gets a tab.
-- **Popup row clicks.** Under `[ui] nest_worker_terminals` (on by default);
-  with it off, every popup swallows an outside press on an agent row or
-  space header, as the reference does (a peek still closes on it). With
-  it on, a left press outside any open popup that lands on an agent row
-  or an agent space header dismisses the popup (a float parks, a command
-  popup closes, a worker popup or peek detaches) and acts on that row or
-  header (a header folds or unfolds its space) in the same press. Other
+- **Popup row clicks.** A left press outside any open popup that lands on an
+  agent row or an agent space header dismisses the popup (a float parks, a
+  command popup closes, a worker popup or peek detaches) and acts on that row
+  or header (a header folds or unfolds its space) in the same press. Other
   outside presses keep their behavior.
 - **Command-pane unwind.** The reference registers `pane`/`popup`
   command terminals as `overlay_panes` and removes the split, restores
@@ -1274,6 +1269,5 @@ Everything else on the compared surfaces still diffs normally.
   `1/0` padding, and drop shadows without full-screen dim or outer gutter. Under
   tight terminal dimensions, geometry shrinks outer gutter (`1 -> 0`) first,
   then interior padding (`2 -> 1 -> 0` H, `1 -> 0` V) before clamping content;
-  hit boxes cover gutter plus border while excluding the drop shadow.
-  `[ui] popup_backdrop` (`"dim"` default, or `"none"`) and
-  `[ui] popup_shadow` (`true` default, or `false`) remain configurable.
+  hit boxes cover gutter plus border while excluding the drop shadow
+  (16-color/ANSI `terminal` palettes omit drop shadows).

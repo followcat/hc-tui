@@ -1,15 +1,15 @@
 //! Worker placement in the structure read: hidden on the parent's space,
 //! in creation order, with finished workers and orphans kept visible as the
 //! rules require.
-use super::super::{HiddenWorker, ReadOptions, Space, read, read_with};
-use crate::test_workers::{NEST, WorkerTree, app_doc};
+use super::super::{HiddenWorker, Space, read};
+use crate::test_workers::{WorkerTree, app_doc};
 use serde_json::{Value, json};
 
 #[rustfmt::skip]
-fn read_tree(tree: WorkerTree, doc: &Value, machine: Option<&str>, opts: ReadOptions) -> Vec<Space> {
+fn read_tree(tree: WorkerTree, doc: &Value, machine: Option<&str>) -> Vec<Space> {
     let terms = tree.terminals();
     let refs = terms.iter().collect::<Vec<_>>();
-    read_with(&refs, doc, machine, opts)
+    read(&refs, doc, machine)
 }
 #[rustfmt::skip]
 fn leaders(space: &Space) -> Vec<String> {
@@ -26,45 +26,28 @@ fn tree() -> WorkerTree {
 
 #[rustfmt::skip]
 #[test]
-fn flag_off_the_unplaced_worker_forms_its_own_fallback_space() {
-    let terms = tree().terminal("t3", 0).plain_worker("t5", "t3", "worker-1", 1).terminals();
-    let refs = terms.iter().collect::<Vec<_>>();
-    let doc = app_doc(&[("tab", "t3")]);
-    let flat = read(&refs, &doc, None);
-    assert_eq!(flat, read_with(&refs, &doc, None, ReadOptions::default()));
-    assert_eq!(flat.len(), 2);
-    assert_eq!(flat[0].name, "S");
-    assert!(flat[0].workers.is_empty());
-    assert_eq!(flat[1].name, "proj");
-    assert!(!flat[1].from_app);
-    assert_eq!(flat[1].tabs[0].root.terminals(), ["t5"]);
-}
-
-#[rustfmt::skip]
-#[test]
 fn workers_join_their_parents_space_in_creation_order() {
     let remote = read_tree(tree().terminal("host-a/t3", 0).plain_worker("host-a/t5", "host-a/t3", "worker-1", 1),
-        &app_doc(&[("tab", "t3")]), Some("host-a"), NEST);
+        &app_doc(&[("tab", "t3")]), Some("host-a"));
     assert_eq!(remote.len(), 1);
     assert_eq!(leaders(&remote[0]), ["host-a/t3"]);
     assert_eq!(remote[0].workers, [HiddenWorker { address: "host-a/t5".into(), parent: "host-a/t3".into() }]);
 
     let spaces = read_tree(tree().terminal("t3", 0).terminal("t4", 0).plain_worker("t5", "t3", "a", 1)
             .plain_worker("t6", "t3", "b", 2).plain_worker("t7", "t5", "c", 3), &app_doc(&[("tab", "t3"), ("x", "t4")]),
-        None, NEST);
+        None);
     assert_eq!(spaces.len(), 1);
     assert_eq!(leaders(&spaces[0]), ["t3", "t4"]);
     assert_eq!(hidden(&spaces[0]), [("t5", "t3"), ("t6", "t3"), ("t7", "t5")]);
 
-    let fallback = read_tree(tree().terminal("t1", 0).plain_worker("t2", "t1", "w", 1), &Value::Null, None, NEST);
+    let fallback = read_tree(tree().terminal("t1", 0).plain_worker("t2", "t1", "w", 1), &Value::Null, None);
     assert_eq!(fallback.len(), 1);
     assert_eq!(fallback[0].name, "proj");
     assert_eq!(hidden(&fallback[0]), [("t2", "t1")]);
 
     let split_doc = json!({"spaces":[{"id":"S","name":"S","tabs":[{"id":"tab","root":{"type":"row","children":[
         {"type":"block","content":{"terminal":"t1"}},{"type":"block","content":{"terminal":"t2"}}]}}]}]});
-    let split = read_tree(tree().terminal("t1", 0).terminal("t2", 0).plain_worker("t5", "t2", "w", 1), &split_doc, None,
-        NEST);
+    let split = read_tree(tree().terminal("t1", 0).terminal("t2", 0).plain_worker("t5", "t2", "w", 1), &split_doc, None);
     assert_eq!(split[0].tabs[0].root.terminals(), ["t1", "t2"]);
     assert_eq!(hidden(&split[0]), [("t5", "t2")]);
 }
@@ -82,17 +65,16 @@ fn finished_workers_are_hidden_and_live_orphans_and_labelled_workers_keep_tabs()
         .terminals();
     let refs = terms.iter().collect::<Vec<_>>();
     let doc = app_doc(&[("tab", "t16")]);
-    let spaces = read_with(&refs, &doc, None, NEST);
+    let spaces = read(&refs, &doc, None);
     assert_eq!(spaces.len(), 2);
     assert_eq!(leaders(&spaces[0]), ["t16"]);
     assert!(spaces[0].workers.is_empty(), "finished workers have no rows");
     assert_eq!(spaces[1].name, "proj");
     assert_eq!(leaders(&spaces[1]), ["t10"]);
-    assert_eq!(read(&refs, &doc, None)[1].tabs[0].root.terminals().len(), 4);
 
     let mut labelled = crate::test_workers::plain_worker("t5", "t3", "w", 1);
     labelled.labels.insert("herdr.space".into(), "other".into());
-    let spaces = read_tree(tree().terminal("t3", 0).push(labelled), &app_doc(&[("tab", "t3")]), None, NEST);
+    let spaces = read_tree(tree().terminal("t3", 0).push(labelled), &app_doc(&[("tab", "t3")]), None);
     assert_eq!(spaces.len(), 2);
     assert!(spaces.iter().all(|space| space.workers.is_empty()));
     assert_eq!(spaces[1].tabs[0].root.terminals(), ["t5"]);
@@ -102,7 +84,7 @@ fn finished_workers_are_hidden_and_live_orphans_and_labelled_workers_keep_tabs()
 #[test]
 fn a_worker_created_before_its_hidden_parent_falls_back_to_its_own_tab() {
     let spaces = read_tree(tree().terminal("t3", 0).plain_worker("t5", "t3", "parent", 2)
-            .plain_worker("t4", "t5", "early", 1), &app_doc(&[("tab", "t3")]), None, NEST);
+            .plain_worker("t4", "t5", "early", 1), &app_doc(&[("tab", "t3")]), None);
     assert_eq!(spaces.len(), 2);
     assert_eq!(leaders(&spaces[0]), ["t3"]);
     assert_eq!(hidden(&spaces[0]), [("t5", "t3")]);

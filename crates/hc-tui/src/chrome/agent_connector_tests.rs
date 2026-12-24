@@ -2,18 +2,27 @@
 //! `└` for the last one, `│` to carry a branch past a deeper child, on the
 //! first line and on the later ones.
 
-use super::{PanelRow, panel_rows};
-use crate::chrome::agent_tree_fixture::{NEST, buffer, config, lines, plan_terminals, worker};
+use super::PanelRow;
+use crate::chrome::agent_folds::AgentFolds;
+use crate::chrome::agent_rows::panel_rows_with_folds;
+use crate::chrome::agent_tree_fixture::{
+    all_expanded, buffer, config, lines, plan_terminals, worker,
+};
 use crate::config::AgentPanelSortConfig::Spaces;
-use crate::project::project_with_options;
+use crate::project::project;
 use crate::sidebar::fixture::{agent, view};
 use hc_proto::terminal::Terminal;
 
 #[rustfmt::skip]
 fn drawn(terms: Vec<Terminal>) -> Vec<(String, Vec<String>)> {
-    let snapshot = project_with_options(&view(terms, vec![]), Some("t1"), NEST).snapshot;
-    let shell = config(Spaces, true);
-    panel_rows(&snapshot, &shell, &Default::default()).into_iter().filter_map(|row| match row {
+    let snapshot = project(&view(terms, vec![]), Some("t1")).snapshot;
+    let shell = config(Spaces);
+    let expanded = all_expanded(&snapshot);
+    let folds = AgentFolds {
+        expanded_helpers_local: &expanded,
+        ..AgentFolds::empty()
+    };
+    panel_rows_with_folds(&snapshot, &shell, &folds).into_iter().filter_map(|row| match row {
             PanelRow::Agent(row) => Some((row.pane_id.clone(), lines(&row, &shell, 40))),
             PanelRow::Space { .. }
             | PanelRow::HelperSummary { .. }
@@ -73,9 +82,14 @@ fn a_connector_never_continues_from_one_space_into_the_next() {
 #[test]
 fn indent_cells_carry_no_style_and_connectors_keep_the_secondary_style() {
     use ratatui::style::Color;
-    let snapshot = project_with_options(&view(plan_terminals(), vec![]), Some("t1"), NEST).snapshot;
-    let shell = config(Spaces, true);
-    let rows = super::panel_rows(&snapshot, &shell, &Default::default()).into_iter().filter_map(|row| match row {
+    let snapshot = project(&view(plan_terminals(), vec![]), Some("t1")).snapshot;
+    let shell = config(Spaces);
+    let expanded = all_expanded(&snapshot);
+    let folds = AgentFolds {
+        expanded_helpers_local: &expanded,
+        ..AgentFolds::empty()
+    };
+    let rows = panel_rows_with_folds(&snapshot, &shell, &folds).into_iter().filter_map(|row| match row {
             PanelRow::Agent(row) => Some(row),
             PanelRow::Space { .. }
             | PanelRow::HelperSummary { .. }

@@ -3,11 +3,11 @@
 
 use super::toggleable_parent_for_pane;
 use crate::chrome::agent_folds::AgentFolds;
-use crate::chrome::agent_tree_fixture::{NEST, config, worker};
+use crate::chrome::agent_tree_fixture::{config, worker};
 use crate::chrome::agents::ordered_agent_pane_ids;
 use crate::chrome::snapshot::{ClientEndpointId, ClientShellSnapshot};
 use crate::config::AgentPanelSortConfig::{Priority, Spaces};
-use crate::project::project_with_options;
+use crate::project::project;
 use crate::sidebar::fixture::{agent, view};
 use std::collections::{HashMap, HashSet};
 
@@ -26,7 +26,7 @@ fn spaced_root(
 }
 
 fn snap_for(terms: Vec<hc_proto::terminal::Terminal>) -> ClientShellSnapshot {
-    project_with_options(&view(terms, vec![]), Some("p1"), NEST).snapshot
+    project(&view(terms, vec![]), Some("p1")).snapshot
 }
 
 fn folds_with<'a>(
@@ -58,8 +58,7 @@ fn toggleable_parent_targets_outermost_folded_ancestor_through_deep_chains() {
         worker(("b_sib", "b_sib"), "s1", Some("blocked"), "codex", 5),
         spaced_root("solo", "working", "other", 6),
     ]);
-    let mut cfg = config(Spaces, true);
-    cfg.fold_worker_helpers = true;
+    let cfg = config(Spaces);
     let ordered = ordered_agent_pane_ids(&snapshot, Spaces);
     let ep = ClientEndpointId::Local;
     let empty = HashSet::new();
@@ -103,8 +102,7 @@ fn toggleable_parent_on_peeking_blocked_node_with_child_checks_outer_folds_first
         worker(("b1", "b1"), "m1", Some("blocked"), "codex", 2),
         worker(("w1", "w1"), "b1", Some("working"), "codex", 3),
     ]);
-    let mut cfg = config(Spaces, true);
-    cfg.fold_worker_helpers = true;
+    let cfg = config(Spaces);
     let ordered = ordered_agent_pane_ids(&snapshot, Spaces);
     let ep = ClientEndpointId::Local;
     let empty = HashSet::new();
@@ -133,8 +131,7 @@ fn toggleable_parent_respects_remote_isolation_guards_view_filter_and_priority_s
         worker(("m1", "m1"), "p1", Some("working"), "codex", 1),
         worker(("b3", "b3"), "m1", Some("blocked"), "codex", 2),
     ]);
-    let mut cfg = config(Spaces, false);
-    cfg.fold_worker_helpers = true;
+    let mut cfg = config(Spaces);
     let ordered = ordered_agent_pane_ids(&snapshot, Spaces);
     let remote_ep = ClientEndpointId::Remote("host-a".into());
     let empty = HashSet::new();
@@ -174,7 +171,7 @@ fn toggleable_parent_respects_remote_isolation_guards_view_filter_and_priority_s
         Some("m1")
     );
 
-    // Guards: view filter active, Priority sort (flat), helper folding off, or nesting off -> `None`.
+    // Guards: view filter active or Priority sort (flat) -> `None`.
     assert_eq!(
         toggleable_parent_for_pane(
             &snapshot,
@@ -196,36 +193,6 @@ fn toggleable_parent_respects_remote_isolation_guards_view_filter_and_priority_s
             None,
             &cfg,
             &ordered_priority,
-            &remote_ep,
-            &remote_folds,
-            "b3",
-        ),
-        None
-    );
-
-    cfg.agent_panel_sort = Spaces;
-    cfg.fold_worker_helpers = false;
-    assert_eq!(
-        toggleable_parent_for_pane(
-            &snapshot,
-            None,
-            &cfg,
-            &ordered,
-            &remote_ep,
-            &remote_folds,
-            "b3",
-        ),
-        None
-    );
-
-    cfg.fold_worker_helpers = true;
-    cfg.nest_worker_terminals = false;
-    assert_eq!(
-        toggleable_parent_for_pane(
-            &snapshot,
-            None,
-            &cfg,
-            &ordered,
             &remote_ep,
             &remote_folds,
             "b3",

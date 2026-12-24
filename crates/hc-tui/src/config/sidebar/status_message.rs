@@ -1,20 +1,17 @@
-//! hc-tui only: `[ui] agent_row_status_message = true` is a shortcut for the
-//! `status_message` token on the default agent rows.
+//! hc-tui only: adds the `status_message` token to the default agent rows so
+//! each agent's reported status message shows out of the box without modifying
+//! user-customized `[ui.sidebar.agents]` templates.
 
 use super::{AgentSidebarToken, AgentsSidebarConfig};
 
 impl AgentsSidebarConfig {
-    /// These rows with the `[ui] agent_row_status_message` shortcut applied.
-    ///
-    /// On, and while `rows` are still the defaults, the `agent` row gets a
-    /// `status_message` token after the app name: the same rows as
-    /// `rows = [["state_icon", "machine", "workspace", "tab"], ["agent",
-    /// "status_message"]]`. Custom `rows` are the user's: they are never
-    /// touched, and they show the message with the token. `rows_by_agent`
-    /// is never touched either. Off, the rows come back as they are.
-    pub fn with_status_message_shortcut(&self, on: bool) -> Self {
+    /// Appends `status_message` after the app name whenever `rows` are still
+    /// the defaults, matching `rows = [["state_icon", "machine", "workspace",
+    /// "tab"], ["agent", "status_message"]]`. Custom `rows` and `rows_by_agent`
+    /// are left untouched.
+    pub fn with_default_status_message(&self) -> Self {
         let mut config = self.clone();
-        if on && config.rows == Self::default().rows {
+        if config.rows == Self::default().rows {
             let tokens = config.rows.last_mut().expect("the default rows have lines");
             tokens.push(AgentSidebarToken::StatusMessage);
         }
@@ -31,25 +28,27 @@ mod tests {
     }
 
     #[test]
-    fn the_shortcut_extends_only_the_default_rows() {
+    fn default_status_message_extends_only_the_default_rows() {
         let default = AgentsSidebarConfig::default();
-        assert_eq!(default.with_status_message_shortcut(false), default);
-        let on = default.with_status_message_shortcut(true);
-        assert_eq!(on.rows[0], default.rows[0]);
+        let extended = default.with_default_status_message();
+        assert_eq!(extended.rows[0], default.rows[0]);
         assert_eq!(
-            on.rows[1],
+            extended.rows[1],
             [AgentSidebarToken::Agent, AgentSidebarToken::StatusMessage]
         );
-        assert_eq!(on.rows_by_agent, default.rows_by_agent);
+        assert_eq!(extended.rows_by_agent, default.rows_by_agent);
     }
 
     #[test]
     fn custom_rows_and_rows_by_agent_are_never_touched() {
         let custom = parsed("rows = [['state_icon', 'agent']]\n");
-        assert_eq!(custom.with_status_message_shortcut(true), custom);
+        assert_eq!(custom.with_default_status_message(), custom);
         let per_agent = parsed("[rows_by_agent]\nclaude = [['agent']]\n");
-        let on = per_agent.with_status_message_shortcut(true);
-        assert_eq!(on.rows_by_agent, per_agent.rows_by_agent);
-        assert_ne!(on.rows, per_agent.rows, "the default rows still extend");
+        let extended = per_agent.with_default_status_message();
+        assert_eq!(extended.rows_by_agent, per_agent.rows_by_agent);
+        assert_ne!(
+            extended.rows, per_agent.rows,
+            "the default rows still extend"
+        );
     }
 }

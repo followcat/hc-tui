@@ -74,29 +74,12 @@ pub struct UiConfig {
     pub window_title: String,
     /// Agent sidebar ordering. Saved values are "spaces" or "priority". Default: "priority".
     pub agent_panel_sort: AgentPanelSortConfig,
-    /// Head each space's agents with the space's name when the agent panel
-    /// is sorted by space, as the herdr app's grouped list does. Default: true.
-    pub agent_panel_space_headers: bool,
-    /// hc-tui's own key: give a terminal started from another terminal (a
-    /// worker) with no placement of its own no tab and no pane. Its agent
-    /// row nests under the parent's and opens the worker in a popup, and it
-    /// is hidden once finished, as the herdr app does. Default: true.
-    pub nest_worker_terminals: bool,
-    /// Collapse nested worker descendants behind a summary row when grouped by space. Default: true.
-    pub fold_worker_helpers: bool,
     /// Move all-Idle agent rows and subtrees into a collapsible trailing `idle` group. Default: false.
     pub fold_idle_agents: bool,
-    /// Show a collapsible `pinned` section at the top of the expanded agents panel. Default: true.
-    pub pinned_agents: bool,
     /// hc-tui's own key: list each workspace's tabs, and the agents of a tab
     /// holding two or more, as child rows under the workspace in the expanded
     /// sidebar. Default: false.
     pub workspace_tab_rows: bool,
-    /// hc-tui's own key: show each agent's reported status message (what it
-    /// is doing) in the agent panel rows. With the default `[ui.sidebar.agents]`
-    /// rows it adds a `status_message` token after `agent`; custom rows ignore
-    /// it. In `compact_sidebar` it ends the single-line row. Default: true.
-    pub agent_row_status_message: bool,
     /// Opt-in compact single-line sidebar density (spaces, agents, and chrome). Default: false.
     pub compact_sidebar: bool,
     /// Opt-in top search/jump trigger cue inside `compact_sidebar`. Inert when `compact_sidebar` is false. Default: false.
@@ -105,10 +88,6 @@ pub struct UiConfig {
     pub space_identity_marks: SpaceIdentityMarkStyle,
     /// Agent status indicator style. Saved values are "dots" or "symbols". Default: "dots".
     pub status_indicators: StatusIndicatorStyle,
-    /// Backdrop treatment behind modal popups ("dim" or "none"). Default: "dim".
-    pub popup_backdrop: PopupBackdrop,
-    /// Draw a 1-cell drop shadow around modal popups and context menus. Default: true.
-    pub popup_shadow: bool,
     /// hc-tui only: default action for `Ctrl+Click` on a file link
     /// ("preview", "editor", or "external"). Default: "preview".
     pub file_link_action: FileLinkAction,
@@ -153,19 +132,12 @@ impl Default for UiConfig {
             tab_bar_right_separator: " ".into(),
             window_title: super::window_title::default_window_title(),
             agent_panel_sort: AgentPanelSortConfig::Priority,
-            agent_panel_space_headers: true,
-            nest_worker_terminals: true,
-            fold_worker_helpers: true,
             fold_idle_agents: false,
-            pinned_agents: true,
             workspace_tab_rows: false,
-            agent_row_status_message: true,
             compact_sidebar: false,
             sidebar_search_bar: false,
             space_identity_marks: SpaceIdentityMarkStyle::None,
             status_indicators: StatusIndicatorStyle::Dots,
-            popup_backdrop: PopupBackdrop::Dim,
-            popup_shadow: true,
             file_link_action: FileLinkAction::Preview,
             file_link_opener: Vec::new(),
             sidebar: SidebarConfig::default(),

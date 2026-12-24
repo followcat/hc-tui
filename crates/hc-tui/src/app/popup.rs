@@ -770,11 +770,9 @@ impl App {
         for cell in &mut buf.content {
             cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
         }
-        let backdrop = self.shell.popup_backdrop;
-        let shadow = self.shell.popup_shadow;
         let mut dimmed_full = false;
         if let Some(g) = self.peek_geometry() {
-            dim_backdrop(buf, &self.shell.palette, backdrop, None);
+            dim_backdrop(buf, &self.shell.palette, None);
             dimmed_full = true;
             crate::chrome::popup_frame::cover_popup(occlusion, g.outer, buf.area, &self.shell);
             let title = self
@@ -802,7 +800,6 @@ impl App {
                     palette.accent,
                     PopupChrome::Terminal,
                     palette,
-                    shadow,
                 );
                 let ov_bg = overlay_bg(palette);
                 let block = Block::default()
@@ -850,9 +847,9 @@ impl App {
         };
         if !dimmed_full {
             if persistent {
-                dim_backdrop_in(buf, frame_area, &self.shell.palette, backdrop, None);
+                dim_backdrop_in(buf, frame_area, &self.shell.palette, None);
             } else {
-                dim_backdrop(buf, &self.shell.palette, backdrop, None);
+                dim_backdrop(buf, &self.shell.palette, None);
             }
         }
         // Popup terminals never draw images, so the frame is a plain
@@ -876,7 +873,6 @@ impl App {
             border_fg,
             PopupChrome::Terminal,
             &self.shell.palette,
-            shadow,
         );
         let ov_bg = overlay_bg(&self.shell.palette);
         let block = if persistent {

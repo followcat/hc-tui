@@ -20,7 +20,6 @@ fn worker(address: &str, parent: &str, created_ms: u64) -> Terminal {
 #[rustfmt::skip]
 fn nesting(terms: Vec<Terminal>) -> App {
     let mut app = app_with_terms(terms);
-    app.shell.nest_worker_terminals = true;
     app.focused = Some("t3".into());
     app.refresh_projection();
     app
@@ -34,13 +33,9 @@ fn promoted(app: &App) -> Vec<String> {
 
 #[rustfmt::skip]
 #[tokio::test]
-async fn creation_promotions_match_the_projection_with_and_without_nesting() {
-    for (nest, expected) in [(true, vec!["t3"]), (false, vec!["t3", "t5"])] {
-        let mut app = nesting(vec![crate::sidebar::fixture::term("t3"), worker("t5", "t3", 1)]);
-        app.shell.nest_worker_terminals = nest;
-        app.refresh_projection();
-        assert_eq!(promoted(&app), expected, "nest={nest}");
-    }
+async fn creation_promotions_match_the_projection_with_nested_workers() {
+    let app = nesting(vec![crate::sidebar::fixture::term("t3"), worker("t5", "t3", 1)]);
+    assert_eq!(promoted(&app), ["t3"]);
 }
 
 #[rustfmt::skip]
@@ -56,9 +51,8 @@ async fn the_creation_re_read_drops_what_the_projection_drops() {
 }
 
 #[rustfmt::skip]
-fn drawn_single(headers: bool) -> App {
+fn drawn_single() -> App {
     let mut app = single();
-    app.shell.agent_panel_space_headers = headers;
     focus(&mut app, "t3");
     draw(&mut app);
     app
@@ -66,25 +60,23 @@ fn drawn_single(headers: bool) -> App {
 
 #[rustfmt::skip]
 #[tokio::test]
-async fn worker_rows_open_with_or_without_headers_and_ordinary_rows_still_focus() {
-    for headers in [true, false] {
-        let mut app = drawn_single(headers);
-        assert_eq!(app.hit_map.extra.agent_space_headers.is_empty(), !headers);
-        click_agent(&mut app, "t5");
-        assert_eq!(opened(&app), Some("t5"), "headers={headers}");
-        assert_eq!(app.focused.as_deref(), Some("t3"), "headers={headers}");
+async fn worker_rows_open_in_place_and_ordinary_rows_still_focus() {
+    let mut app = drawn_single();
+    assert!(!app.hit_map.extra.agent_space_headers.is_empty());
+    click_agent(&mut app, "t5");
+    assert_eq!(opened(&app), Some("t5"));
+    assert_eq!(app.focused.as_deref(), Some("t3"));
 
-        let mut app = drawn_single(headers);
-        click_agent(&mut app, "t9");
-        assert!(app.popup.is_none());
-        assert_eq!(app.focused.as_deref(), Some("t9"), "headers={headers}");
-    }
+    let mut app = drawn_single();
+    click_agent(&mut app, "t9");
+    assert!(app.popup.is_none());
+    assert_eq!(app.focused.as_deref(), Some("t9"));
 }
 
 #[rustfmt::skip]
 #[tokio::test]
 async fn focus_agent_next_agent_and_the_mobile_switcher_open_a_worker_in_place() {
-    let mut app = drawn_single(true);
+    let mut app = drawn_single();
     assert_eq!(crate::chrome::agents::ordered_agent_pane_ids(&app.projection.snapshot, app.shell.agent_panel_sort),
         ["t3", "t5", "t9"]
     );
@@ -140,20 +132,4 @@ async fn a_restored_focus_on_a_now_hidden_worker_moves_to_its_parent() {
     assert_eq!(app.focused.as_deref(), Some("t3"));
     assert!(app.projection.snapshot.focused_tab_id.is_some());
     assert!(app.projection.snapshot.panes.iter().any(|pane| pane.pane_id == "t3"));
-}
-
-#[rustfmt::skip]
-#[tokio::test]
-async fn reloading_nesting_on_moves_focus_off_a_now_hidden_worker() {
-    let mut app = single();
-    app.shell.nest_worker_terminals = false;
-    focus(&mut app, "t5");
-    assert!(app.projection.snapshot.panes.iter().any(|pane| pane.pane_id == "t5"));
-    let root = crate::test_support::TestDir::new("hctui-worker-reload");
-    app.shell.local_config_path = root.join("config.toml");
-    std::fs::write(&app.shell.local_config_path, "[ui]\n").unwrap();
-    app.on_action(A::ReloadConfig, 120);
-    assert!(app.shell.nest_worker_terminals);
-    assert_eq!(app.focused.as_deref(), Some("t3"));
-    assert!(app.projection.snapshot.focused_tab_id.is_some());
 }

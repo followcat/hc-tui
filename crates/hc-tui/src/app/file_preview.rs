@@ -543,19 +543,10 @@ impl App {
             cell.modifier =
                 ratatui::style::Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
         }
-        crate::chrome::popup_frame::dim_backdrop(
-            buf,
-            &self.shell.palette,
-            self.shell.popup_backdrop,
-            None,
-        );
-        self.file_preview_hits = crate::chrome::file_preview::render(
-            buf,
-            &view,
-            &self.shell.palette,
-            self.shell.popup_shadow,
-        )
-        .unwrap_or_default();
+        crate::chrome::popup_frame::dim_backdrop(buf, &self.shell.palette, None);
+        self.file_preview_hits =
+            crate::chrome::file_preview::render(buf, &view, &self.shell.palette)
+                .unwrap_or_default();
         if let Some(modal) = self.file_preview.as_mut() {
             modal.scroll = modal.scroll.min(self.file_preview_hits.max_scroll);
         }

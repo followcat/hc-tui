@@ -1,6 +1,5 @@
 //! Read-only application tests and shared fixtures.
 mod agent_fixtures;
-mod agent_fold_swallow;
 mod agent_folds;
 mod branch_probe;
 mod branch_probe_counts;

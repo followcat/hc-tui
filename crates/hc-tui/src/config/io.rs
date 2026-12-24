@@ -36,10 +36,6 @@ mod terminal_tests;
 #[path = "tab_rows_key_tests.rs"]
 mod tab_rows_key_tests;
 
-#[cfg(test)]
-#[path = "status_message_key_tests.rs"]
-mod status_message_key_tests;
-
 /// Top-level sections the reference config model recognizes. Sections
 /// hc-tui does not consume still count as known — they are ignored
 /// silently like the reference ignores sections this client skips, never
@@ -74,6 +70,29 @@ const CONSUMED_TOP_LEVEL_CONFIG_KEYS: &[&str] = &[
     "experimental",
     "terminal",
 ];
+
+/// Retired hc-tui `[ui]` toggles whose features are now always enabled.
+/// Existing user configs that still mention them stay silent instead of
+/// producing unknown-key diagnostics.
+const RETIRED_UI_CONFIG_KEYS: &[&str] = &[
+    "agent_panel_space_headers",
+    "agent_row_status_message",
+    "fold_worker_helpers",
+    "nest_worker_terminals",
+    "pinned_agents",
+    "popup_backdrop",
+    "popup_shadow",
+];
+
+fn is_retired_config_key(path: &[ConfigKeyPathSegment]) -> bool {
+    matches!(
+        path,
+        [
+            ConfigKeyPathSegment::Key(section),
+            ConfigKeyPathSegment::Key(key)
+        ] if section == "ui" && RETIRED_UI_CONFIG_KEYS.contains(&key.as_str())
+    )
+}
 
 #[derive(Debug)]
 pub struct LoadedConfig {
@@ -277,6 +296,7 @@ fn unknown_config_key_diagnostics(
             }
             path
         })
+        .filter(|path| !is_retired_config_key(path))
         .collect();
     paths.sort();
     paths.dedup();

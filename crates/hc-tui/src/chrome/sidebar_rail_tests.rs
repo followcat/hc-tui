@@ -26,7 +26,6 @@ pub(super) fn test_config(mode: SidebarCollapsedModeConfig) -> ClientShellConfig
     cfg.ui.sidebar_collapsed_mode = mode;
     cfg.ui.mobile_width_threshold = 4;
     cfg.ui.agent_panel_sort = AgentPanelSortConfig::Spaces;
-    cfg.ui.agent_panel_space_headers = true;
     ClientShellConfig::from_config(&cfg, None, None, PathBuf::new())
 }
 

@@ -34,14 +34,13 @@ impl App {
             // the focused pane from this one comparison.
             self.shell_state.reveal_focused_agent = true;
         }
-        let opts = self.read_options();
         if !self
             .project_cache
-            .is_unchanged_with(&self.view, self.focused.as_deref(), opts)
+            .is_unchanged(&self.view, self.focused.as_deref())
         {
-            let new_projection =
-                self.project_cache
-                    .project_with(&self.view, self.focused.as_deref(), opts);
+            let new_projection = self
+                .project_cache
+                .project(&self.view, self.focused.as_deref());
             let old_projection = std::mem::replace(&mut self.projection, new_projection);
             if tab_focus_or_order_changed(&old_projection.snapshot, &self.projection.snapshot) {
                 self.shell_state.reveal_focused_tab = true;
@@ -116,15 +115,13 @@ impl App {
         // provisional `project` runs through the incremental cache so an
         // unchanged endpoint never re-reads its structure.
         if self.mode == Mode::Normal && self.focus_missing() {
-            let opts = self.read_options();
-            let provisional =
-                (!self
-                    .project_cache
-                    .is_unchanged_with(&self.view, self.focused.as_deref(), opts))
-                .then(|| {
-                    self.project_cache
-                        .preview_with(&self.view, self.focused.as_deref(), opts)
-                });
+            let provisional = (!self
+                .project_cache
+                .is_unchanged(&self.view, self.focused.as_deref()))
+            .then(|| {
+                self.project_cache
+                    .preview(&self.view, self.focused.as_deref())
+            });
             let panes = match &provisional {
                 Some(p) => &p.snapshot.panes,
                 None => &self.projection.snapshot.panes,
@@ -194,9 +191,6 @@ impl App {
     /// the bare parent link, decides visibility: a worker created before
     /// its parent can still be a visible fallback tab.
     pub(super) fn focus_visible_worker_parent(&mut self) {
-        if !self.shell.nest_worker_terminals {
-            return;
-        }
         let Some(original) = self.focused.clone() else {
             return;
         };
@@ -209,9 +203,7 @@ impl App {
         {
             return;
         }
-        let projection =
-            self.project_cache
-                .preview_with(&self.view, Some(&original), self.read_options());
+        let projection = self.project_cache.preview(&self.view, Some(&original));
         let mut current = original.clone();
         for _ in 0..16 {
             let Some(terminal) = self.view.inventory.get(&current) else {
@@ -264,7 +256,7 @@ impl App {
                 term.state == "finished"
                     && !self
                         .project_cache
-                        .preview_with(&self.view, Some(&focused), self.read_options())
+                        .preview(&self.view, Some(&focused))
                         .snapshot
                         .panes
                         .iter()

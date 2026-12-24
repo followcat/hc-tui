@@ -8,6 +8,7 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Changed
 
+- Retired seven always-on hc-tui `[ui]` toggles (`agent_panel_space_headers`, `agent_row_status_message`, `fold_worker_helpers`, `nest_worker_terminals`, `pinned_agents`, `popup_backdrop`, and `popup_shadow`) so these sidebar and modal improvements are built-in behavior. Existing `config.toml` files containing these keys are silently accepted without unknown-key diagnostics.
 - The keyboard lock moved from `Ctrl+G` to `Ctrl+B Ctrl+G`, so programs receive `Ctrl+G`: Claude Code, Pi, Codex CLI and Gemini CLI open your prompt in an editor with it. While locked, `Ctrl+G` alone unlocks and the prefix still goes straight to the program. The new `[keys] toggle_lock` changes the key; `toggle_lock = "ctrl+g"` restores the old behaviour and `[]` turns the lock off (#178).
 
 ### Fixed

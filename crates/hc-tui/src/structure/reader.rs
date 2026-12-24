@@ -1,5 +1,5 @@
 // Derived from herdr-app src/mirror.rs and src/layout.rs (Apache-2.0).
-use super::{ReadOptions, Space, Tab, Tree, workers};
+use super::{Space, Tab, Tree, workers};
 use hc_proto::terminal::Terminal;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -111,19 +111,9 @@ fn app_node(
     }
 }
 
-/// `read_with` under the default (flat) options.
-pub fn read(terms: &[&Terminal], document: &Value, machine: Option<&str>) -> Vec<Space> {
-    read_with(terms, document, machine, ReadOptions::default())
-}
-
 /// Foreign document versions and malformed individual entries are tolerated.
 /// Only terminal membership matters: never execute mod data or rewrite it.
-pub fn read_with(
-    terms: &[&Terminal],
-    document: &Value,
-    machine: Option<&str>,
-    opts: ReadOptions,
-) -> Vec<Space> {
+pub fn read(terms: &[&Terminal], document: &Value, machine: Option<&str>) -> Vec<Space> {
     let allowed = terms.iter().map(|t| t.address.as_str()).collect();
     let mut used = BTreeSet::new();
     let mut ids = BTreeSet::new();
@@ -200,7 +190,7 @@ pub fn read_with(
     let mut placed = workers::placed_in_spaces(&spaces);
     let mut pending = BTreeMap::<(usize, String), Vec<String>>::new();
     for terminal in rest {
-        if opts.nest_workers && workers::hide_worker(terminal, &mut spaces, &mut placed) {
+        if workers::hide_worker(terminal, &mut spaces, &mut placed) {
             continue;
         }
         let (key, label) = crate::project::space_of(terminal);

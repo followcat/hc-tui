@@ -27,20 +27,20 @@ async fn capture_sidebar_rendering_for_flag_combinations() {
         tabbed("t5", "sleeper", "quiet", "idle", 4),
     ];
 
-    // (a) Both flags false -> identical to legacy output (no fold summaries, toggles, or idle header).
+    // (a) Default (fold_idle_agents = false): helpers folded, idle agents ungrouped.
     let prefs_a = temp_prefs_file("cap-a");
-    let mut a_app = build_fold_app(false, false, prefs_a.clone(), terms.clone(), vec![]);
+    let mut a_app = build_fold_app(false, prefs_a.clone(), terms.clone(), vec![]);
     a_app.focused = Some("t1".into());
     a_app.refresh_projection();
     let lines_a = capture_sidebar_lines(&mut a_app);
-    println!("=== CAPTURE (a) flags false ===\n{}\n", lines_a.join("\n"));
+    println!("=== CAPTURE (a) idle off ===\n{}\n", lines_a.join("\n"));
     let joined_a = lines_a.join("\n");
-    assert!(joined_a.contains("helper-done") && joined_a.contains("sleeper"));
-    assert!(!joined_a.contains("helpers") && !joined_a.contains("idle 1"));
+    assert!(joined_a.contains("sleeper"));
+    assert!(joined_a.contains("+2 helpers") && !joined_a.contains("idle 1"));
 
-    // (b) fold_worker_helpers = true: folded (Blocked peek-through + `+2 helpers`) then expanded (`▾`).
+    // (b) Helper folding: folded (Blocked peek-through + `+2 helpers`) then expanded (`▾`).
     let prefs_b = temp_prefs_file("cap-b");
-    let mut b_app = build_fold_app(true, false, prefs_b.clone(), terms.clone(), vec![]);
+    let mut b_app = build_fold_app(false, prefs_b.clone(), terms.clone(), vec![]);
     b_app.focused = Some("t1".into());
     b_app.refresh_projection();
     let lines_b_folded = capture_sidebar_lines(&mut b_app);
@@ -66,7 +66,7 @@ async fn capture_sidebar_rendering_for_flag_combinations() {
 
     // (c) fold_idle_agents = true: collapsed (`▸ idle 1`) then expanded (`▾ idle 1`).
     let prefs_c = temp_prefs_file("cap-c");
-    let mut c_app = build_fold_app(false, true, prefs_c.clone(), terms, vec![]);
+    let mut c_app = build_fold_app(true, prefs_c.clone(), terms, vec![]);
     c_app.focused = Some("t1".into());
     c_app.refresh_projection();
     let lines_c_folded = capture_sidebar_lines(&mut c_app);

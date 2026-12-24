@@ -246,12 +246,7 @@ impl App {
         for cell in &mut buf.content {
             cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
         }
-        crate::chrome::popup_frame::dim_backdrop(
-            buf,
-            &self.shell.palette,
-            self.shell.popup_backdrop,
-            None,
-        );
+        crate::chrome::popup_frame::dim_backdrop(buf, &self.shell.palette, None);
         self.want_cursor.pos = None;
         self.want_cursor.anchor = None;
         let enter = self.machine_enter_action(&machines.selected);
@@ -263,7 +258,6 @@ impl App {
             enter,
             can_new_workspace,
             &self.shell.palette,
-            self.shell.popup_shadow,
         );
         self.hit_map.machine_rows = rows;
         area

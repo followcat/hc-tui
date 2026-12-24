@@ -212,22 +212,19 @@ async fn agent_indexes_ignore_folds() {
 }
 
 #[tokio::test]
-async fn navigation_leaves_a_saved_fold_alone_unless_the_panel_shows_headers() {
-    use crate::config::AgentPanelSortConfig::{Priority, Spaces};
-    for (sort, headers) in [(Spaces, false), (Priority, true), (Priority, false)] {
-        let mut app = single();
-        app.shell.agent_panel_sort = sort;
-        app.shell.agent_panel_space_headers = headers;
-        let space = workspace_of(&app, "S");
-        app.toggle_collapsed_agent_space(&ClientEndpointId::Local, space.clone());
-        for index in 0..3 {
-            app.on_action(A::FocusAgent(index), 120);
-        }
-        app.on_action(A::NextAgent, 120);
-        assert_eq!(
-            local_folds(&app),
-            std::slice::from_ref(&space),
-            "{sort:?} headers={headers}: the fold stays"
-        );
+async fn navigation_leaves_a_saved_fold_alone_in_priority_sort() {
+    use crate::config::AgentPanelSortConfig::Priority;
+    let mut app = single();
+    app.shell.agent_panel_sort = Priority;
+    let space = workspace_of(&app, "S");
+    app.toggle_collapsed_agent_space(&ClientEndpointId::Local, space.clone());
+    for index in 0..3 {
+        app.on_action(A::FocusAgent(index), 120);
     }
+    app.on_action(A::NextAgent, 120);
+    assert_eq!(
+        local_folds(&app),
+        std::slice::from_ref(&space),
+        "Priority: the fold stays"
+    );
 }

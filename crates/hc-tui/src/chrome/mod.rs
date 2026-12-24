@@ -108,9 +108,8 @@ use std::path::PathBuf;
 
 use crate::config::{
     AgentPanelSortConfig, AgentsSidebarConfig, FileLinkAction, LiveKeybindConfig,
-    PaneBordersConfig, PopupBackdrop, SidebarCollapsedModeConfig, SpaceIdentityMarkStyle,
-    SpacesSidebarConfig, StatusIndicatorStyle, TabBarPositionConfig, ToastDelivery,
-    ToastHerdrPosition,
+    PaneBordersConfig, SidebarCollapsedModeConfig, SpaceIdentityMarkStyle, SpacesSidebarConfig,
+    StatusIndicatorStyle, TabBarPositionConfig, ToastDelivery, ToastHerdrPosition,
 };
 use palette::{Palette, ThemeRuntimeConfig};
 
@@ -130,26 +129,14 @@ pub struct ClientShellConfig {
     pub spaces: SpacesSidebarConfig,
     pub agents: AgentsSidebarConfig,
     pub agent_panel_sort: AgentPanelSortConfig,
-    pub agent_panel_space_headers: bool,
-    /// `ui.nest_worker_terminals` — no tab for a worker; a nested row opens it
-    /// in a popup.
-    pub nest_worker_terminals: bool,
-    pub fold_worker_helpers: bool,
     pub fold_idle_agents: bool,
-    pub pinned_agents: bool,
     /// `ui.workspace_tab_rows` — tab and agent child rows under each
     /// workspace in the expanded sidebar.
     pub workspace_tab_rows: bool,
-    /// `ui.agent_row_status_message`: the `status_message` token on the
-    /// default agent rows (already applied to `agents`) and, with
-    /// `compact_sidebar`, the last segment of the compact row.
-    pub agent_row_status_message: bool,
     pub compact_sidebar: bool,
     pub sidebar_search_bar: bool,
     pub space_identity_marks: SpaceIdentityMarkStyle,
     pub status_indicators: StatusIndicatorStyle,
-    pub popup_backdrop: PopupBackdrop,
-    pub popup_shadow: bool,
     pub file_link_action: FileLinkAction,
     pub file_link_opener: Vec<String>,
     pub theme_name: String,
@@ -252,24 +239,14 @@ impl ClientShellConfig {
             tab_bar_position: ui.tab_bar_position,
             hide_tab_bar_when_single_tab: ui.hide_tab_bar_when_single_tab,
             spaces: ui.sidebar.spaces.clone(),
-            agents: ui
-                .sidebar
-                .agents
-                .with_status_message_shortcut(ui.agent_row_status_message),
+            agents: ui.sidebar.agents.with_default_status_message(),
             agent_panel_sort: ui.agent_panel_sort,
-            agent_panel_space_headers: ui.agent_panel_space_headers,
-            nest_worker_terminals: ui.nest_worker_terminals,
-            fold_worker_helpers: ui.fold_worker_helpers,
             fold_idle_agents: ui.fold_idle_agents,
-            pinned_agents: ui.pinned_agents,
             workspace_tab_rows: ui.workspace_tab_rows,
-            agent_row_status_message: ui.agent_row_status_message,
             compact_sidebar: ui.compact_sidebar,
             sidebar_search_bar: ui.sidebar_search_bar,
             space_identity_marks: ui.space_identity_marks,
             status_indicators: ui.status_indicators,
-            popup_backdrop: ui.popup_backdrop,
-            popup_shadow: ui.popup_shadow,
             file_link_action: ui.file_link_action,
             file_link_opener: ui.file_link_opener.clone(),
             theme_name,

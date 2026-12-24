@@ -339,7 +339,7 @@ async fn popup_backdrop_none_and_shadow_false_and_hit_area_gutter_vs_shadow() {
     let elev = app.shell.palette.elevation();
     let shadow_bg = elev.shadow.expect("rgb shadow");
 
-    // 1. Default depth on help modal: dim backdrop + gutter + shadow.
+    // 1. Depth on help modal: dim backdrop + gutter + shadow.
     app.help = true;
     let on = draw_to(&mut app, 120, 36);
     let help_area = app.help_hits.area;
@@ -349,21 +349,7 @@ async fn popup_backdrop_none_and_shadow_false_and_hit_area_gutter_vs_shadow() {
         shadow_bg
     );
 
-    // 2. [ui] popup_backdrop = "none" & popup_shadow = false disable dim and drop shadow.
-    app.shell.popup_backdrop = crate::config::PopupBackdrop::None;
-    app.shell.popup_shadow = false;
-    let off = draw_to(&mut app, 120, 36);
-    assert_eq!(off.buffer()[(0, 0)].bg, base.buffer()[(0, 0)].bg);
-    assert_ne!(
-        off.buffer()[(help_area.right(), help_area.y + 1)].bg,
-        shadow_bg
-    );
-
-    // 3. Gutter click stays inside modal hit box; shadow click dismisses.
-    app.shell.popup_backdrop = crate::config::PopupBackdrop::Dim;
-    app.shell.popup_shadow = true;
-    draw_to(&mut app, 120, 36);
-    let help_area = app.help_hits.area;
+    // 2. Gutter click stays inside modal hit box; shadow click dismisses.
     app.on_mouse(input::MouseInput {
         kind: input::MouseEventKind::Down(input::MouseButton::Left),
         col: help_area.x,

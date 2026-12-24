@@ -40,15 +40,6 @@ pub enum FileLinkAction {
     External,
 }
 
-/// Modal backdrop dimming treatment (`ui.popup_backdrop`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum PopupBackdrop {
-    #[default]
-    Dim,
-    None,
-}
-
 /// Optional left-edge space identity mark style (`ui.space_identity_marks`).
 ///
 /// Only takes effect when `ui.compact_sidebar = true`.

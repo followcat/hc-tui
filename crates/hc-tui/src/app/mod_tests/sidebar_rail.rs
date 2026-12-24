@@ -33,20 +33,15 @@ pub(super) fn rail_app(
     compact_sidebar: bool,
     mode: SidebarCollapsedModeConfig,
     marks: SpaceIdentityMarkStyle,
-    nest_workers: bool,
     terms: Vec<Terminal>,
     machines: Vec<hc_proto::machine::MachineView>,
 ) -> App {
     let mut cfg = crate::config::Config::default();
     cfg.ui.agent_panel_sort = Spaces;
-    cfg.ui.agent_panel_space_headers = true;
     cfg.ui.compact_sidebar = compact_sidebar;
     cfg.ui.sidebar_collapsed_mode = mode;
     cfg.ui.space_identity_marks = marks;
-    cfg.ui.nest_worker_terminals = nest_workers;
-    cfg.ui.fold_worker_helpers = true;
     cfg.ui.fold_idle_agents = true;
-    cfg.ui.pinned_agents = true;
     cfg.ui.mobile_width_threshold = 4;
     let live = cfg.live_keybinds();
     let shell = crate::chrome::ClientShellConfig::from_config(&cfg, None, None, PathBuf::new());
@@ -125,7 +120,6 @@ async fn rail_applies_regardless_of_compact_sidebar_and_expands_back() {
         false,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::None,
-        true,
         terms.clone(),
         vec![],
     );
@@ -133,7 +127,6 @@ async fn rail_applies_regardless_of_compact_sidebar_and_expands_back() {
         true,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::None,
-        true,
         terms,
         vec![],
     );
@@ -183,7 +176,6 @@ async fn rail_chrome_spaces_folds_workers_and_multi_endpoint_interactions() {
         false,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::Letter,
-        true,
         terms,
         vec![],
     );
@@ -285,10 +277,10 @@ async fn rail_chrome_spaces_folds_workers_and_multi_endpoint_interactions() {
         false,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::None,
-        false,
         flat_terms,
         vec![],
     );
+    flat.shell.agent_panel_sort = crate::config::AgentPanelSortConfig::Priority;
     let flat_buf = draw_to(&mut flat, 32, 24);
     let fh1 = flat
         .hit_map
@@ -309,7 +301,6 @@ async fn rail_chrome_spaces_folds_workers_and_multi_endpoint_interactions() {
         false,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::Letter,
-        true,
         multi_terms,
         vec![machine("host-a", "connected")],
     );

@@ -9,7 +9,6 @@ use ratatui::style::{Color, Modifier, Style};
 use super::ClientShellConfig;
 use super::palette::Palette;
 use super::wide::{blank_wide_edges, clear_overlay};
-use crate::config::PopupBackdrop;
 
 pub(crate) use super::popup_geometry::{
     PopupChrome, PopupGeometry, resolve_centered, resolve_from_border_size, wrap_border_in_host,
@@ -35,12 +34,8 @@ pub(crate) fn dim_backdrop_in(
     buf: &mut Buffer,
     region: Rect,
     palette: &Palette,
-    mode: PopupBackdrop,
     exclude: Option<Rect>,
 ) {
-    if mode == PopupBackdrop::None {
-        return;
-    }
     let clipped = region.intersection(buf.area);
     if clipped.is_empty() {
         return;
@@ -58,26 +53,12 @@ pub(crate) fn dim_backdrop_in(
 
 /// Dim the entire buffer except `exclude`.
 #[inline]
-pub(crate) fn dim_backdrop(
-    buf: &mut Buffer,
-    palette: &Palette,
-    mode: PopupBackdrop,
-    exclude: Option<Rect>,
-) {
-    dim_backdrop_in(buf, buf.area, palette, mode, exclude);
+pub(crate) fn dim_backdrop(buf: &mut Buffer, palette: &Palette, exclude: Option<Rect>) {
+    dim_backdrop_in(buf, buf.area, palette, exclude);
 }
 
 /// Apply a translucent drop shadow across a 1-row strip, guarding CJK seams first.
-pub(crate) fn draw_bottom_shadow(
-    buf: &mut Buffer,
-    row_span: Rect,
-    clip: Rect,
-    palette: &Palette,
-    enabled: bool,
-) {
-    if !enabled {
-        return;
-    }
+pub(crate) fn draw_bottom_shadow(buf: &mut Buffer, row_span: Rect, clip: Rect, palette: &Palette) {
     let elev = palette.elevation();
     if elev.is_terminal_16 {
         return;
@@ -94,9 +75,9 @@ pub(crate) fn draw_bottom_shadow(
     }
 }
 
-/// Whether the drop shadow paints for `palette` and `enabled`.
-pub(crate) fn draws_shadow(palette: &Palette, enabled: bool) -> bool {
-    enabled && !palette.elevation().is_terminal_16
+/// Whether the drop shadow paints for `palette`.
+pub(crate) fn draws_shadow(palette: &Palette) -> bool {
+    !palette.elevation().is_terminal_16
 }
 
 /// The two drop-shadow strips outside `outer`, clipped to `clip`: one column
@@ -122,7 +103,7 @@ fn cover_shadow(
     clip: Rect,
     shell: &ClientShellConfig,
 ) {
-    if draws_shadow(&shell.palette, shell.popup_shadow) {
+    if draws_shadow(&shell.palette) {
         for rect in shadow_rects(outer, clip) {
             occlusion.cover(rect);
         }
@@ -163,14 +144,8 @@ pub(crate) fn cover_popup_start(
 
 /// Draw the classic 1-cell drop shadow one column right (`outer.right()`) and
 /// one row below (`outer.bottom()`), offset by `(1, 1)` with no corner double-dim.
-pub(crate) fn draw_drop_shadow(
-    buf: &mut Buffer,
-    outer: Rect,
-    clip: Rect,
-    palette: &Palette,
-    enabled: bool,
-) {
-    if !draws_shadow(palette, enabled) || outer.is_empty() {
+pub(crate) fn draw_drop_shadow(buf: &mut Buffer, outer: Rect, clip: Rect, palette: &Palette) {
+    if !draws_shadow(palette) || outer.is_empty() {
         return;
     }
     let elev = palette.elevation();
@@ -184,7 +159,7 @@ pub(crate) fn draw_drop_shadow(
         }
     }
 
-    draw_bottom_shadow(buf, bottom_strip, clip, palette, enabled);
+    draw_bottom_shadow(buf, bottom_strip, clip, palette);
 }
 
 /// Sanitize CJK seams, clear & fill `geom.outer`, draw rounded border `╭╮╰╯`
@@ -196,7 +171,6 @@ pub(crate) fn paint_frame_clipped(
     border_fg: Color,
     chrome: PopupChrome,
     palette: &Palette,
-    shadow: bool,
 ) -> Option<PopupGeometry> {
     if geom.border.width < 2 || geom.border.height < 2 {
         return None;
@@ -235,7 +209,7 @@ pub(crate) fn paint_frame_clipped(
     }
 
     draw_rounded_border(buf, border, border_style);
-    draw_drop_shadow(buf, outer, clip, palette, shadow);
+    draw_drop_shadow(buf, outer, clip, palette);
     Some(geom)
 }
 
@@ -246,9 +220,8 @@ pub(crate) fn paint_frame(
     border_fg: Color,
     chrome: PopupChrome,
     palette: &Palette,
-    shadow: bool,
 ) -> Option<PopupGeometry> {
-    paint_frame_clipped(buf, geom, buf.area, border_fg, chrome, palette, shadow)
+    paint_frame_clipped(buf, geom, buf.area, border_fg, chrome, palette)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -262,7 +235,6 @@ pub(crate) fn open_centered(
     border_fg: Color,
     chrome: PopupChrome,
     palette: &Palette,
-    shadow: bool,
 ) -> Option<PopupGeometry> {
     let geom = resolve_centered(
         host,
@@ -272,7 +244,7 @@ pub(crate) fn open_centered(
         min_border_h,
         chrome,
     )?;
-    paint_frame(buf, geom, border_fg, chrome, palette, shadow)
+    paint_frame(buf, geom, border_fg, chrome, palette)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -286,11 +258,10 @@ pub(crate) fn open_from_border_size(
     border_fg: Color,
     chrome: PopupChrome,
     palette: &Palette,
-    shadow: bool,
 ) -> Option<PopupGeometry> {
     let geom =
         resolve_from_border_size(host, border_w, border_h, min_border_w, min_border_h, chrome)?;
-    paint_frame(buf, geom, border_fg, chrome, palette, shadow)
+    paint_frame(buf, geom, border_fg, chrome, palette)
 }
 
 fn draw_rounded_border(buf: &mut Buffer, b: Rect, style: Style) {

@@ -16,45 +16,8 @@ fn nested_worker(address: &str, status: &str, parent: &str, created_ms: u64) -> 
 }
 
 #[test]
-fn opt_in_gate_ignores_prepopulated_pins_and_effective_target() {
-    let items = [
-        item("w1", Some("shop"), "i1", None, Idle),
-        item("w1", Some("shop"), "w_lead", None, Working),
-    ];
-    let mut pinned = HashSet::new();
-    pinned.insert("i1".to_owned());
-    let mut folds = AgentFolds::empty();
-    folds.pinned_local = &pinned;
-    folds.pinned_expanded = false;
-
-    let mut off = shell_with(true, true);
-    off.pinned_agents = false;
-    let baseline = fold_panel_entries(&items, None, &off, &AgentFolds::empty());
-    let with_saved = fold_panel_entries(&items, None, &off, &folds);
-    assert_eq!(baseline, with_saved);
-    assert!(
-        !with_saved
-            .iter()
-            .any(|e| matches!(e, FoldedEntry::PinnedHeader { .. }))
-    );
-
-    let snapshot = project_with_options(
-        &view(vec![spaced_parent("i1", "idle", "shop")], vec![]),
-        None,
-        NEST,
-    )
-    .snapshot;
-    let ordered = vec!["i1".to_owned()];
-    assert_eq!(
-        effective_pin_target(&snapshot, None, &off, &ordered, "i1"),
-        None
-    );
-}
-
-#[test]
 fn pinned_takes_precedence_over_idle_suppresses_orphaned_spaces_and_ignores_stale_ids() {
-    let mut cfg = shell_with(true, true);
-    cfg.pinned_agents = true;
+    let cfg = shell_with(true);
     let items = [
         item("w_pinned", Some("only-pinned"), "i_root", None, Idle),
         item(
@@ -133,8 +96,7 @@ fn pinned_takes_precedence_over_idle_suppresses_orphaned_spaces_and_ignores_stal
 
 #[test]
 fn collapsed_pinned_focus_cue_peek_through_view_filter_and_multi_endpoint_isolation() {
-    let mut cfg = shell_with(true, false);
-    cfg.pinned_agents = true;
+    let cfg = shell_with(false);
     let ep_a = ClientEndpointId::Local;
     let ep_b = ClientEndpointId::Remote("host-b".into());
     let mut items = [
@@ -220,8 +182,7 @@ fn collapsed_pinned_focus_cue_peek_through_view_filter_and_multi_endpoint_isolat
 
 #[test]
 fn effective_pin_target_normalizes_nested_vs_flat_and_reveal_plans_inside_pinned() {
-    let mut cfg = shell_with(true, true);
-    cfg.pinned_agents = true;
+    let cfg = shell_with(true);
     let shell_pane = term("sh1");
     let terms = vec![
         spaced_parent("p1", "idle", "shop"),
@@ -230,7 +191,7 @@ fn effective_pin_target_normalizes_nested_vs_flat_and_reveal_plans_inside_pinned
         spaced_parent("solo", "working", "ops"),
         shell_pane,
     ];
-    let snapshot = project_with_options(&view(terms, vec![]), None, NEST).snapshot;
+    let snapshot = project(&view(terms, vec![]), None).snapshot;
     let ordered = ordered_agent_pane_ids(&snapshot, Spaces);
 
     // Nested -> child maps to enclosing depth-0 root `p1`; non-agent/missing -> None.
@@ -255,9 +216,9 @@ fn effective_pin_target_normalizes_nested_vs_flat_and_reveal_plans_inside_pinned
         None
     );
 
-    // Flat (`nest_worker_terminals = false` or Priority sort) -> row's own pane_id.
+    // Flat (Priority sort) -> row's own pane_id.
     let mut flat_cfg = cfg.clone();
-    flat_cfg.nest_worker_terminals = false;
+    flat_cfg.agent_panel_sort = Priority;
     assert_eq!(
         effective_pin_target(&snapshot, None, &flat_cfg, &ordered, "c1").as_deref(),
         Some("c1")

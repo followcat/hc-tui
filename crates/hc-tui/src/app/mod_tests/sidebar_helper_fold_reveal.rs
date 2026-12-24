@@ -34,7 +34,6 @@ fn worker_node(address: &str, name: &str, parent: &str, status: &str, created_ms
 fn fold_reveal_app(
     terms: Vec<Terminal>,
     machines: Vec<hc_proto::machine::MachineView>,
-    pinned_agents: bool,
     compact_sidebar: bool,
     collapsed_mode: SidebarCollapsedModeConfig,
     sidebar_collapsed: bool,
@@ -43,10 +42,6 @@ fn fold_reveal_app(
     pending_attach(&mut app);
     app.area = (120, 40);
     app.shell.agent_panel_sort = AgentPanelSortConfig::Spaces;
-    app.shell.agent_panel_space_headers = true;
-    app.shell.nest_worker_terminals = true;
-    app.shell.fold_worker_helpers = true;
-    app.shell.pinned_agents = pinned_agents;
     app.shell.compact_sidebar = compact_sidebar;
     app.shell.sidebar_collapsed_mode = collapsed_mode;
     app.shell_state.sidebar_collapsed = sidebar_collapsed;
@@ -71,7 +66,6 @@ async fn toggle_from_three_and_four_level_peeking_blocked_targets_outermost_fold
     let mut app = fold_reveal_app(
         terms,
         vec![],
-        false,
         false,
         SidebarCollapsedModeConfig::Compact,
         false,
@@ -134,7 +128,6 @@ async fn toggle_from_peeking_blocked_with_nested_child_targets_outer_folded_root
             terms,
             vec![],
             false,
-            false,
             SidebarCollapsedModeConfig::Compact,
             false,
         );
@@ -173,7 +166,6 @@ async fn toggle_reveal_works_across_pinned_compact_rail_and_remote_endpoints() {
             worker_node("t3", "pin-blk", "t2", "blocked", 2),
         ],
         vec![],
-        true,
         false,
         SidebarCollapsedModeConfig::Compact,
         false,
@@ -193,7 +185,6 @@ async fn toggle_reveal_works_across_pinned_compact_rail_and_remote_endpoints() {
             worker_node("t3", "cmp-blk", "t2", "blocked", 2),
         ],
         vec![],
-        false,
         true,
         SidebarCollapsedModeConfig::Compact,
         false,
@@ -212,7 +203,6 @@ async fn toggle_reveal_works_across_pinned_compact_rail_and_remote_endpoints() {
             worker_node("t3", "rail-blk", "t2", "blocked", 2),
         ],
         vec![],
-        false,
         true,
         SidebarCollapsedModeConfig::Rail,
         true,
@@ -223,7 +213,7 @@ async fn toggle_reveal_works_across_pinned_compact_rail_and_remote_endpoints() {
     let _ = draw_to(&mut rail, 120, 40);
     assert!(rail.hit_map.agents.iter().any(|(_, id)| id == "t2"));
 
-    // Remote endpoint isolation (`host-a`) + `fold_worker_helpers = false` guard.
+    // Remote endpoint isolation (`host-a`) + Priority sort guard.
     let mut remote = fold_reveal_app(
         vec![
             spaced_parent("t1", "local-root", "one", "working", 0),
@@ -234,7 +224,6 @@ async fn toggle_reveal_works_across_pinned_compact_rail_and_remote_endpoints() {
             worker_node("host-a/r3", "rem-blk", "host-a/r2", "blocked", 2),
         ],
         vec![machine("host-a", "connected")],
-        false,
         false,
         SidebarCollapsedModeConfig::Compact,
         false,
@@ -249,7 +238,7 @@ async fn toggle_reveal_works_across_pinned_compact_rail_and_remote_endpoints() {
     );
     assert!(!remote.shell_state.remote_expanded_agent_helpers[&ep].contains("host-a/r2"));
 
-    remote.shell.fold_worker_helpers = false;
+    remote.shell.agent_panel_sort = AgentPanelSortConfig::Priority;
     remote.shell_state.expanded_agent_helpers.clear();
     focus_and_toggle(&mut remote, "t3");
     assert!(remote.shell_state.expanded_agent_helpers.is_empty());

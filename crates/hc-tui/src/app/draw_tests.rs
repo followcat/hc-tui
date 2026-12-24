@@ -251,7 +251,6 @@ fn cjk_text_straddling_popup_edges_blanks_halves_and_keeps_borders() {
             p.accent,
             crate::chrome::popup_frame::PopupChrome::BorderJoined,
             &p,
-            false,
         );
         assert!(painted.is_some());
         mark_wide_tail_slots(&mut buf);
@@ -287,16 +286,16 @@ fn cjk_text_straddling_popup_edges_blanks_halves_and_keeps_borders() {
                 CellDiffOption::Skip,
                 "offset={offset} y={y}: orphaned tail skip at right edge"
             );
-            if offset % 2 == 0 {
+            if offset % 2 == 0 || y > pop.top() {
                 assert_eq!(
                     right_next.cell_width(),
                     1,
-                    "offset={offset} y={y}: right outside straddled tail width != 1"
+                    "offset={offset} y={y}: right outside straddled/shadowed cell width != 1"
                 );
                 assert_eq!(
                     right_next.symbol(),
                     " ",
-                    "offset={offset} y={y}: stale glyph in right outside tail"
+                    "offset={offset} y={y}: stale glyph in right outside cell"
                 );
             } else {
                 assert_eq!(right_next.symbol(), "的");

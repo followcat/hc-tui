@@ -50,36 +50,44 @@ fn agent_panel_sort_defaults_to_priority_with_explicit_values_intact() {
 }
 
 #[test]
-fn agent_panel_space_headers_loads_without_unknown_key_diagnostics() {
-    assert!(crate::config::UiConfig::default().agent_panel_space_headers);
-    let off = load_text("[ui]\nagent_panel_space_headers = false\n");
-    assert!(!off.config.ui.agent_panel_space_headers);
-    assert!(off.diagnostics.is_empty(), "{:?}", off.diagnostics);
-    let loaded = load_text("[ui]\nagent_panel_space_headers = true\n");
-    assert!(loaded.config.ui.agent_panel_space_headers);
+fn retired_ui_toggles_are_silently_ignored_by_load_and_load_live() {
+    let text = "\
+[ui]
+agent_panel_space_headers = false
+agent_row_status_message = false
+fold_worker_helpers = false
+nest_worker_terminals = false
+pinned_agents = false
+popup_backdrop = 'none'
+popup_shadow = false
+sidebar_width = 30
+";
+    let loaded = load_text(text);
+    assert_eq!(loaded.config.ui.sidebar_width, 30);
     assert!(
         loaded.diagnostics.is_empty(),
-        "unexpected diagnostics: {:?}",
+        "unexpected load diagnostics: {:?}",
         loaded.diagnostics
     );
-}
 
-#[test]
-fn nest_worker_terminals_parses_true_false_and_absent() {
-    assert!(crate::config::UiConfig::default().nest_worker_terminals);
-    for (text, expected) in [
-        ("[ui]\nnest_worker_terminals = true\n", true),
-        ("[ui]\nnest_worker_terminals = false\n", false),
-        ("[ui]\n", true),
-    ] {
-        let loaded = load_text(text);
-        assert_eq!(loaded.config.ui.nest_worker_terminals, expected, "{text}");
-        assert!(
-            loaded.diagnostics.is_empty(),
-            "unexpected diagnostics for {text}: {:?}",
-            loaded.diagnostics
-        );
-    }
+    let root = TestDir::new("hctui-config-live-retired");
+    let path = root.join("config.toml");
+    std::fs::write(&path, text).unwrap();
+    let live = load_live(&path).unwrap();
+    assert_eq!(live.config.ui.sidebar_width, 30);
+    assert!(
+        live.diagnostics.is_empty(),
+        "unexpected live diagnostics: {:?}",
+        live.diagnostics
+    );
+    assert!(live.invalid_sections.is_empty());
+
+    // A genuine typo next to retired keys is still diagnosed.
+    let typo = load_text("[ui]\npinned_agent = false\n");
+    assert_eq!(
+        typo.diagnostics,
+        ["unknown config key ui.pinned_agent; ignoring key"]
+    );
 }
 
 #[test]
@@ -207,30 +215,9 @@ fn machine_defaults_to_focused_and_parses_local() {
 }
 
 #[test]
-fn ui_popup_backdrop_and_shadow_default_on_and_parse_values() {
-    use crate::config::PopupBackdrop;
-    let def = load_text("");
-    assert_eq!(def.config.ui.popup_backdrop, PopupBackdrop::Dim);
-    assert!(def.config.ui.popup_shadow);
-
-    let off = load_text("[ui]\npopup_backdrop = 'none'\npopup_shadow = false\n");
-    assert!(off.diagnostics.is_empty(), "{:?}", off.diagnostics);
-    assert_eq!(off.config.ui.popup_backdrop, PopupBackdrop::None);
-    assert!(!off.config.ui.popup_shadow);
-
-    let on = load_text("[ui]\npopup_backdrop = 'dim'\npopup_shadow = true\n");
-    assert!(on.diagnostics.is_empty(), "{:?}", on.diagnostics);
-    assert_eq!(on.config.ui.popup_backdrop, PopupBackdrop::Dim);
-    assert!(on.config.ui.popup_shadow);
-}
-
-#[test]
 fn ui_fold_options_and_keys_default_and_parse_cleanly() {
     let def = load_text("");
-    assert!(def.config.ui.fold_worker_helpers);
     assert!(!def.config.ui.fold_idle_agents);
-    assert!(def.config.ui.pinned_agents);
-    assert!(def.config.ui.nest_worker_terminals);
     assert!(def.diagnostics.is_empty(), "{:?}", def.diagnostics);
     let (def_keys, def_key_diags) = def.config.live_keybinds_with_diagnostics().unwrap();
     assert!(def_key_diags.is_empty(), "{def_key_diags:?}");
@@ -240,12 +227,10 @@ fn ui_fold_options_and_keys_default_and_parse_cleanly() {
     assert!(def_keys.keybinds.toggle_pinned_agents.bindings.is_empty());
 
     let parsed = load_text(
-        "[ui]\nfold_worker_helpers = true\nfold_idle_agents = true\npinned_agents = true\n\n[keys]\ntoggle_worker_helpers = \"prefix+h\"\ntoggle_idle_agents = \"prefix+i\"\ntoggle_pin_agent = \"prefix+p\"\ntoggle_pinned_agents = \"prefix+P\"\n",
+        "[ui]\nfold_idle_agents = true\n\n[keys]\ntoggle_worker_helpers = \"prefix+h\"\ntoggle_idle_agents = \"prefix+i\"\ntoggle_pin_agent = \"prefix+p\"\ntoggle_pinned_agents = \"prefix+P\"\n",
     );
     assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-    assert!(parsed.config.ui.fold_worker_helpers);
     assert!(parsed.config.ui.fold_idle_agents);
-    assert!(parsed.config.ui.pinned_agents);
     let (live, key_diags) = parsed.config.live_keybinds_with_diagnostics().unwrap();
     assert!(key_diags.is_empty(), "{key_diags:?}");
     assert!(!live.keybinds.toggle_worker_helpers.bindings.is_empty());
@@ -253,17 +238,13 @@ fn ui_fold_options_and_keys_default_and_parse_cleanly() {
     assert!(!live.keybinds.toggle_pin_agent.bindings.is_empty());
     assert!(!live.keybinds.toggle_pinned_agents.bindings.is_empty());
 
-    let disabled = load_text(
-        "[ui]\nfold_worker_helpers = false\nfold_idle_agents = false\npinned_agents = false\n",
-    );
+    let disabled = load_text("[ui]\nfold_idle_agents = false\n");
     assert!(
         disabled.diagnostics.is_empty(),
         "{:?}",
         disabled.diagnostics
     );
-    assert!(!disabled.config.ui.fold_worker_helpers);
     assert!(!disabled.config.ui.fold_idle_agents);
-    assert!(!disabled.config.ui.pinned_agents);
 }
 
 #[test]

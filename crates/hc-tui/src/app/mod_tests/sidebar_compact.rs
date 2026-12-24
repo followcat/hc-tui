@@ -20,7 +20,6 @@ fn build_compact_app(
 ) -> App {
     let mut cfg = crate::config::Config::default();
     cfg.ui.agent_panel_sort = Spaces;
-    cfg.ui.agent_panel_space_headers = true;
     cfg.ui.compact_sidebar = compact_sidebar;
     cfg.ui.sidebar_search_bar = sidebar_search_bar;
     if let Some(goto) = custom_goto {
@@ -209,12 +208,9 @@ async fn search_bar_hints_clicks_plus_collapse_and_popup_click_through() {
     assert!(pop_app.navigator.is_some());
 }
 
-fn fold_compact_app(terms: Vec<hc_proto::terminal::Terminal>, pinned: bool) -> App {
+fn fold_compact_app(terms: Vec<hc_proto::terminal::Terminal>) -> App {
     let mut app = build_compact_app(true, true, None, terms, vec![]);
-    app.shell.nest_worker_terminals = true;
-    app.shell.fold_worker_helpers = true;
     app.shell.fold_idle_agents = true;
-    app.shell.pinned_agents = pinned;
     app.refresh_projection();
     app
 }
@@ -341,7 +337,7 @@ async fn agents_header_fold_invariant_zero_blocked_sort_and_viewport_bounds() {
     idle_leaf
         .labels
         .insert("herdr.space".into(), "ops-idle".into());
-    let mut app = fold_compact_app(vec![spaced("w1", "alpha", 0), worker_h, idle_leaf], false);
+    let mut app = fold_compact_app(vec![spaced("w1", "alpha", 0), worker_h, idle_leaf]);
     let folded = draw_to(&mut app, 80, 30);
     let head_folded = &screen_lines(&folded)[app.hit_map.agent_sort_toggle.y as usize];
     assert!(head_folded.starts_with(" agents 3") && !head_folded.contains("blocked"));
@@ -363,19 +359,16 @@ async fn agents_header_fold_invariant_zero_blocked_sort_and_viewport_bounds() {
     assert_eq!(app.shell.agent_panel_sort, Priority);
 
     // 2. Constrained height with pinned + helper/idle folds stays above footer before & after scroll.
-    let mut vp = fold_compact_app(
-        vec![
-            spaced("p1", "pin-s", 0),
-            spaced("w1", "alpha", 1),
-            child_term("h1", "idle", "w1", None, 2),
-            agent("w2", "blocked"),
-            spaced("w3", "gamma", 3),
-            spaced("w4", "delta", 4),
-            agent("i1", "idle"),
-            agent("i2", "idle"),
-        ],
-        true,
-    );
+    let mut vp = fold_compact_app(vec![
+        spaced("p1", "pin-s", 0),
+        spaced("w1", "alpha", 1),
+        child_term("h1", "idle", "w1", None, 2),
+        agent("w2", "blocked"),
+        spaced("w3", "gamma", 3),
+        spaced("w4", "delta", 4),
+        agent("i1", "idle"),
+        agent("i2", "idle"),
+    ]);
     vp.focused = Some("p1".into());
     vp.shell_state.pinned_agents.insert("p1".into());
     vp.refresh_projection();
