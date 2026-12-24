@@ -3,7 +3,7 @@
 //! {kitty_graphics,sys,allocator}.h`.
 use std::ffi::c_void;
 
-use super::Terminal;
+use super::{GridRef, Style, Terminal};
 
 pub type KittyGraphics = *mut c_void;
 pub type KittyImage = *mut c_void;
@@ -23,7 +23,12 @@ pub const PL_PLACEMENT_ID: i32 = 2;
 pub const PL_IS_VIRTUAL: i32 = 3;
 pub const PL_X_OFFSET: i32 = 4;
 pub const PL_Y_OFFSET: i32 = 5;
+pub const PL_COLUMNS: i32 = 10;
+pub const PL_ROWS: i32 = 11;
 pub const PL_Z: i32 = 12;
+
+// GhosttyRowData.
+pub const ROW_DATA_KITTY_VIRTUAL_PLACEHOLDER: i32 = 7;
 
 // GhosttyKittyGraphicsImageData.
 pub const IMG_WIDTH: i32 = 3;
@@ -78,6 +83,8 @@ pub type DecodePngFn = extern "C" fn(
 unsafe extern "C" {
     pub fn ghostty_sys_set(option: i32, value: *const c_void) -> i32;
     pub fn ghostty_alloc(allocator: *const c_void, len: usize) -> *mut u8;
+
+    pub fn ghostty_grid_ref_style(ref_: *const GridRef, out_style: *mut Style) -> i32;
 
     pub fn ghostty_kitty_graphics_get(g: KittyGraphics, data: i32, out: *mut c_void) -> i32;
     pub fn ghostty_kitty_graphics_image(g: KittyGraphics, image_id: u32) -> KittyImage;

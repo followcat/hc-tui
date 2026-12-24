@@ -118,7 +118,7 @@ impl Vt {
     }
 }
 
-fn grid_ref_graphemes(grid_ref: &ffi::GridRef) -> Result<Vec<u32>, Error> {
+pub(crate) fn grid_ref_graphemes(grid_ref: &ffi::GridRef) -> Result<Vec<u32>, Error> {
     let mut required = 0usize;
     let result =
         unsafe { ffi::ghostty_grid_ref_graphemes(grid_ref, ptr::null_mut(), 0, &mut required) };

@@ -190,6 +190,6 @@ Unofficial. Not affiliated with or endorsed by the Herdr project.
 - herdr mods and plugins, and the file panel.
 - Writing the herdr-app document.
 - Inline images (kitty graphics) beyond the first version, which needs a host terminal that supports them: images behind
-  popups and floating panes, Unicode-placeholder images, and hosts without shared-file
+  popups and floating panes, and hosts without shared-file
   transport. See [runtime](runtime.md#inline-images-kitty-graphics).
 - Windows.

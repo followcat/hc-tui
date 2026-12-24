@@ -1,7 +1,8 @@
 //! Kitty graphics as the VT stores them. libghostty-vt parses the
 //! protocol and keeps images and placements; this module copies them out
 //! as owned values so the client can re-emit them to the host terminal.
-//! Virtual (Unicode placeholder) placements are not reported yet.
+//! Virtual placements come out as the ordinary placements their Unicode
+//! placeholder cells stand for (see `placeholders`).
 //!
 //! Safety of the calls below: every handle comes from this `Vt`'s own
 //! terminal, out-pointers point at locals, and borrowed C memory (image
@@ -12,6 +13,7 @@ use std::ptr;
 
 use crate::Error;
 use crate::ffi;
+use crate::placeholders::VirtualPlacement;
 use crate::vt::Vt;
 
 /// Bytes of image data one pane keeps (all images of one screen).
@@ -45,7 +47,7 @@ pub struct KittyImage {
     pub data: Vec<u8>,
 }
 
-/// A visible, non-virtual placement. Geometry is relative to the
+/// A visible placement. Geometry is relative to the
 /// viewport; `col`/`row` are negative when the placement starts above or
 /// left of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +69,7 @@ pub struct KittyPlacement {
     pub y_offset: u32,
 }
 
-fn check(rc: i32) -> Result<(), Error> {
+pub(crate) fn check(rc: i32) -> Result<(), Error> {
     (rc == ffi::SUCCESS).then_some(()).ok_or(Error::Ghostty(rc))
 }
 
@@ -168,10 +170,23 @@ impl Vt {
             )
         })?;
         let mut out = Vec::new();
+        let mut virtuals = Vec::new();
         while unsafe { ffi::ghostty_kitty_graphics_placement_next(iter.0) } {
-            if let Some(placement) = self.read_placement(graphics, iter.0)? {
+            if placement_get::<bool>(iter.0, ffi::PL_IS_VIRTUAL)? {
+                virtuals.push(VirtualPlacement {
+                    image_id: placement_get(iter.0, ffi::PL_IMAGE_ID)?,
+                    placement_id: placement_get(iter.0, ffi::PL_PLACEMENT_ID)?,
+                    cols: placement_get(iter.0, ffi::PL_COLUMNS)?,
+                    rows: placement_get(iter.0, ffi::PL_ROWS)?,
+                    z: placement_get(iter.0, ffi::PL_Z)?,
+                });
+            } else if let Some(placement) = self.read_placement(graphics, iter.0)? {
                 out.push(placement);
             }
+        }
+        // Only a program that uses placeholders pays for the cell scan.
+        if !virtuals.is_empty() {
+            out.extend(self.placeholder_placements(&virtuals)?);
         }
         Ok(out)
     }
@@ -181,17 +196,7 @@ impl Vt {
         graphics: ffi::KittyGraphics,
         iter: ffi::PlacementIterator,
     ) -> Result<Option<KittyPlacement>, Error> {
-        fn get<T: Default>(iter: ffi::PlacementIterator, key: i32) -> Result<T, Error> {
-            let mut value = T::default();
-            check(unsafe {
-                ffi::ghostty_kitty_graphics_placement_get(iter, key, (&raw mut value).cast())
-            })?;
-            Ok(value)
-        }
-        if get::<bool>(iter, ffi::PL_IS_VIRTUAL)? {
-            return Ok(None);
-        }
-        let image_id: u32 = get(iter, ffi::PL_IMAGE_ID)?;
+        let image_id: u32 = placement_get(iter, ffi::PL_IMAGE_ID)?;
         let image = unsafe { ffi::ghostty_kitty_graphics_image(graphics, image_id) };
         if image.is_null() {
             return Ok(None);
@@ -208,8 +213,8 @@ impl Vt {
         }
         Ok(Some(KittyPlacement {
             image_id,
-            placement_id: get(iter, ffi::PL_PLACEMENT_ID)?,
-            z: get(iter, ffi::PL_Z)?,
+            placement_id: placement_get(iter, ffi::PL_PLACEMENT_ID)?,
+            z: placement_get(iter, ffi::PL_Z)?,
             col: info.viewport_col,
             row: info.viewport_row,
             cols: info.grid_cols,
@@ -220,8 +225,8 @@ impl Vt {
             source_y: info.source_y,
             source_width: info.source_width,
             source_height: info.source_height,
-            x_offset: get(iter, ffi::PL_X_OFFSET)?,
-            y_offset: get(iter, ffi::PL_Y_OFFSET)?,
+            x_offset: placement_get(iter, ffi::PL_X_OFFSET)?,
+            y_offset: placement_get(iter, ffi::PL_Y_OFFSET)?,
         }))
     }
 
@@ -271,6 +276,14 @@ impl Vt {
         let image = unsafe { ffi::ghostty_kitty_graphics_image(graphics, id) };
         (!image.is_null()).then_some(image)
     }
+}
+
+fn placement_get<T: Default>(iter: ffi::PlacementIterator, key: i32) -> Result<T, Error> {
+    let mut value = T::default();
+    check(unsafe {
+        ffi::ghostty_kitty_graphics_placement_get(iter, key, (&raw mut value).cast())
+    })?;
+    Ok(value)
 }
 
 fn image_get<T: Default>(image: ffi::KittyImage, key: i32) -> Option<T> {

@@ -180,6 +180,12 @@ fn surface_for(vt_id: u64, frame: &hc_vt::Frame, paint: &Paint, inner: Rect) -> 
     }
 }
 
+/// Marks a cell an inline image covers.
+const PLACEHOLDER: char = match char::from_u32(hc_vt::KITTY_UNICODE_PLACEHOLDER) {
+    Some(placeholder) => placeholder,
+    None => unreachable!(),
+};
+
 /// Paint one VT row into a pane-local cache buffer: physical columns,
 /// spacer tails unwritten, wide heads blanked at the clip edge.
 fn paint_row(
@@ -209,7 +215,9 @@ fn paint_row(
         surface.set_string(
             col as u16,
             y,
-            if cell.text.is_empty() {
+            // An image placeholder means something to the pane's VT only: the
+            // host gets the picture itself, never the glyph.
+            if cell.text.is_empty() || cell.text.starts_with(PLACEHOLDER) {
                 " "
             } else {
                 &cell.text
