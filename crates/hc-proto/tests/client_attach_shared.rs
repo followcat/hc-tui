@@ -667,7 +667,7 @@ mod ssh {
             unsafe {
                 libc::atexit(remove_fixtures);
             }
-            super::common::scratch::arm_ssh_control_dir_cleanup();
+            let _ = super::common::scratch::isolate_ssh_control_dir();
             Fixtures {
                 dir,
                 pidfile,

@@ -6,7 +6,10 @@ mod tmp;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
-use tmp::{TestDir, create_private_dir, create_private_state_dir};
+use tmp::{
+    SHORT_DIR_MAX_RETRIES, TestDir, assert_control_dir_fits, create_private_dir,
+    create_private_state_dir, create_short_runtime_dir_in, short_runtime_dir_name,
+};
 
 #[test]
 fn create_private_dir_hardens_preexisting_0755_dir_and_nested_child() {
@@ -92,4 +95,44 @@ fn test_dir_umask_inner() {
     let dir = TestDir::new("hctui-umask");
     let mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o700, "got {mode:04o}");
+}
+
+#[test]
+fn short_runtime_dir_retries_already_exists_with_0700_mode() {
+    let parent = TestDir::new("hctui-short-retry");
+    let pid = 99_998;
+    for seq in 0..2 {
+        fs::create_dir(parent.join(short_runtime_dir_name("r", pid, seq))).unwrap();
+    }
+    let dir = create_short_runtime_dir_in(&parent, "r", pid, 0);
+    assert_eq!(dir.path(), parent.join(short_runtime_dir_name("r", pid, 2)));
+    let mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o700, "got {mode:04o}");
+}
+
+#[test]
+fn short_runtime_dir_fits_control_path_at_high_retry_counters() {
+    let dir =
+        create_short_runtime_dir_in(std::path::Path::new("/tmp"), "r", std::process::id(), 1000);
+    let mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o700, "got {mode:04o}");
+    assert_control_dir_fits(&dir.join("hc-tui-ssh"));
+
+    #[cfg(target_os = "macos")]
+    let max_pid = 99_998;
+    #[cfg(not(target_os = "macos"))]
+    let max_pid = 4_194_304;
+    for seq in [0, 1000, SHORT_DIR_MAX_RETRIES - 1] {
+        let ctrl = std::path::Path::new("/tmp")
+            .join(short_runtime_dir_name("r", max_pid, seq))
+            .join("hc-tui-ssh");
+        assert_control_dir_fits(&ctrl);
+    }
+}
+
+#[test]
+#[should_panic(expected = "exhausted")]
+fn short_runtime_dir_panics_when_retry_cap_exhausted() {
+    let parent = TestDir::new("hctui-short-cap");
+    let _ = create_short_runtime_dir_in(&parent, "r", 1, SHORT_DIR_MAX_RETRIES);
 }

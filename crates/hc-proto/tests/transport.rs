@@ -40,7 +40,7 @@ impl Scratch {
 fn fixtures() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
-        tmp::arm_ssh_control_dir_cleanup();
+        let _ = tmp::isolate_ssh_control_dir();
         let dir = fixture_dir();
         std::fs::create_dir_all(&dir).unwrap();
         for (name, body) in SCRIPTS {
@@ -443,7 +443,7 @@ async fn timeout<F: std::future::Future>(f: F) -> F::Output {
 }
 
 /// Polls `cond` until true or [`DEADLINE`].
-async fn deadline_wait(cond: impl Fn() -> bool) {
+async fn deadline_wait(mut cond: impl FnMut() -> bool) {
     timeout(async {
         while !cond() {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -484,5 +484,286 @@ fn ssh_exit_message_omits_suffix_for_blank_stderr() {
             err.to_string(),
             format!("ssh to host-a exited with {status}")
         );
+    }
+}
+
+const ISOLATION_GATE: &str = "HC_TEST_SSH_ISOLATION_INNER";
+const ISOLATION_ARGV_BIN: &str = "HC_TEST_SSH_ISOLATION_ARGV_BIN";
+const ISOLATION_REPORT: &str = "HC_TEST_SSH_ISOLATION_REPORT";
+const ISOLATION_READY: &str = "HC_TEST_SSH_ISOLATION_READY";
+const ISOLATION_RELEASE: &str = "HC_TEST_SSH_ISOLATION_RELEASE";
+
+fn read_isolation_report(path: &std::path::Path) -> (PathBuf, PathBuf) {
+    let text = std::fs::read_to_string(path).unwrap();
+    let mut lines = text.lines();
+    let isolated = PathBuf::from(lines.next().expect("isolated dir line"));
+    let ctrl_dir = PathBuf::from(lines.next().expect("ctrl dir line"));
+    (isolated, ctrl_dir)
+}
+
+fn isolation_child_cmd(
+    argv_bin: &std::path::Path,
+    report: &std::path::Path,
+) -> std::process::Command {
+    let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+    cmd.args([
+        "--exact",
+        "isolate_ssh_control_dir_reexec_inner",
+        "--nocapture",
+        "--test-threads=1",
+    ])
+    .env_remove("HC_TUI_KEEP_TEST_DIRS")
+    .env(ISOLATION_GATE, "1")
+    .env(ISOLATION_ARGV_BIN, argv_bin)
+    .env(ISOLATION_REPORT, report)
+    .stdout(std::process::Stdio::piped())
+    .stderr(std::process::Stdio::piped());
+    cmd
+}
+
+struct ChildGuard(Option<std::process::Child>);
+
+impl ChildGuard {
+    fn try_wait(&mut self) -> io::Result<Option<std::process::ExitStatus>> {
+        self.0.as_mut().expect("child already waited").try_wait()
+    }
+
+    fn wait_with_output(mut self) -> io::Result<std::process::Output> {
+        self.0
+            .take()
+            .expect("child already waited")
+            .wait_with_output()
+    }
+}
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+#[test]
+fn isolated_ssh_control_dir_ignores_host_xdg_runtime_dir() {
+    let argv_bin = fake("argv");
+    let sentinel_xdg = TestDir::new("hct-sent-xdg");
+    let work = TestDir::new("hct-iso-xdg");
+    let report = work.join("report");
+
+    let output = isolation_child_cmd(&argv_bin, &report)
+        .env("XDG_RUNTIME_DIR", sentinel_xdg.path())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stdout}{stderr}");
+    assert!(stdout.contains("1 passed"), "inner did not run: {stdout}");
+
+    let (isolated, ctrl_dir) = read_isolation_report(&report);
+    assert_eq!(ctrl_dir, isolated.join("hc-tui-ssh"));
+    assert_eq!(isolated.parent(), Some(std::path::Path::new("/tmp")));
+    assert!(
+        isolated
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with('r'),
+        "{isolated:?}"
+    );
+    assert!(!sentinel_xdg.join("hc-tui-ssh").exists());
+    assert!(
+        std::fs::read_dir(&sentinel_xdg).unwrap().next().is_none(),
+        "sentinel XDG_RUNTIME_DIR was touched"
+    );
+    assert!(
+        !isolated.exists(),
+        "child isolated dir {} was not cleaned up on exit",
+        isolated.display()
+    );
+}
+
+#[test]
+fn isolated_ssh_control_dir_ignores_unset_xdg_and_tmpdir() {
+    let argv_bin = fake("argv");
+    let sentinel_tmp = TestDir::new("hct-sent-tmp");
+    let work = TestDir::new("hct-iso-tmp");
+    let report = work.join("report");
+
+    let output = isolation_child_cmd(&argv_bin, &report)
+        .env_remove("XDG_RUNTIME_DIR")
+        .env("TMPDIR", sentinel_tmp.path())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stdout}{stderr}");
+    assert!(stdout.contains("1 passed"), "inner did not run: {stdout}");
+
+    let (isolated, ctrl_dir) = read_isolation_report(&report);
+    let uid = unsafe { libc::getuid() };
+    assert_eq!(ctrl_dir, isolated.join("hc-tui-ssh"));
+    assert_eq!(isolated.parent(), Some(std::path::Path::new("/tmp")));
+    assert!(
+        isolated
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with('r'),
+        "{isolated:?}"
+    );
+    assert_ne!(
+        ctrl_dir,
+        PathBuf::from(format!("/tmp/hc-tui-ssh-{uid}")),
+        "ControlPath escaped to shared /tmp fallback"
+    );
+    #[cfg(not(target_os = "macos"))]
+    {
+        assert!(!sentinel_tmp.join(format!("hc-tui-ssh-{uid}")).exists());
+        assert!(
+            std::fs::read_dir(&sentinel_tmp).unwrap().next().is_none(),
+            "sentinel TMPDIR was touched"
+        );
+    }
+    assert!(
+        !isolated.exists(),
+        "child isolated dir {} was not cleaned up on exit",
+        isolated.display()
+    );
+}
+
+#[tokio::test]
+async fn concurrent_test_binaries_isolate_and_clean_up_independently() {
+    let argv_bin = fake("argv");
+    let sentinel_tmp = TestDir::new("hct-conc-sent");
+    let sync = TestDir::new("hct-conc-sync");
+
+    let report_a = sync.join("report-a");
+    let ready_a = sync.join("ready-a");
+    let release_a = sync.join("release-a");
+    let report_b = sync.join("report-b");
+    let ready_b = sync.join("ready-b");
+    let release_b = sync.join("release-b");
+
+    let mut child_a = ChildGuard(Some(
+        isolation_child_cmd(&argv_bin, &report_a)
+            .env_remove("XDG_RUNTIME_DIR")
+            .env("TMPDIR", sentinel_tmp.path())
+            .env(ISOLATION_READY, &ready_a)
+            .env(ISOLATION_RELEASE, &release_a)
+            .spawn()
+            .unwrap(),
+    ));
+    let mut child_b = ChildGuard(Some(
+        isolation_child_cmd(&argv_bin, &report_b)
+            .env_remove("XDG_RUNTIME_DIR")
+            .env("TMPDIR", sentinel_tmp.path())
+            .env(ISOLATION_READY, &ready_b)
+            .env(ISOLATION_RELEASE, &release_b)
+            .spawn()
+            .unwrap(),
+    ));
+
+    deadline_wait(|| {
+        (ready_a.exists() || child_a.try_wait().unwrap().is_some())
+            && (ready_b.exists() || child_b.try_wait().unwrap().is_some())
+    })
+    .await;
+    assert!(ready_a.exists(), "child A exited before ready");
+    assert!(ready_b.exists(), "child B exited before ready");
+
+    let (iso_a, ctrl_a) = read_isolation_report(&report_a);
+    let (iso_b, ctrl_b) = read_isolation_report(&report_b);
+    assert_ne!(iso_a, iso_b, "concurrent children collided on isolated dir");
+    assert_ne!(ctrl_a, ctrl_b);
+    assert!(iso_a.is_dir() && ctrl_a.is_dir());
+    assert!(iso_b.is_dir() && ctrl_b.is_dir());
+
+    std::fs::write(&release_a, "go").unwrap();
+    let out_a = child_a.wait_with_output().unwrap();
+    let stdout_a = String::from_utf8_lossy(&out_a.stdout);
+    let stderr_a = String::from_utf8_lossy(&out_a.stderr);
+    assert!(out_a.status.success(), "{stdout_a}{stderr_a}");
+    assert!(
+        stdout_a.contains("1 passed"),
+        "child A inner did not run: {stdout_a}"
+    );
+    assert!(
+        !iso_a.exists(),
+        "child A did not clean up {}",
+        iso_a.display()
+    );
+    assert!(
+        iso_b.is_dir() && ctrl_b.is_dir(),
+        "child A exit disturbed child B dir {}",
+        iso_b.display()
+    );
+
+    std::fs::write(&release_b, "go").unwrap();
+    let out_b = child_b.wait_with_output().unwrap();
+    let stdout_b = String::from_utf8_lossy(&out_b.stdout);
+    let stderr_b = String::from_utf8_lossy(&out_b.stderr);
+    assert!(out_b.status.success(), "{stdout_b}{stderr_b}");
+    assert!(
+        stdout_b.contains("1 passed"),
+        "child B inner did not run: {stdout_b}"
+    );
+    assert!(
+        !iso_b.exists(),
+        "child B did not clean up {}",
+        iso_b.display()
+    );
+    assert!(
+        std::fs::read_dir(&sentinel_tmp).unwrap().next().is_none(),
+        "sentinel TMPDIR was touched"
+    );
+}
+
+#[tokio::test]
+async fn isolate_ssh_control_dir_reexec_inner() {
+    if std::env::var_os(ISOLATION_GATE).is_none() {
+        return;
+    }
+    let isolated = tmp::isolate_ssh_control_dir();
+    let argv_bin = PathBuf::from(std::env::var_os(ISOLATION_ARGV_BIN).unwrap());
+    let report = PathBuf::from(std::env::var_os(ISOLATION_REPORT).unwrap());
+
+    let probe_control_dir = || async {
+        let conn = transport::connect(
+            &remote_endpoint("alice@host-b", "default"),
+            Some(argv_bin.as_os_str()),
+        )
+        .await
+        .unwrap();
+        let (mut reader, writer, guard) = conn.split();
+        let args = fake_argv(&mut reader).await;
+        drop(writer);
+        timeout(guard.close()).await.unwrap();
+        let cp = args
+            .iter()
+            .find_map(|a| a.strip_prefix("ControlPath="))
+            .expect("ControlPath option");
+        PathBuf::from(cp.strip_suffix("/%C").expect("ControlPath ends /%C"))
+    };
+
+    let ctrl_dir = probe_control_dir().await;
+    assert_eq!(ctrl_dir, isolated.join("hc-tui-ssh"));
+    let mode = std::fs::metadata(&ctrl_dir).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o700, "{ctrl_dir:?} must be private");
+
+    std::fs::write(
+        &report,
+        format!("{}\n{}\n", isolated.display(), ctrl_dir.display()),
+    )
+    .unwrap();
+
+    if let Some(ready) = std::env::var_os(ISOLATION_READY) {
+        let release = PathBuf::from(std::env::var_os(ISOLATION_RELEASE).unwrap());
+        std::fs::write(&ready, "ready").unwrap();
+        deadline_wait(|| release.exists()).await;
+        let ctrl_after = probe_control_dir().await;
+        assert_eq!(ctrl_after, ctrl_dir);
+        assert!(ctrl_after.is_dir());
     }
 }

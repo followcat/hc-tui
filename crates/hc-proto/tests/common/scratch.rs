@@ -23,7 +23,7 @@
 mod test_dir;
 
 #[allow(unused_imports)]
-pub use test_dir::{TestDir, arm_ssh_control_dir_cleanup};
+pub use test_dir::{TestDir, isolate_ssh_control_dir};
 
 use std::ffi::OsStr;
 use std::fs;

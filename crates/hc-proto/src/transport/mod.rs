@@ -13,6 +13,9 @@ mod child;
 mod control;
 
 pub use child::{Closed, Guard};
+#[cfg(unix)]
+#[doc(hidden)]
+pub use control::set_test_runtime_dir;
 
 use crate::endpoint::{Docker, Endpoint, Remote, SshDocker};
 use child::PipeChild;

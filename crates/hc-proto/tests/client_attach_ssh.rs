@@ -92,7 +92,7 @@ fn fixtures() -> &'static Fixtures {
         unsafe {
             libc::atexit(remove_fixtures);
         }
-        common::scratch::arm_ssh_control_dir_cleanup();
+        let _ = common::scratch::isolate_ssh_control_dir();
         Fixtures {
             dir,
             pidfile,

@@ -47,6 +47,12 @@ impl TestDir {
         }
     }
 
+    /// Bounded short-name directory `<prefix><pid_b36><seq_b36>` under `parent`
+    /// with atomic `0o700` permissions, independent of `NEXT`.
+    pub fn new_short_in(parent: &Path, prefix: &str) -> TestDir {
+        create_short_runtime_dir_in(parent, prefix, std::process::id(), 0)
+    }
+
     /// Removes the directory now, unless `HC_TUI_KEEP_TEST_DIRS` is set. For a
     /// `TestDir` in a static, which is never dropped: call it from an
     /// `atexit` handler. [`Drop`] does the same.
@@ -126,37 +132,109 @@ pub fn create_private_state_dir(root: &Path, session: &str) -> io::Result<PathBu
     Ok(session_dir)
 }
 
-#[cfg(unix)]
-static CLEANUP_SSH_CONTROL_DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+/// Upper bound (exclusive) on base-36 collision retries (`36^2 = 1296`),
+/// keeping the sequence suffix to at most two characters (`"0"`..`"zz"`).
+pub const SHORT_DIR_MAX_RETRIES: u64 = 36 * 36;
 
-/// Arms process-exit cleanup for the fallback `$TMPDIR/hc-tui-ssh-<uid>`
-/// directory when `XDG_RUNTIME_DIR` is unset and the directory did not exist
-/// before this test binary ran. Uses `remove_dir` (empty directory only) so a
-/// pre-existing or socket-bearing user directory is never harmed.
+/// Encodes `n` in lowercase base-36 (`0-9a-z`, safe on case-insensitive APFS).
+pub fn encode_base36(mut n: u64) -> String {
+    const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    if n == 0 {
+        return String::from("0");
+    }
+    let mut buf = Vec::new();
+    while n > 0 {
+        buf.push(DIGITS[(n % 36) as usize]);
+        n /= 36;
+    }
+    buf.reverse();
+    String::from_utf8(buf).expect("base-36 digits are ASCII")
+}
+
+/// Formats `<prefix><pid_b36><seq_b36>` for a bounded short runtime directory.
+pub fn short_runtime_dir_name(prefix: &str, pid: u32, seq: u64) -> String {
+    format!(
+        "{prefix}{}{}",
+        encode_base36(u64::from(pid)),
+        encode_base36(seq)
+    )
+}
+
+/// Atomically creates a private (`0o700`) short-named directory under `parent`,
+/// retrying `AlreadyExists` from `start_seq` up to [`SHORT_DIR_MAX_RETRIES`].
+pub fn create_short_runtime_dir_in(
+    parent: &Path,
+    prefix: &str,
+    pid: u32,
+    start_seq: u64,
+) -> TestDir {
+    for seq in start_seq..SHORT_DIR_MAX_RETRIES {
+        let path = parent.join(short_runtime_dir_name(prefix, pid, seq));
+        match create_private_atomic(&path) {
+            Ok(()) => return TestDir { path, keep: false },
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => panic!("create short runtime dir {}: {e}", path.display()),
+        }
+    }
+    panic!(
+        "exhausted {SHORT_DIR_MAX_RETRIES} retries allocating short runtime dir under {}",
+        parent.display()
+    );
+}
+
+/// Asserts that `ctrl` fits within the production OpenSSH `ControlPath` bound
+/// for both `Remote` and namespaced `SshDocker` endpoints.
 #[cfg(unix)]
-pub fn arm_ssh_control_dir_cleanup() {
-    CLEANUP_SSH_CONTROL_DIR.get_or_init(|| {
-        if std::env::var_os("XDG_RUNTIME_DIR").is_some_and(|v| !v.is_empty()) {
-            return None;
-        }
-        #[cfg(target_os = "macos")]
-        let parent = PathBuf::from("/tmp");
-        #[cfg(not(target_os = "macos"))]
-        let parent = std::env::temp_dir();
-        let dir = parent.join(format!("hc-tui-ssh-{}", unsafe { libc::getuid() }));
-        if dir.exists() {
-            return None;
-        }
-        unsafe {
-            libc::atexit(remove_fallback_ssh_control_dir);
-        }
-        Some(dir)
-    });
+pub fn assert_control_dir_fits(ctrl: &Path) {
+    let remote = hc_proto::endpoint::remote("host-a", "default").unwrap();
+    let remote_argv = remote.argv(Some(ctrl));
+    assert!(
+        remote_argv
+            .iter()
+            .any(|arg| arg == std::ffi::OsStr::new("ControlMaster=auto")),
+        "isolated control dir {} exceeds Remote ControlPath bound: {remote_argv:?}",
+        ctrl.display(),
+    );
+    let sd = hc_proto::endpoint::ssh_docker("ssh+docker://host-a/dev", "default").unwrap();
+    let sd_argv = sd.argv(Some(ctrl));
+    assert!(
+        sd_argv
+            .iter()
+            .any(|arg| arg == std::ffi::OsStr::new("ControlMaster=auto")),
+        "isolated control dir {} exceeds SshDocker ControlPath bound: {sd_argv:?}",
+        ctrl.display(),
+    );
 }
 
 #[cfg(unix)]
-extern "C" fn remove_fallback_ssh_control_dir() {
-    if let Some(Some(dir)) = CLEANUP_SSH_CONTROL_DIR.get() {
-        let _ = fs::remove_dir(dir);
+static ISOLATED_SSH_RUNTIME_DIR: std::sync::OnceLock<TestDir> = std::sync::OnceLock::new();
+
+/// Pins `hc_proto`'s SSH `ControlPath` runtime directory to a per-test-binary
+/// private (`0o700`) short directory under `/tmp` (`/tmp/r<pid_b36><seq_b36>`)
+/// and registers an `atexit` handler to remove only that directory on exit.
+///
+/// Idempotent within a test binary; returns the isolated runtime directory
+/// path (`hc-tui-ssh` is created beneath it).
+#[cfg(unix)]
+pub fn isolate_ssh_control_dir() -> &'static Path {
+    ISOLATED_SSH_RUNTIME_DIR
+        .get_or_init(|| {
+            let dir = TestDir::new_short_in(Path::new("/tmp"), "r");
+            let ctrl = dir.join("hc-tui-ssh");
+            assert_control_dir_fits(&ctrl);
+            hc_proto::transport::set_test_runtime_dir(dir.path().to_path_buf())
+                .expect("isolate_ssh_control_dir: TEST_RUNTIME_DIR already set");
+            unsafe {
+                libc::atexit(cleanup_isolated_ssh_runtime_dir);
+            }
+            dir
+        })
+        .path()
+}
+
+#[cfg(unix)]
+extern "C" fn cleanup_isolated_ssh_runtime_dir() {
+    if let Some(dir) = ISOLATED_SSH_RUNTIME_DIR.get() {
+        dir.cleanup();
     }
 }
