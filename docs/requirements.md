@@ -54,7 +54,8 @@ Unofficial. Not affiliated with or endorsed by the Herdr project.
     speaks the same JSON-RPC and framed attach streams by running single-layer
     `docker exec -i [-u <container_user>] <container> hc connect '--session=<s>'` over `ssh`
     with non-interactive hardening, opportunistic Unix `ControlMaster=auto` sharing (falling back
-    when no usable control directory fits), local `DOCKER_*` `SendEnv` scrubbing (without reading
+    when no usable control directory fits), local `SendEnv` scrubbing of inherited `DOCKER_HOST`,
+    `DOCKER_CONTEXT`, `DOCKER_CONFIG`, `DOCKER_TLS_VERIFY`, and `DOCKER_CERT_PATH` (without reading
     local `DOCKER_CONTEXT` or `DOCKER_HOST`), and in-negotiation `hello.core.id` pinning that
     fails closed on differing core IDs and surfaces a persistent UI drift notice (cloned state
     sharing an identical `core.id` is outside core-ID detection).
