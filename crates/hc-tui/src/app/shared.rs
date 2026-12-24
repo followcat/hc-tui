@@ -102,39 +102,29 @@ impl App {
                 core,
                 workspace_id,
                 prep,
-            })) => {
-                if self.take_worktree_step(seq) {
-                    self.on_worktree_prepared(&core, &workspace_id, *prep);
-                }
+            })) if self.take_worktree_step(seq) => {
+                self.on_worktree_prepared(&core, &workspace_id, *prep);
             }
             Some(Ok(Outcome::WorktreeAdded {
                 core,
                 path,
                 machine,
-            })) => {
-                if self.take_worktree_step(seq) {
-                    self.on_worktree_added(&core, &path, machine);
-                }
+            })) if self.take_worktree_step(seq) => {
+                self.on_worktree_added(&core, &path, machine);
             }
-            Some(Ok(Outcome::WorktreeRemoveChecked { core })) => {
-                if self.take_worktree_step(seq) {
-                    self.on_worktree_remove_checked(&core);
-                }
+            Some(Ok(Outcome::WorktreeRemoveChecked { core })) if self.take_worktree_step(seq) => {
+                self.on_worktree_remove_checked(&core);
             }
-            Some(Ok(Outcome::WorktreeRemoved { core })) => {
-                if self.take_worktree_step(seq) {
-                    self.on_worktree_removed(&core);
-                }
+            Some(Ok(Outcome::WorktreeRemoved { core })) if self.take_worktree_step(seq) => {
+                self.on_worktree_removed(&core);
             }
             Some(Ok(Outcome::WorktreeRemoveChanged {
                 core,
                 dirty,
                 unpushed,
                 submodules,
-            })) => {
-                if self.take_worktree_step(seq) {
-                    self.on_worktree_remove_changed(&core, dirty, unpushed, submodules);
-                }
+            })) if self.take_worktree_step(seq) => {
+                self.on_worktree_remove_changed(&core, dirty, unpushed, submodules);
             }
             Some(Ok(Outcome::Written(written)))
                 if self

@@ -64,14 +64,11 @@ impl App {
                     self.focus_tab(tab);
                 }
             }
-            A::PreviousTab | A::NextTab => {
-                if !tabs.is_empty() {
-                    let delta = if action == A::PreviousTab { -1 } else { 1 };
-                    self.focus_tab(
-                        &tabs
-                            [(tab_index as isize + delta).rem_euclid(tabs.len() as isize) as usize],
-                    );
-                }
+            A::PreviousTab | A::NextTab if !tabs.is_empty() => {
+                let delta = if action == A::PreviousTab { -1 } else { 1 };
+                self.focus_tab(
+                    &tabs[(tab_index as isize + delta).rem_euclid(tabs.len() as isize) as usize],
+                );
             }
             A::MoveTabPrevious | A::MoveTabNext => {
                 if let Some(tab) = tabs.get(tab_index) {
@@ -174,11 +171,11 @@ impl App {
                     self.sizing.authorize_local_focus();
                 }
             }
-            A::FocusPaneLeft | A::FocusPaneDown | A::FocusPaneUp | A::FocusPaneRight => {
-                if neighbour.is_some() {
-                    self.focused = neighbour;
-                    self.sizing.authorize_local_focus();
-                }
+            A::FocusPaneLeft | A::FocusPaneDown | A::FocusPaneUp | A::FocusPaneRight
+                if neighbour.is_some() =>
+            {
+                self.focused = neighbour;
+                self.sizing.authorize_local_focus();
             }
             A::SwapPaneLeft | A::SwapPaneDown | A::SwapPaneUp | A::SwapPaneRight => {
                 if let (Some(first), Some(second)) = (focus, neighbour) {

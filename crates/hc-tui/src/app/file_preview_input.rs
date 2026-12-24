@@ -196,15 +196,11 @@ impl App {
             }
             KeyCode::Home | KeyCode::Char('g') if modifiers.is_empty() => modal.scroll = 0,
             KeyCode::End | KeyCode::Char('G') => modal.scroll = max_scroll,
-            KeyCode::Left | KeyCode::Char('h') if modifiers.is_empty() => {
-                if !modal.wrap {
-                    modal.horiz_scroll = modal.horiz_scroll.saturating_sub(4);
-                }
+            KeyCode::Left | KeyCode::Char('h') if modifiers.is_empty() && !modal.wrap => {
+                modal.horiz_scroll = modal.horiz_scroll.saturating_sub(4);
             }
-            KeyCode::Right | KeyCode::Char('l') if modifiers.is_empty() => {
-                if !modal.wrap {
-                    modal.horiz_scroll = modal.horiz_scroll.saturating_add(4);
-                }
+            KeyCode::Right | KeyCode::Char('l') if modifiers.is_empty() && !modal.wrap => {
+                modal.horiz_scroll = modal.horiz_scroll.saturating_add(4);
             }
             KeyCode::Char('0') if modifiers.is_empty() => modal.horiz_scroll = 0,
             KeyCode::Char('w') if modifiers.is_empty() => {

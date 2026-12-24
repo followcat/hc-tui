@@ -323,10 +323,10 @@ impl App {
                             );
                         }
                     }
-                    ContextMenuAction::ToggleRightClickPassthrough => {
-                        if !self.right_click_panes.remove(pane_id) {
-                            self.right_click_panes.insert(pane_id.clone());
-                        }
+                    ContextMenuAction::ToggleRightClickPassthrough
+                        if !self.right_click_panes.remove(pane_id) =>
+                    {
+                        self.right_click_panes.insert(pane_id.clone());
                     }
                     ContextMenuAction::ToggleSelectReportingPanes => {
                         self.shell.select_reporting_panes = !self.shell.select_reporting_panes;

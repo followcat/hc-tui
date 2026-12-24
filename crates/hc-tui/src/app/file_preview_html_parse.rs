@@ -192,21 +192,19 @@ impl ParseState {
             "div" | "header" | "footer" | "main" | "nav" | "blockquote" | "ul" | "ol" | "table" => {
                 self.flush_line();
             }
-            "button" | "option" | "a" => {
+            "button" | "option" | "a"
                 if !self.current_line.trim().is_empty()
-                    && !self.current_line.ends_with(" \u{00b7} ")
-                {
-                    let trimmed_len = self.current_line.trim_end().len();
-                    self.current_line.truncate(trimmed_len);
-                    self.current_line.push_str(" \u{00b7} ");
-                }
+                    && !self.current_line.ends_with(" \u{00b7} ") =>
+            {
+                let trimmed_len = self.current_line.trim_end().len();
+                self.current_line.truncate(trimmed_len);
+                self.current_line.push_str(" \u{00b7} ");
             }
-            "span" | "small" | "label" => {
+            "span" | "small" | "label"
                 if !self.current_line.is_empty()
-                    && !self.current_line.ends_with(char::is_whitespace)
-                {
-                    self.current_line.push(' ');
-                }
+                    && !self.current_line.ends_with(char::is_whitespace) =>
+            {
+                self.current_line.push(' ');
             }
             "img" => self.handle_img(attr_str),
             _ => {}
@@ -262,13 +260,11 @@ impl ParseState {
                 self.figure_image_indices.clear();
                 self.flush_line();
             }
-            "td" | "th" => {
-                if self.in_cell {
-                    let cell = normalize_ws(&self.cell_buf);
-                    self.row_cells.push(cell);
-                    self.cell_buf.clear();
-                    self.in_cell = false;
-                }
+            "td" | "th" if self.in_cell => {
+                let cell = normalize_ws(&self.cell_buf);
+                self.row_cells.push(cell);
+                self.cell_buf.clear();
+                self.in_cell = false;
             }
             "tr" => {
                 if self.in_cell {

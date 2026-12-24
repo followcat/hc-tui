@@ -277,13 +277,11 @@ impl Pane {
             // changed; automatic recovery must not stamp fresh
             // size-ownership activity. A Down retry keeps its own
             // timer; its reattach is `resumed` too.
-            (State::Gone { permanent, .. }, None) => {
-                // Only a recoverable loss reattaches on inventory news —
-                // an unsupported core stays parked no matter how often
-                // the same-generation view republishes a live row.
-                if !permanent {
-                    self.spawn(spec, OpenIntent::RECOVERY, 0);
-                }
+            // Only a recoverable loss reattaches on inventory news —
+            // an unsupported core stays parked no matter how often
+            // the same-generation view republishes a live row.
+            (State::Gone { permanent, .. }, None) if !permanent => {
+                self.spawn(spec, OpenIntent::RECOVERY, 0);
             }
             // A Down retry pending becomes Gone so the banner reflects
             // the authoritative reason.
