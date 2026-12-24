@@ -5,6 +5,7 @@
 //! environment values, a session override and a [`Platform`] view of the
 //! filesystem: nothing here connects, creates a directory or starts a core.
 
+mod control_tag;
 mod docker;
 mod docker_context;
 mod ssh_docker;
@@ -351,23 +352,32 @@ pub fn remote(target: &str, session: &str) -> Result<Remote, RpcError> {
 #[cfg(unix)]
 const CONTROL_PATH_MAX: usize = 100;
 
-/// `ControlMaster=auto` + `ControlPath=<dir>/%C` + `ControlPersist=600`:
+/// `ControlMaster=auto` + `ControlPath=<dir>/<prefix>%C` + `ControlPersist=600`:
 /// the first stream starts a master that every stream to the target
 /// rides, and it stays up 10 minutes after the last one ends — without
 /// the persist its exit would take the multiplexed streams down with
-/// it. Empty off Unix, without a usable directory, or when `dir/%C`
+/// it. Empty off Unix, without a usable directory, or when `dir/<prefix>%C`
 /// would exceed [`CONTROL_PATH_MAX`].
 #[cfg(unix)]
-fn control_options(dir: Option<&Path>) -> Vec<OsString> {
+fn control_options(dir: Option<&Path>, prefix: Option<&str>) -> Vec<OsString> {
     /// `%C` expands to this many hash digits in the socket name.
     const HASH: usize = 40;
     let Some(dir) = dir else { return Vec::new() };
-    if dir.as_os_str().len() + 1 + HASH > CONTROL_PATH_MAX {
+    let prefix = prefix.unwrap_or("");
+    let expanded = dir
+        .as_os_str()
+        .len()
+        .saturating_add(1)
+        .saturating_add(prefix.len())
+        .saturating_add(HASH);
+    if expanded > CONTROL_PATH_MAX {
         return Vec::new();
     }
     let mut path = OsString::from("ControlPath=");
     path.push(dir.as_os_str());
-    path.push("/%C");
+    path.push("/");
+    path.push(prefix);
+    path.push("%C");
     vec![
         OsString::from("-o"),
         OsString::from("ControlMaster=auto"),
@@ -379,14 +389,17 @@ fn control_options(dir: Option<&Path>) -> Vec<OsString> {
 }
 
 #[cfg(not(unix))]
-fn control_options(_: Option<&Path>) -> Vec<OsString> {
+fn control_options(_: Option<&Path>, _: Option<&str>) -> Vec<OsString> {
     Vec::new()
 }
 
 /// Common non-interactive ssh options shared by [`Remote`] and `SshDocker`:
 /// `-T`, batch mode, connect timeout, keepalives, and optional Unix
 /// `ControlMaster=auto` sharing.
-pub(super) fn ssh_base_argv(control_dir: Option<&Path>) -> Vec<OsString> {
+pub(super) fn ssh_base_argv(
+    control_dir: Option<&Path>,
+    control_prefix: Option<&str>,
+) -> Vec<OsString> {
     let mut argv = vec![OsString::from("-T")];
     for option in [
         "BatchMode=yes",
@@ -397,7 +410,7 @@ pub(super) fn ssh_base_argv(control_dir: Option<&Path>) -> Vec<OsString> {
         argv.push("-o".into());
         argv.push(option.into());
     }
-    argv.extend(control_options(control_dir));
+    argv.extend(control_options(control_dir, control_prefix));
     argv
 }
 
@@ -421,7 +434,7 @@ impl Remote {
     /// leaves each open its own login; the user's ssh config may still
     /// share it.
     pub fn argv(&self, control_dir: Option<&Path>) -> Vec<OsString> {
-        let mut argv = ssh_base_argv(control_dir);
+        let mut argv = ssh_base_argv(control_dir, None);
         argv.push(self.target.clone().into());
         argv.push(self.line().into());
         argv

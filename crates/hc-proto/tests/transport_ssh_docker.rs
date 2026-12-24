@@ -190,7 +190,7 @@ async fn ssh_docker_argv_ctrl_inner() {
         return;
     }
     let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap();
-    let expected_cp = format!("ControlPath={runtime}/hc-tui-ssh/%C");
+    let expected_cp = format!("ControlPath={runtime}/hc-tui-ssh/sdxh22kbmhxknvo-%C");
     let (mut reader, writer, guard) = connect_fake(
         "argv",
         "ssh+docker://alice@[0:0::1]:2222/bob@dev-box",

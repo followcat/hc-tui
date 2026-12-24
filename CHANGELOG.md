@@ -8,7 +8,7 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
-- hc-tui only: `--remote ssh+docker://[user@]host[:port]/[user@]container` connects to an `hc` session inside a remote Docker container through `ssh` and the host's `docker` CLI.
+- hc-tui only: `--remote ssh+docker://[user@]host[:port]/[user@]container` connects to an `hc` session inside a remote Docker container through `ssh` and the host's `docker` CLI, using authority-namespaced `ControlPath=<dir>/sd<tag>-%C` sockets to isolate `ssh+docker://` from plain SSH and across distinct SSH config aliases (such as differing `SetEnv DOCKER_CONTEXT` stanzas).
 
 ### Changed
 

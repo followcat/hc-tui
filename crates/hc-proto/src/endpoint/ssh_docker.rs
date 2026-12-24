@@ -1,6 +1,7 @@
 //! SSH-tunneled Docker exec endpoint resolution and validation
 //! (`ssh+docker://[ssh_user@]ssh_host[:port]/[container_user@]<container>`).
 
+use super::control_tag;
 use super::docker::{is_valid_container, is_valid_user, is_valid_user_seg};
 use super::{shell_quote, ssh_base_argv};
 use crate::jsonrpc::RpcError;
@@ -354,13 +355,22 @@ impl SshDocker {
         }
     }
 
+    /// The 16-byte `ControlPath` filename prefix `sd<13-base32>-` derived from
+    /// the canonical SSH authority (`[ssh_user@]<ssh_host>[:port]`).
+    fn control_path_prefix(&self) -> String {
+        let mut authority = String::new();
+        self.write_authority(&mut authority);
+        control_tag::ssh_docker_prefix(&authority)
+    }
+
     /// The `ssh` argument vector after the program name. Shares non-interactive
     /// hardening and opportunistic Unix `ControlMaster=auto` options with
-    /// [`super::Remote::argv`], appends `-p <port>` when set, passes the
-    /// unbracketed SSH destination (`[ssh_user@]<ssh_host>`), and finishes with
-    /// [`Self::line`].
+    /// [`super::Remote::argv`] (using an authority-namespaced `ControlPath`
+    /// prefix), appends `-p <port>` when set, passes the unbracketed SSH
+    /// destination (`[ssh_user@]<ssh_host>`), and finishes with [`Self::line`].
     pub fn argv(&self, control_dir: Option<&Path>) -> Vec<OsString> {
-        let mut argv = ssh_base_argv(control_dir);
+        let prefix = self.control_path_prefix();
+        let mut argv = ssh_base_argv(control_dir, Some(&prefix));
         if let Some(port) = self.ssh_port {
             argv.push("-p".into());
             argv.push(port.to_string().into());

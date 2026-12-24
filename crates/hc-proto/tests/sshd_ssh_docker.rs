@@ -122,6 +122,7 @@ struct ScratchEnv {
     sshd2: ScratchSshd,
     ssh_wrap: PathBuf,
     ssh_wrap_setenv: PathBuf,
+    ssh_wrap_aliases: PathBuf,
     ssh_cfg: PathBuf,
     log_dir: PathBuf,
 }
@@ -152,23 +153,29 @@ impl ScratchEnv {
         std::fs::create_dir_all(&stub_bin).unwrap();
         std::fs::create_dir_all(&log_dir).unwrap();
 
-        let hello_ok = serde_json::to_string(&json!({
-            "jsonrpc": "2.0",
-            "id": 0,
-            "result": {
-                "generation": 1,
-                "version": "fake-core 0.0",
-                "framed": true,
-                "core": {"id": "sshd-core-1", "name": "sshd-fake"},
-                "methods": ["hello", "terminal.list"],
-                "features": [],
-            }
-        }))
-        .unwrap();
+        let hello_json = |core_id: &str| {
+            serde_json::to_string(&json!({
+                "jsonrpc": "2.0",
+                "id": 0,
+                "result": {
+                    "generation": 1,
+                    "version": "fake-core 0.0",
+                    "framed": true,
+                    "core": {"id": core_id, "name": "sshd-fake"},
+                    "methods": ["hello", "terminal.list"],
+                    "features": [],
+                }
+            }))
+            .unwrap()
+        };
+        let hello_ok = hello_json("sshd-core-1");
+        let hello_ctx_a = hello_json("sshd-core-ctx-a");
+        let hello_ctx_b = hello_json("sshd-core-ctx-b");
 
         // Stub `docker` executed by scratch sshd on remote PATH.
         // Supports container names that select behaviors:
         // - `dev-box`: normal fake core; logs SSH_CONNECTION and DOCKER_* env.
+        //   Returns a context-specific core.id when DOCKER_CONTEXT is ctx-a/ctx-b.
         // - `flood-box`: floods > 16 KiB to stderr before answering hello.
         // - `fail-box`: writes stderr and exits 125.
         // - `child-box`: spawns a reader descendant, records its PID, and exits on EOF.
@@ -187,6 +194,12 @@ printf 'SSH_CONNECTION=%s\nDOCKER_HOST=%s\nDOCKER_CONTEXT=%s\nDOCKER_CONFIG=%s\n
   "${{DOCKER_TLS_VERIFY-unset}}" \
   "${{DOCKER_CERT_PATH-unset}}" > "$stamp"
 
+case "${{DOCKER_CONTEXT-}}" in
+  ctx-a) hello='{hello_ctx_a}' ;;
+  ctx-b) hello='{hello_ctx_b}' ;;
+  *) hello='{hello_ok}' ;;
+esac
+
 case "$container" in
   fail-box)
     echo 'Error response from daemon: No such container: fail-box' >&2
@@ -199,17 +212,17 @@ case "$container" in
       i=$((i+1))
     done
     IFS= read -r _hello
-    printf '%s\n' '{hello_ok}'
+    printf '%s\n' "$hello"
     cat >/dev/null
     ;;
   child-box)
     IFS= read -r _hello
-    printf '%s\n' '{hello_ok}'
+    printf '%s\n' "$hello"
     sh -c 'echo $$ > "{log_dir}/descendant.pid"; exec cat >/dev/null'
     ;;
   *)
     IFS= read -r _hello
-    printf '%s\n' '{hello_ok}'
+    printf '%s\n' "$hello"
     cat >/dev/null
     ;;
 esac
@@ -268,6 +281,43 @@ esac
             &format!("exec /usr/bin/ssh -F '{}' \"$@\"", ssh_cfg_setenv.display()),
         );
 
+        // Third isolated SSH config defining two Host aliases that resolve to
+        // the exact same (127.0.0.1, port, user) with different SetEnv DOCKER_CONTEXT.
+        let ssh_cfg_aliases = dir.join("ssh_config_aliases");
+        std::fs::write(
+            &ssh_cfg_aliases,
+            format!(
+                "Host alias-ctx-a\n\
+                 \tHostName 127.0.0.1\n\
+                 \tPort {port}\n\
+                 \tUser {user}\n\
+                 \tSetEnv DOCKER_CONTEXT=ctx-a\n\
+                 Host alias-ctx-b\n\
+                 \tHostName 127.0.0.1\n\
+                 \tPort {port}\n\
+                 \tUser {user}\n\
+                 \tSetEnv DOCKER_CONTEXT=ctx-b\n\
+                 Host *\n\
+                 \tIdentityFile {key}\n\
+                 \tIdentitiesOnly yes\n\
+                 \tStrictHostKeyChecking no\n\
+                 \tUserKnownHostsFile /dev/null\n\
+                 \tLogLevel ERROR\n",
+                port = sshd1.port,
+                key = client_key.display(),
+            ),
+        )
+        .unwrap();
+
+        let ssh_wrap_aliases = dir.join("ssh-wrap-aliases");
+        write_exec(
+            &ssh_wrap_aliases,
+            &format!(
+                "exec /usr/bin/ssh -F '{}' \"$@\"",
+                ssh_cfg_aliases.display()
+            ),
+        );
+
         Self {
             dir,
             user,
@@ -275,6 +325,7 @@ esac
             sshd2,
             ssh_wrap,
             ssh_wrap_setenv,
+            ssh_wrap_aliases,
             ssh_cfg,
             log_dir,
         }
@@ -642,5 +693,190 @@ async fn sshd_ssh_docker_inner() {
     assert_eq!(recovered.core().id, "sshd-core-1");
     timeout(recovered.close()).await.unwrap();
     assert_eq!(control_sockets(&runtime).len(), 1);
+    drop(env.dir);
+}
+
+const ALIAS_INNER_GATE: &str = "HC_TEST_SSHD_SSH_DOCKER_ALIASES_INNER";
+
+/// Opt-in regression test verifying that two `~/.ssh/config` Host aliases
+/// resolving to the exact same `(127.0.0.1, port, user)` with different
+/// `SetEnv DOCKER_CONTEXT` directives get distinct namespaced `ControlPath`
+/// sockets and do not cross-reuse an active `ControlMaster`.
+#[test]
+#[ignore = "requires local sshd and spawns ephemeral 127.0.0.1 SSH servers"]
+fn sshd_ssh_docker_distinct_aliases_isolate_control_master() {
+    let runtime = TestDir::new_in(Path::new("/tmp"), "sra");
+    let ctrl_dir = runtime.join("hc-tui-ssh");
+    for target in [
+        "ssh+docker://alias-ctx-a/dev-box",
+        "ssh+docker://alias-ctx-b/dev-box",
+    ] {
+        let sd = endpoint::ssh_docker(target, "default").unwrap();
+        assert!(
+            sd.argv(Some(&ctrl_dir))
+                .iter()
+                .any(|a| a == "ControlMaster=auto"),
+            "fixture control dir must fit within ControlPath bound for {target}: {}",
+            ctrl_dir.display()
+        );
+    }
+
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "sshd_ssh_docker_aliases_inner",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(ALIAS_INNER_GATE, "1")
+        .env("XDG_RUNTIME_DIR", runtime.path())
+        .output()
+        .unwrap();
+
+    for sock in control_sockets(runtime.path()) {
+        let _ = Command::new("/usr/bin/ssh")
+            .args(["-S"])
+            .arg(&sock)
+            .args(["-O", "exit", "127.0.0.1"])
+            .output();
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stdout}{stderr}");
+    assert!(
+        stdout.contains("1 passed"),
+        "inner alias test did not run: {stdout}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "invoked by sshd_ssh_docker_distinct_aliases_isolate_control_master"]
+async fn sshd_ssh_docker_aliases_inner() {
+    if std::env::var_os(ALIAS_INNER_GATE).is_none() {
+        return;
+    }
+
+    let runtime = PathBuf::from(std::env::var("XDG_RUNTIME_DIR").unwrap());
+    let env = ScratchEnv::new();
+    let conn_line = |s: &str| {
+        s.lines()
+            .find(|l| l.starts_with("SSH_CONNECTION="))
+            .unwrap()
+            .to_owned()
+    };
+
+    let ep_a = Endpoint::SshDocker(
+        endpoint::ssh_docker("ssh+docker://alias-ctx-a/dev-box", "default").unwrap(),
+    );
+    let ep_b = Endpoint::SshDocker(
+        endpoint::ssh_docker("ssh+docker://alias-ctx-b/dev-box", "default").unwrap(),
+    );
+
+    // 1. Open two streams on alias-ctx-a: establishes and reuses alias-ctx-a's master.
+    env.clear_logs();
+    let a1 = timeout(Client::connect(
+        &ep_a,
+        Some(env.ssh_wrap_aliases.as_os_str()),
+    ))
+    .await
+    .unwrap();
+    let a2 = timeout(Client::connect(
+        &ep_a,
+        Some(env.ssh_wrap_aliases.as_os_str()),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(a1.core().id, "sshd-core-ctx-a");
+    assert_eq!(a2.core().id, "sshd-core-ctx-a");
+    timeout(a1.close()).await.unwrap();
+    timeout(a2.close()).await.unwrap();
+
+    let socks_a = control_sockets(&runtime);
+    assert_eq!(
+        socks_a.len(),
+        1,
+        "expected 1 control socket for alias-ctx-a, got {socks_a:?}"
+    );
+    let logs_a = env.call_logs("dev-box");
+    assert_eq!(logs_a.len(), 2);
+    for log in &logs_a {
+        assert!(
+            log.contains("DOCKER_CONTEXT=ctx-a"),
+            "alias-ctx-a must observe DOCKER_CONTEXT=ctx-a:\n{log}"
+        );
+    }
+    let conn_a = conn_line(&logs_a[0]);
+    assert_eq!(
+        conn_a,
+        conn_line(&logs_a[1]),
+        "alias-ctx-a subsequent stream must reuse its own master"
+    );
+
+    // 2. While alias-ctx-a's ControlMaster stays active, open two streams on alias-ctx-b.
+    env.clear_logs();
+    let b1 = timeout(Client::connect(
+        &ep_b,
+        Some(env.ssh_wrap_aliases.as_os_str()),
+    ))
+    .await
+    .unwrap();
+    let b2 = timeout(Client::connect(
+        &ep_b,
+        Some(env.ssh_wrap_aliases.as_os_str()),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(b1.core().id, "sshd-core-ctx-b");
+    assert_eq!(b2.core().id, "sshd-core-ctx-b");
+    timeout(b1.close()).await.unwrap();
+    timeout(b2.close()).await.unwrap();
+
+    let socks_ab = control_sockets(&runtime);
+    assert_eq!(
+        socks_ab.len(),
+        2,
+        "alias-ctx-b must create a distinct control socket while alias-ctx-a stays active: {socks_ab:?}"
+    );
+    assert!(
+        socks_ab.contains(&socks_a[0]),
+        "alias-ctx-a master socket must still be active"
+    );
+    let logs_b = env.call_logs("dev-box");
+    assert_eq!(logs_b.len(), 2);
+    for log in &logs_b {
+        assert!(
+            log.contains("DOCKER_CONTEXT=ctx-b"),
+            "alias-ctx-b must observe DOCKER_CONTEXT=ctx-b:\n{log}"
+        );
+    }
+    let conn_b = conn_line(&logs_b[0]);
+    assert_eq!(
+        conn_b,
+        conn_line(&logs_b[1]),
+        "alias-ctx-b subsequent stream must reuse its own master"
+    );
+    assert_ne!(
+        conn_a, conn_b,
+        "distinct aliases must not share the same SSH ControlMaster TCP connection"
+    );
+
+    // 3. Reconnecting alias-ctx-a still reuses its original master with ctx-a.
+    env.clear_logs();
+    let a3 = timeout(Client::connect(
+        &ep_a,
+        Some(env.ssh_wrap_aliases.as_os_str()),
+    ))
+    .await
+    .unwrap();
+    assert_eq!(a3.core().id, "sshd-core-ctx-a");
+    timeout(a3.close()).await.unwrap();
+    let logs_a3 = env.call_logs("dev-box");
+    assert_eq!(logs_a3.len(), 1);
+    assert!(logs_a3[0].contains("DOCKER_CONTEXT=ctx-a"));
+    assert_eq!(conn_line(&logs_a3[0]), conn_a);
+    assert_eq!(control_sockets(&runtime).len(), 2);
+
     drop(env.dir);
 }

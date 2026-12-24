@@ -5,7 +5,9 @@
 #[path = "common/tmp.rs"]
 mod tmp;
 
-use hc_proto::endpoint::{CoreDrift, CorePinError, Endpoint, Env, Platform, resolve, ssh_docker};
+use hc_proto::endpoint::{
+    CoreDrift, CorePinError, Endpoint, Env, Platform, remote, resolve, ssh_docker,
+};
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -240,7 +242,7 @@ fn argv_formats_control_master_fallback_port_and_unbracketed_ipv6() {
                 "-o",
                 "ControlMaster=auto",
                 "-o",
-                "ControlPath=/tmp/hc-ctrl/%C",
+                "ControlPath=/tmp/hc-ctrl/sdxh22kbmhxknvo-%C",
                 "-o",
                 "ControlPersist=600",
                 "-p",
@@ -260,6 +262,92 @@ fn argv_formats_control_master_fallback_port_and_unbracketed_ipv6() {
         .collect();
     assert!(!argv.contains(&"-p".to_string()));
     assert_eq!(argv[argv.len() - 2], "::1");
+}
+
+#[cfg(unix)]
+#[test]
+fn control_path_namespaces_by_canonical_authority_and_accounts_for_prefix_length() {
+    let extract_cp = |argv: Vec<OsString>| -> Option<String> {
+        argv.into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .find(|a| a.starts_with("ControlPath="))
+    };
+
+    let ctrl_dir = Path::new("/tmp/hc");
+
+    // Known-answer vectors (short and long authorities) and FNV-32 collision pair.
+    let host_a = ssh_docker("ssh+docker://host-a/dev-box", "default").unwrap();
+    assert_eq!(
+        extract_cp(host_a.argv(Some(ctrl_dir))).as_deref(),
+        Some("ControlPath=/tmp/hc/sdb4bvurjvrfxdk-%C")
+    );
+    let long_auth = ssh_docker(
+        "ssh+docker://very-long-ssh-user.name_01@very-long-ssh-host-alias-0123456789.example.internal:65535/dev-box",
+        "default",
+    )
+    .unwrap();
+    assert_eq!(
+        extract_cp(long_auth.argv(Some(ctrl_dir))).as_deref(),
+        Some("ControlPath=/tmp/hc/sdjby7jxc2gt7zs-%C")
+    );
+    let alias_a = ssh_docker("ssh+docker://alias-93151/dev-box", "default").unwrap();
+    let alias_b = ssh_docker("ssh+docker://alias-94659/dev-box", "default").unwrap();
+    let cp_alias_a = extract_cp(alias_a.argv(Some(ctrl_dir))).unwrap();
+    let cp_alias_b = extract_cp(alias_b.argv(Some(ctrl_dir))).unwrap();
+    assert_eq!(cp_alias_a, "ControlPath=/tmp/hc/sdjkijpqnfynlhi-%C");
+    assert_eq!(cp_alias_b, "ControlPath=/tmp/hc/sd2koie6m56tsoo-%C");
+    assert_ne!(cp_alias_a, cp_alias_b);
+
+    // Distinct aliases, users, and ports get distinct ControlPath tags.
+    let other_alias = ssh_docker("ssh+docker://host-b/dev-box", "default").unwrap();
+    let with_user = ssh_docker("ssh+docker://alice@host-a/dev-box", "default").unwrap();
+    let with_port = ssh_docker("ssh+docker://host-a:2222/dev-box", "default").unwrap();
+    let cp_host_a = extract_cp(host_a.argv(Some(ctrl_dir))).unwrap();
+    assert_ne!(
+        cp_host_a,
+        extract_cp(other_alias.argv(Some(ctrl_dir))).unwrap()
+    );
+    assert_ne!(
+        cp_host_a,
+        extract_cp(with_user.argv(Some(ctrl_dir))).unwrap()
+    );
+    assert_ne!(
+        cp_host_a,
+        extract_cp(with_port.argv(Some(ctrl_dir))).unwrap()
+    );
+
+    // Different containers, container users, and sessions on the same authority share one tag.
+    let other_container = ssh_docker("ssh+docker://host-a/bob@other-box", "work").unwrap();
+    assert_eq!(
+        cp_host_a,
+        extract_cp(other_container.argv(Some(ctrl_dir))).unwrap()
+    );
+
+    // Equivalent IPv6 spellings share the same canonical authority tag.
+    let v6_long = ssh_docker("ssh+docker://alice@[0:0::1]:2222/box-a", "default").unwrap();
+    let v6_short = ssh_docker("ssh+docker://alice@[::1]:2222/box-b", "work").unwrap();
+    assert_eq!(
+        extract_cp(v6_long.argv(Some(ctrl_dir))),
+        extract_cp(v6_short.argv(Some(ctrl_dir)))
+    );
+
+    // Plain SSH Remote keeps ControlPath=<dir>/%C, strictly distinct from ssh+docker.
+    let plain = remote("host-a", "default").unwrap();
+    let cp_plain = extract_cp(plain.argv(Some(ctrl_dir))).unwrap();
+    assert_eq!(cp_plain, "ControlPath=/tmp/hc/%C");
+    assert_ne!(cp_plain, cp_host_a);
+
+    // Exact length-bound check accounting for the 16-byte `sd<13-base32>-` prefix:
+    // dir.len() + 1 ('/') + 16 (prefix) + 40 (%C) <= 100 => max dir len is 43.
+    let exact_fit = PathBuf::from(format!("/{}", "a".repeat(42)));
+    assert_eq!(exact_fit.as_os_str().len(), 43);
+    assert!(extract_cp(host_a.argv(Some(&exact_fit))).is_some());
+
+    let one_too_long = PathBuf::from(format!("/{}", "a".repeat(43)));
+    assert_eq!(one_too_long.as_os_str().len(), 44);
+    assert!(extract_cp(host_a.argv(Some(&one_too_long))).is_none());
+    // Plain SSH without the 16-byte prefix still fits at dir len 44.
+    assert!(extract_cp(plain.argv(Some(&one_too_long))).is_some());
 }
 
 #[test]
