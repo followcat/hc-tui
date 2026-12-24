@@ -7,19 +7,22 @@ use super::sidebar_tab_rows_worktree::in_checkout;
 use super::*;
 use crate::app::input::{MouseButton, MouseEventKind};
 use crate::app::mouse::ChromeDrag;
+use crate::app::popup::PopupPending;
 use crate::app::wake::WakeKind;
+use crate::config::SidebarCollapsedModeConfig;
 use crate::input::KeybindAction as A;
 use crate::sidebar::fixture::machine;
+use crate::testcore::DEADLINE;
 use hc_proto::terminal::Terminal as Term;
 use ratatui::layout::Rect;
 use serde_json::{Value, json};
 
-const H: u16 = 40;
+pub(super) const H: u16 = 40;
 
 /// Puts an overlay up and takes it down again.
 type Overlay = (fn(&mut App), fn(&mut App));
 
-fn drag_app(terms: Vec<Term>, machines: Vec<hc_proto::machine::MachineView>) -> App {
+pub(super) fn drag_app(terms: Vec<Term>, machines: Vec<hc_proto::machine::MachineView>) -> App {
     let focused = terms[0].address.clone();
     let mut app = app_multi(terms, machines);
     pending_attach(&mut app);
@@ -30,7 +33,7 @@ fn drag_app(terms: Vec<Term>, machines: Vec<hc_proto::machine::MachineView>) -> 
     app
 }
 
-fn plain(address: &str, space: &str) -> Term {
+pub(super) fn plain(address: &str, space: &str) -> Term {
     tabbed(address, space, "tab", None)
 }
 
@@ -40,7 +43,7 @@ fn three() -> App {
     drag_app(spaces.map(|(t, s)| plain(t, s)).to_vec(), vec![])
 }
 
-fn row(app: &App, endpoint: &ClientEndpointId, label: &str) -> Rect {
+pub(super) fn row(app: &App, endpoint: &ClientEndpointId, label: &str) -> Rect {
     let snapshot = app.endpoint_snapshot(endpoint).unwrap();
     let mut spaces = snapshot.workspaces.iter();
     let space = spaces.find(|w| w.label == label).unwrap();
@@ -52,11 +55,11 @@ fn row(app: &App, endpoint: &ClientEndpointId, label: &str) -> Rect {
         .rect
 }
 
-fn local(app: &App, label: &str) -> Rect {
+pub(super) fn local(app: &App, label: &str) -> Rect {
     row(app, &ClientEndpointId::Local, label)
 }
 
-fn mouse(app: &mut App, kind: MouseEventKind, (col, row): (u16, u16)) {
+pub(super) fn mouse(app: &mut App, kind: MouseEventKind, (col, row): (u16, u16)) {
     app.on_mouse(input::MouseInput {
         kind,
         col,
@@ -66,12 +69,12 @@ fn mouse(app: &mut App, kind: MouseEventKind, (col, row): (u16, u16)) {
     });
 }
 
-fn grab(app: &mut App, rect: Rect, to: (u16, u16)) {
+pub(super) fn grab(app: &mut App, rect: Rect, to: (u16, u16)) {
     mouse(app, MouseEventKind::Down(MouseButton::Left), (3, rect.y));
     mouse(app, MouseEventKind::Drag(MouseButton::Left), to);
 }
 
-fn release(app: &mut App, at: (u16, u16)) {
+pub(super) fn release(app: &mut App, at: (u16, u16)) {
     mouse(app, MouseEventKind::Up(MouseButton::Left), at);
 }
 
@@ -98,8 +101,12 @@ fn sidebar(app: &mut App) -> Vec<String> {
 
 /// Answer the layout write a release asked for on an empty document, take the
 /// result over like the client does, and return the stored order.
-async fn commit(app: &mut App, rx: &mut mpsc::Receiver<crate::testcore::FakeCore>) -> Value {
-    let mut core = rx.recv().await.unwrap();
+pub(super) async fn commit(
+    app: &mut App,
+    rx: &mut mpsc::Receiver<crate::testcore::FakeCore>,
+) -> Value {
+    let core = tokio::time::timeout(DEADLINE, rx.recv()).await;
+    let mut core = core.expect("a layout write").unwrap();
     let server = tokio::spawn(async move {
         core.read_hello().await;
         core.answer_hello(true, &["doc.get", "doc.set"], &[]).await;
@@ -352,21 +359,30 @@ async fn the_end_is_under_a_workspaces_tab_rows_and_a_folded_rail_never_drags() 
     grab(&mut app, docs, (3, under - 1));
     assert_eq!(drop_row(&app), Some(under));
 
-    let mut app = three();
-    app.shell_state.sidebar_collapsed = true;
-    draw_to(&mut app, 100, H);
-    let (one, three) = (local(&app, "one"), local(&app, "three"));
-    mouse(
-        &mut app,
-        MouseEventKind::Down(MouseButton::Left),
-        (0, three.y),
-    );
-    mouse(
-        &mut app,
-        MouseEventKind::Drag(MouseButton::Left),
-        (0, one.y),
-    );
-    assert!(app.workspace_press.is_some() && app.chrome_drag.is_none());
+    for mode in [
+        SidebarCollapsedModeConfig::Compact,
+        SidebarCollapsedModeConfig::Rail,
+    ] {
+        let mut app = three();
+        app.shell.sidebar_collapsed_mode = mode;
+        app.shell_state.sidebar_collapsed = true;
+        draw_to(&mut app, 100, H);
+        // Of the two, only the rail has a scrollable list.
+        let rail = !app.hit_map.workspace_body.is_empty();
+        assert_eq!(rail, mode == SidebarCollapsedModeConfig::Rail);
+        let (one, three) = (local(&app, "one"), local(&app, "three"));
+        mouse(
+            &mut app,
+            MouseEventKind::Down(MouseButton::Left),
+            (0, three.y),
+        );
+        mouse(
+            &mut app,
+            MouseEventKind::Drag(MouseButton::Left),
+            (0, one.y),
+        );
+        assert!(app.workspace_press.is_some() && app.chrome_drag.is_none());
+    }
 }
 
 #[tokio::test]
@@ -419,12 +435,25 @@ async fn assert_dropped(app: &mut App, rx: &mut mpsc::Receiver<crate::testcore::
 
 #[tokio::test]
 async fn an_overlay_opened_during_a_drag_ends_it() {
-    let overlays: [Overlay; 3] = [
+    let overlays: [Overlay; 4] = [
         (popup, |app| app.popup = None),
         (file_preview, |app| app.file_preview = None),
         (
             |app| app.on_action(A::RenameTab, 100),
             |app| app.dialog = None,
+        ),
+        // A popup still starting takes the mouse too, and may never open.
+        (
+            |app| {
+                app.popup_pending = Some(PopupPending {
+                    width: None,
+                    height: None,
+                    persistent: false,
+                    owner: String::new(),
+                    command: String::new(),
+                })
+            },
+            |app| app.popup_pending = None,
         ),
     ];
     for (open, close) in overlays {
@@ -437,6 +466,33 @@ async fn an_overlay_opened_during_a_drag_ends_it() {
         turn(&mut app);
         close(&mut app);
         turn(&mut app);
+        assert_dropped(&mut app, &mut rx).await;
+    }
+}
+
+#[tokio::test]
+async fn a_lost_focus_a_resize_and_a_folded_sidebar_end_the_drag() {
+    let events: [fn(&mut App); 3] = [
+        |app| {
+            app.on_input(input::UiEvent::Focus(false), 100);
+        },
+        |app| {
+            let resize = input::UiEvent::Resize {
+                cols: 100,
+                rows: H - 1,
+            };
+            app.on_input(resize, 100);
+        },
+        |app| {
+            app.on_action(A::ToggleSidebar, 100);
+            app.on_action(A::ToggleSidebar, 100);
+        },
+    ];
+    for event in events {
+        let (mut app, mut rx, one, three) = watched();
+        grab(&mut app, three, (3, one.y - 1));
+        assert!(drop_row(&app).is_some());
+        event(&mut app);
         assert_dropped(&mut app, &mut rx).await;
     }
 }

@@ -197,6 +197,8 @@ impl App {
             self.navigator.is_some(),
             self.update_modal.is_some(),
             self.settings.is_some(),
+            // It takes the mouse before its popup is there.
+            self.popup_pending.is_some(),
         ];
         open.iter()
             .rev()

@@ -27,6 +27,15 @@ and failed lookups that do not confirm absence are kept. A confirmed write is
 retained over older watcher publications and fenced to the core ID.
 Shared focus follows subsequent document publications without echo writes.
 
+A workspace move is reapplied the same way. Its workspaces, its target and the
+ones the client knows are first resolved through the adoption agreements of the
+document just read, and a promoted folder workspace stays listed under both
+ids. Ids the client does not know keep their places: no stored fact tells a
+closed workspace from one another client has just placed. Ids are therefore
+never removed from `spaces`. A list grows by one id for each workspace that was
+open during some move on its machine and one for each promotion, with no upper
+bound; ids without a workspace are ignored for display.
+
 **External focus requests (hc-tui only).** A program in the session can move
 focus by writing a `schema: 1` request with a new, non-empty string `id` to the
 connected core's `hc-tui-focus` document (`doc.set`). `hc-tui` watches that

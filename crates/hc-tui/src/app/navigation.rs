@@ -18,6 +18,7 @@ impl App {
             A::ToggleLock => self.toggle_keyboard_lock(),
             A::Settings => self.open_settings_overlay(),
             A::ToggleSidebar => {
+                self.end_presses();
                 self.shell_state.sidebar_collapsed = !self.shell_state.sidebar_collapsed;
                 self.sidebar_collapsed_manual = true;
                 self.sizing.authorize_local_geometry();

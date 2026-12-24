@@ -8,6 +8,7 @@ use crate::chrome::workspace::WorkspaceEntry;
 use crate::operations::{Action, SpaceMove};
 use ratatui::layout::Rect;
 use std::collections::HashSet;
+use std::ops::Range;
 
 /// Where a dragged workspace lands: in front of block `index` of
 /// `workspace_blocks`, or at the end when there is no such block. `row` is
@@ -57,20 +58,15 @@ impl App {
             machine: self.workspace_machine_in(Some(&press.endpoint_id), &press.workspace_id),
             moved: blocks[from].clone(),
             before: blocks.get(drop.index).cloned().unwrap_or_default(),
-            known: snapshot
-                .workspaces
-                .iter()
-                .map(|workspace| workspace.workspace_id.clone())
-                .collect(),
+            known: blocks,
         });
         self.submit_action(action);
         true
     }
 
     /// The slot nearest to the pointer's row, in the section of the pressed
-    /// workspace's own machine. `None` over another machine and outside the
-    /// list, beside the sidebar, and for a worktree row, which only moves with
-    /// its checkout.
+    /// workspace's own machine. `None` outside that section, beside the
+    /// sidebar, and for a worktree row, which only moves with its checkout.
     fn workspace_drop_at(
         &self,
         press: &WorkspacePress,
@@ -80,12 +76,7 @@ impl App {
         if self.shell_state.sidebar_collapsed
             || body.is_empty()
             || !(body.x..body.right()).contains(&column)
-            || pointer.saturating_add(1) < body.y
-            || pointer >= body.bottom()
-            || self
-                .sidebar_rows()
-                .filter(|(_, endpoint)| *endpoint != &press.endpoint_id)
-                .any(|(rect, _)| (rect.y..rect.bottom()).contains(&pointer))
+            || !self.machine_section(&press.endpoint_id).contains(&pointer)
         {
             return None;
         }
@@ -133,10 +124,28 @@ impl App {
             .map(|(_, drop)| drop)
     }
 
+    /// The rows that belong to `endpoint`: from its heading down to the next
+    /// one or the end of the list area. Without a heading in view, scrolled
+    /// off or never drawn, they start at the row over the list.
+    fn machine_section(&self, endpoint: &ClientEndpointId) -> Range<u16> {
+        let body = self.hit_map.workspace_body;
+        let machines = &self.hit_map.machines;
+        let heading = machines
+            .iter()
+            .find(|hit| &hit.endpoint_id == endpoint)
+            .map(|hit| hit.rect.y);
+        let end = machines
+            .iter()
+            .map(|hit| hit.rect.y)
+            .filter(|y| heading.is_none_or(|own| *y > own))
+            .fold(body.bottom(), u16::min);
+        heading.unwrap_or(body.y.saturating_sub(1))..end
+    }
+
     /// The slot under the last visible row of `endpoint`, with the row its
     /// distance to the pointer is measured from: where the slot in front of a
-    /// next workspace would be. It is drawn in the blank line below if there
-    /// is one before the next machine or the end of the list area.
+    /// next workspace would be, or the section's last row if that is nearer.
+    /// It is drawn in the blank line below if the section has one.
     fn slot_under(
         &self,
         endpoint: &ClientEndpointId,
@@ -147,18 +156,14 @@ impl App {
             .filter(|(_, id)| *id == endpoint)
             .map(|(rect, _)| rect.bottom())
             .max()?;
-        let limit = self
-            .sidebar_rows()
-            .map(|(rect, _)| rect.y)
-            .filter(|y| *y >= bottom)
-            .fold(self.hit_map.workspace_body.bottom(), u16::min);
+        let last = self.machine_section(endpoint).end.saturating_sub(1);
         let gap = if self.shell.compact_sidebar {
             0
         } else {
             self.shell.spaces.row_gap
         };
-        let next = bottom.saturating_add(gap).saturating_sub(1);
-        let row = next.max(bottom).min(limit.saturating_sub(1));
+        let next = bottom.saturating_add(gap).saturating_sub(1).min(last);
+        let row = next.max(bottom).min(last);
         Some((next, WorkspaceDrop { index, row }))
     }
 

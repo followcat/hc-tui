@@ -12,8 +12,8 @@ pub struct SpaceMove {
     pub moved: Vec<String>,
     /// Everything it lands in front of; empty for the end of the list.
     pub before: Vec<String>,
-    /// The machine's workspaces in their current order.
-    pub known: Vec<String>,
+    /// The machine's workspaces in sidebar order, a repository's together.
+    pub known: Vec<Vec<String>>,
 }
 
 impl SpaceMove {
@@ -23,29 +23,23 @@ impl SpaceMove {
             .spaces
             .remove(machine.unwrap_or_default())
             .unwrap_or_default();
-        // An unknown workspace may be one another client has just created; its
-        // stored tabs tell it from a closed one.
-        order.retain(|id| {
-            let tabs = format!("{}/", tab_key(machine, id));
-            self.known.contains(id)
-                || document
-                    .tabs
-                    .iter()
-                    .any(|(key, tab)| key.starts_with(&tabs) && tab.root.is_some())
-        });
-        for id in &self.known {
-            if !order.contains(id) {
-                order.push(id.clone());
-            }
+        // An id that is not known here stays: another client may have just
+        // placed a new workspace, and nothing tells it from a closed one.
+        for block in &self.known {
+            // A repository stands where its first listed checkout does, as in
+            // the sidebar.
+            let block = with_adopted(document, machine, block);
+            let first = order.iter().position(|id| block.contains(id));
+            order.retain(|id| !block.contains(id));
+            let at = first.unwrap_or(order.len());
+            order.splice(at..at, block);
         }
-        let moved = with_adopted(document, machine, &self.moved)
-            .into_iter()
-            .filter(|id| order.contains(id))
-            .collect::<Vec<_>>();
+        let moved = with_adopted(document, machine, &self.moved);
+        let before = with_adopted(document, machine, &self.before);
         order.retain(|id| !moved.contains(id));
         let at = order
             .iter()
-            .position(|id| self.before.contains(id))
+            .position(|id| before.contains(id))
             .unwrap_or(order.len());
         order.splice(at..at, moved);
         document
@@ -54,8 +48,8 @@ impl SpaceMove {
     }
 }
 
-/// A folder workspace that got its stable identity since the drag began is
-/// listed under both ids; they move together.
+/// `ids`, each followed by the stable identity `document` gives it. A folder
+/// workspace is listed under both: its terminals may still carry either one.
 fn with_adopted(document: &Document, machine: Option<&str>, ids: &[String]) -> Vec<String> {
     let mut all = Vec::new();
     for id in ids {
