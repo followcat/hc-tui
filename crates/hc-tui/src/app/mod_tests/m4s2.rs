@@ -53,12 +53,23 @@ pub(super) fn stamp_activity(term: &mut hc_proto::terminal::Terminal, records: s
 
 /// Republish `address` at `word`/`turn` and reconcile — one watcher cycle.
 pub(super) fn publish_word(app: &mut App, address: &str, word: &str, turn: u64) {
+    let status = crate::sidebar::fixture::status(word);
+    publish_status(app, address, Some(status), turn);
+}
+
+/// The same for a whole status; `None` is a pane back at its shell.
+pub(super) fn publish_status(
+    app: &mut App,
+    address: &str,
+    status: Option<hc_proto::terminal::Status>,
+    turn: u64,
+) {
     let mut terms: Vec<_> = app.view.inventory.terminals().values().cloned().collect();
     let term = terms
         .iter_mut()
         .find(|t| t.address == address)
         .expect("test pane");
-    term.status = Some(crate::sidebar::fixture::status(word));
+    term.status = status;
     term.turn = turn;
     stamp_activity(
         term,

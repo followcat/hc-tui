@@ -47,6 +47,13 @@ impl App {
         }
     }
 
+    /// `blocked` over signing in. Some agents (Antigravity CLI) report it
+    /// first thing on every start, while they check a saved sign-in, and
+    /// take it back by themselves; as a first status it asks for nobody.
+    fn is_sign_in(status: &hc_proto::terminal::Status) -> bool {
+        status.state == "blocked" && status.kind.as_deref() == Some("auth")
+    }
+
     /// Diff every agent pane's effective status word against the last
     /// reconcile. Sub-agent terminals report to their parent and never
     /// alert. The word diff is the dedup — exactly one alert per change —
@@ -124,7 +131,7 @@ impl App {
             if term.parent.as_ref().is_some_and(|p| !p.is_empty()) {
                 continue; // sub-agents report to their parent, not the person
             }
-            let word = crate::project::effective_status(term).map(|s| s.state.clone());
+            let status = crate::project::effective_status(term);
             let state = self
                 .notifications
                 .panes
@@ -141,11 +148,15 @@ impl App {
             }
             let prev = state.word.take();
             let prev_turn = state.turn;
-            state.word = word.clone();
             state.turn = term.turn;
             // `turn` only climbs on working exits; a compressed gap bumps it
             // while the word sits still. A shrink means a fresh core — reseed.
             let turn_bump = term.turn > prev_turn;
+            // Until an agent reports past its startup sign-in check it has
+            // said nothing: the next word is still its first.
+            let starting = prev.is_none() && !turn_bump && status.is_some_and(Self::is_sign_in);
+            let word = status.filter(|_| !starting).map(|s| s.state.clone());
+            state.word = word.clone();
             if prev == word && !turn_bump {
                 continue;
             }
