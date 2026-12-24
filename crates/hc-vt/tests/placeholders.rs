@@ -194,3 +194,20 @@ fn a_partly_covered_upscaled_image_keeps_its_last_source_pixel() {
         [((0, 0, 1, 1), (0, 0, 1, 1)), ((3, 0, 1, 1), (1, 0, 1, 1)),]
     );
 }
+
+#[test]
+fn only_the_next_image_row_directly_below_joins_a_rectangle() {
+    let mut vt = vt_with(40, 60, "i=7,c=4,r=3");
+    // The same image row twice, then its successor, a gap, and the last row.
+    print(&mut vt, (1, 1), 0..1, 4);
+    print(&mut vt, (2, 1), 0..2, 4);
+    print(&mut vt, (5, 1), 2..3, 4);
+    assert_eq!(
+        shown(&vt),
+        [
+            ((0, 0, 4, 1), (0, 0, 40, 20)),
+            ((0, 1, 4, 2), (0, 0, 40, 40)),
+            ((0, 4, 4, 1), (0, 40, 40, 20)),
+        ]
+    );
+}

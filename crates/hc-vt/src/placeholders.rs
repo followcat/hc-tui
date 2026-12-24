@@ -6,6 +6,7 @@
 //! the picture. This module turns those cells into ordinary placements, so
 //! the host terminal does not need placeholder support of its own.
 
+use std::collections::HashMap;
 use std::mem;
 
 use crate::Error;
@@ -75,15 +76,16 @@ impl Run {
                 .is_none_or(|high| high == self.image_id >> 24)
     }
 
-    /// Whether `below` is the next image row right under this run.
-    fn stacks(&self, below: &Run) -> bool {
-        self.image_id == below.image_id
-            && self.placement_id == below.placement_id
-            && self.x == below.x
-            && self.cols == below.cols
-            && self.image_col == below.image_col
-            && self.y + self.rows == below.y
-            && self.image_row + self.rows == below.image_row
+    /// What a run shares with the one it stacks on in the row above. No two
+    /// runs of one row have the same key, because their `x` differs.
+    fn column_key(&self) -> (u32, u32, u32, u32, u32) {
+        (
+            self.image_id,
+            self.placement_id,
+            self.x,
+            self.cols,
+            self.image_col,
+        )
     }
 }
 
@@ -93,17 +95,19 @@ impl Vt {
         &self,
         virtuals: &[VirtualPlacement],
     ) -> Result<Vec<KittyPlacement>, Error> {
+        // No placement id in the cell (0) means any placement of the image:
+        // the one with the lowest id.
+        let mut targets: HashMap<(u32, u32), &VirtualPlacement> = HashMap::new();
+        for v in virtuals {
+            targets.entry((v.image_id, v.placement_id)).or_insert(v);
+            let any = targets.entry((v.image_id, 0)).or_insert(v);
+            if v.placement_id < any.placement_id {
+                *any = v;
+            }
+        }
         let mut out = Vec::new();
         for run in self.placeholder_runs()? {
-            // No placement id in the cell means any placement of the image.
-            let Some(target) = virtuals
-                .iter()
-                .filter(|v| {
-                    v.image_id == run.image_id
-                        && (run.placement_id == 0 || v.placement_id == run.placement_id)
-                })
-                .min_by_key(|v| v.placement_id)
-            else {
+            let Some(target) = targets.get(&(run.image_id, run.placement_id)) else {
                 continue;
             };
             if let Some(image) = self.kitty_image_info(run.image_id)
@@ -118,9 +122,12 @@ impl Vt {
     fn placeholder_runs(&self) -> Result<Vec<Run>, Error> {
         let (cols, rows) = self.size()?;
         let mut runs: Vec<Run> = Vec::new();
+        // Where the runs that reach the row above are in `runs`.
+        let mut above: HashMap<_, usize> = HashMap::new();
         for y in 0..u32::from(rows) {
             let mut cell = self.viewport_ref(y)?;
             if !row_has_placeholder(&cell)? {
+                above.clear();
                 continue;
             }
             let mut row_runs: Vec<Run> = Vec::new();
@@ -139,12 +146,22 @@ impl Vt {
             }
             // Whole rectangles, not strips: fewer host placements and no
             // seams between rows.
+            let mut current = HashMap::with_capacity(row_runs.len());
             for run in row_runs {
-                match runs.iter_mut().find(|above| above.stacks(&run)) {
-                    Some(above) => above.rows += 1,
-                    None => runs.push(run),
-                }
+                let key = run.column_key();
+                let at = match above.get(&key) {
+                    Some(&at) if runs[at].image_row + runs[at].rows == run.image_row => {
+                        runs[at].rows += 1;
+                        at
+                    }
+                    _ => {
+                        runs.push(run);
+                        runs.len() - 1
+                    }
+                };
+                current.insert(key, at);
             }
+            above = current;
         }
         Ok(runs)
     }
