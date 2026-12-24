@@ -35,6 +35,16 @@ pub enum Error {
     },
 }
 
+pub(crate) fn check_core_pin_drifted(pin: Option<&crate::endpoint::CorePin>) -> Result<(), Error> {
+    let Some(pin) = pin else { return Ok(()) };
+    pin.check_drifted().map_err(|err| match err {
+        crate::endpoint::CorePinError::EmptyId => Error::Shape("hello core.id is empty".into()),
+        crate::endpoint::CorePinError::Mismatch { expected, actual } => {
+            Error::CoreMismatch { expected, actual }
+        }
+    })
+}
+
 pub(crate) fn verify_core_pin(
     pin: Option<&crate::endpoint::CorePin>,
     core_id: &str,

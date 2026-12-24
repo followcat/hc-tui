@@ -23,6 +23,9 @@ impl App {
     /// Create a workspace when the connected core has none and no known
     /// machine does either. Runs after every publish and action result.
     pub(super) fn ensure_default_workspace(&mut self) {
+        if self.sync_core_drift() {
+            return;
+        }
         let online =
             matches!(self.view.link, Link::Online) && matches!(self.view.rpc, Link::Online);
         let creating = self.pending_actions > 0 || self.sizing.awaits_creation();

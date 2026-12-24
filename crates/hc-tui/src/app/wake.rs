@@ -208,6 +208,7 @@ impl App {
         pane_open: &mut bool,
         consecutive_mouse_turns: &mut u8,
     ) -> InputBatch {
+        self.sync_core_drift();
         let batchable = is_batchable_mouse(&first);
         let focused_before = self.focused.clone();
         let start = Instant::now();

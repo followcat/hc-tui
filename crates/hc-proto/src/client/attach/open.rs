@@ -26,6 +26,10 @@ impl Attach {
         params: &AttachParams,
     ) -> Result<Attach, AttachError> {
         let conn = Conn::connect(endpoint, ssh_program, &Default::default()).await?;
+        if let Err(err) = crate::client::check_core_pin_drifted(endpoint.core_pin()) {
+            conn.died(None, true);
+            return Err(AttachError::Open(err));
+        }
         match conn.attach(params).await {
             Err(err) => Err(conn.diagnose(err).await),
             ok => ok,

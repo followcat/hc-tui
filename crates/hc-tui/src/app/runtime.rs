@@ -171,6 +171,7 @@ impl App {
             .map(|s| (s.width, s.height))
             .unwrap_or(self.area);
         self.on_view();
+        self.sync_core_drift();
         self.sched.mark_dirty(Instant::now());
         let mut replies_open = true;
         let mut seen_open = true;
@@ -205,6 +206,17 @@ impl App {
             let mut kind = WakeKind::None;
             tokio::select! {
                 biased;
+                drift = Self::core_drift_event(&mut self.core_drift_rx) => {
+                    match drift {
+                        Some(drift) => {
+                            self.on_core_drift(drift);
+                            kind = WakeKind::View;
+                        }
+                        None => {
+                            self.core_drift_rx = None;
+                        }
+                    }
+                },
                 ev = wake::recv_event(&mut pending_event, events) => match ev {
                     Some(ev) => {
                         let batch = self.drain_input_batch(
@@ -241,17 +253,6 @@ impl App {
                 report = Self::core_start_report(&mut self.core_start) => {
                     self.on_core_start(report);
                     kind = WakeKind::View;
-                },
-                drift = Self::core_drift_event(&mut self.core_drift_rx) => {
-                    match drift {
-                        Some(drift) => {
-                            self.on_core_drift(drift);
-                            kind = WakeKind::View;
-                        }
-                        None => {
-                            self.core_drift_rx = None;
-                        }
-                    }
                 },
                 report = Self::update_check_report(&mut self.update_check) => {
                     self.on_update_check(report);

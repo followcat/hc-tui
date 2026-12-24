@@ -90,6 +90,7 @@ impl Subscription {
         params: &SubscribeParams,
         stats: &std::sync::Arc<crate::stats::ConnStats>,
     ) -> Result<Subscription, SubscribeError> {
+        crate::client::check_core_pin_drifted(endpoint.core_pin()).map_err(SubscribeError::Open)?;
         let conn = tokio::time::timeout(CONNECT_TIMEOUT, transport::connect(endpoint, ssh_program))
             .await
             .map_err(|_| SubscribeError::Open(crate::client::Error::Timeout("connect")))?

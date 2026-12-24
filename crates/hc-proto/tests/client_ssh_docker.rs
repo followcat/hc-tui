@@ -10,9 +10,10 @@ use common::fakecore;
 use common::scratch::TestDir;
 use common::subscribe;
 use hc_proto::client::{
-    Attach, AttachConn, AttachError, Client, Error as ClientError, Output, shared_rpc_counted,
+    Attach, AttachConn, AttachError, Client, ConnectParts, Error as ClientError, Output,
+    shared_rpc_counted, shared_rpc_with_pin,
 };
-use hc_proto::endpoint::{self, CoreDrift, Endpoint};
+use hc_proto::endpoint::{self, CoreDrift, CorePin, Endpoint};
 use hc_proto::events::ServerNotification;
 use hc_proto::frame::Frame;
 use hc_proto::stats::ConnStats;
@@ -549,14 +550,13 @@ async fn subscription_connect_counted_pins_core_id_and_blocks_events_subscribe_o
 
 #[tokio::test]
 async fn shared_rpc_and_dedicated_and_shared_attach_enforce_core_pin() {
-    let ep = sd_endpoint("ssh+docker://host-a/dev-box", "work");
+    // 1. shared_rpc pins core-A, drops, reconnects to core-A, then rejects core-B
+    //    on its own isolated endpoint.
+    let ep_rpc = sd_endpoint("ssh+docker://host-a/dev-box", "work");
     let rpc_stats = Arc::new(ConnStats::default());
-    let attach_stats = Arc::new(ConnStats::default());
-
-    // 1. shared_rpc pins core-A, drops, reconnects to core-A, then rejects core-B.
     std::fs::write(fixtures().join("shared_rpc.mode"), "a_drop").unwrap();
     let rpc = shared_rpc_counted(
-        ep.clone(),
+        ep_rpc.clone(),
         Some(script("shared-rpc-switch").into_os_string()),
         Arc::clone(&rpc_stats),
     );
@@ -577,53 +577,7 @@ async fn shared_rpc_and_dedicated_and_shared_attach_enforce_core_pin() {
     assert_eq!(rpc_stats.snapshot().connects, 2);
     timeout(c2.closed()).await;
 
-    // 2. Dedicated Attach::connect on same endpoint succeeds with core-A,
-    //    and rejects core-B before terminal.attach.
-    let dedicated = timeout(Attach::connect(
-        &ep,
-        Some(script("attach-core-a").as_os_str()),
-        &observer(),
-    ))
-    .await
-    .unwrap();
-    let out = timeout(dedicated.recv()).await.unwrap();
-    assert!(matches!(out, Output::Data(ref b) if b == b"hello-pane"));
-    drop(dedicated);
-
-    // 3. Shared AttachConn on same endpoint succeeds with core-A, drops,
-    //    reconnects with core-A, then rejects core-B before terminal.attach.
-    std::fs::write(fixtures().join("shared_attach.mode"), "a_drop").unwrap();
-    let shared_attach = AttachConn::with_stats(
-        ep.clone(),
-        Some(script("shared-attach-switch").into_os_string()),
-        Arc::clone(&attach_stats),
-    );
-    let a1 = timeout(shared_attach.attach(&params())).await.unwrap();
-    let out1 = timeout(a1.recv()).await.unwrap();
-    assert!(matches!(out1, Output::Data(ref b) if b == b"hello-pane"));
-    assert_eq!(attach_stats.snapshot().connects, 1);
-    // Signal the scripted peer to drop the transport, then wait for death.
-    timeout(a1.send_input(b"drop")).await.unwrap();
-    while !matches!(
-        timeout(a1.recv()).await,
-        Some(Output::Failed(_) | Output::Closed(_)) | None
-    ) {}
-    drop(a1);
-
-    // Reconnect shared AttachConn with same core-A.
-    std::fs::write(fixtures().join("shared_attach.mode"), "a_drop").unwrap();
-    let a2 = timeout(shared_attach.attach(&params())).await.unwrap();
-    let out2 = timeout(a2.recv()).await.unwrap();
-    assert!(matches!(out2, Output::Data(ref b) if b == b"hello-pane"));
-    assert_eq!(attach_stats.snapshot().connects, 2);
-    timeout(a2.send_input(b"drop")).await.unwrap();
-    while !matches!(
-        timeout(a2.recv()).await,
-        Some(Output::Failed(_) | Output::Closed(_)) | None
-    ) {}
-    drop(a2);
-
-    // Now switch shared_rpc to core-B -> CoreMismatch, 0 post-hello bytes.
+    // Switch shared_rpc to core-B -> CoreMismatch, 0 post-hello bytes.
     std::fs::write(fixtures().join("shared_rpc.mode"), "b").unwrap();
     let err = timeout(rpc()).await.unwrap_err();
     assert!(matches!(
@@ -640,9 +594,22 @@ async fn shared_rpc_and_dedicated_and_shared_attach_enforce_core_pin() {
             .is_empty()
     );
 
-    // Dedicated Attach::connect against core-B -> Open(CoreMismatch), 0 post-hello bytes.
+    // 2. Dedicated Attach::connect on its own isolated endpoint pins core-A and
+    //    rejects core-B at hello before terminal.attach.
+    let ep_ded = sd_endpoint("ssh+docker://host-a/dev-box", "work");
+    let dedicated = timeout(Attach::connect(
+        &ep_ded,
+        Some(script("attach-core-a").as_os_str()),
+        &observer(),
+    ))
+    .await
+    .unwrap();
+    let out = timeout(dedicated.recv()).await.unwrap();
+    assert!(matches!(out, Output::Data(ref b) if b == b"hello-pane"));
+    drop(dedicated);
+
     let err = timeout(Attach::connect(
-        &ep,
+        &ep_ded,
         Some(script("attach-core-b-probe").as_os_str()),
         &observer(),
     ))
@@ -661,7 +628,39 @@ async fn shared_rpc_and_dedicated_and_shared_attach_enforce_core_pin() {
             .is_empty()
     );
 
-    // Shared AttachConn against core-B -> Open(CoreMismatch), 0 post-hello bytes, stats unchanged.
+    // 3. Shared AttachConn on its own isolated endpoint pins core-A, drops,
+    //    reconnects with core-A, then rejects core-B at hello before terminal.attach.
+    let ep_shared = sd_endpoint("ssh+docker://host-a/dev-box", "work");
+    let attach_stats = Arc::new(ConnStats::default());
+    std::fs::write(fixtures().join("shared_attach.mode"), "a_drop").unwrap();
+    let shared_attach = AttachConn::with_stats(
+        ep_shared.clone(),
+        Some(script("shared-attach-switch").into_os_string()),
+        Arc::clone(&attach_stats),
+    );
+    let a1 = timeout(shared_attach.attach(&params())).await.unwrap();
+    let out1 = timeout(a1.recv()).await.unwrap();
+    assert!(matches!(out1, Output::Data(ref b) if b == b"hello-pane"));
+    assert_eq!(attach_stats.snapshot().connects, 1);
+    timeout(a1.send_input(b"drop")).await.unwrap();
+    while !matches!(
+        timeout(a1.recv()).await,
+        Some(Output::Failed(_) | Output::Closed(_)) | None
+    ) {}
+    drop(a1);
+
+    std::fs::write(fixtures().join("shared_attach.mode"), "a_drop").unwrap();
+    let a2 = timeout(shared_attach.attach(&params())).await.unwrap();
+    let out2 = timeout(a2.recv()).await.unwrap();
+    assert!(matches!(out2, Output::Data(ref b) if b == b"hello-pane"));
+    assert_eq!(attach_stats.snapshot().connects, 2);
+    timeout(a2.send_input(b"drop")).await.unwrap();
+    while !matches!(
+        timeout(a2.recv()).await,
+        Some(Output::Failed(_) | Output::Closed(_)) | None
+    ) {}
+    drop(a2);
+
     std::fs::write(fixtures().join("shared_attach.mode"), "b").unwrap();
     let err = timeout(shared_attach.attach(&params())).await.unwrap_err();
     assert!(matches!(
@@ -677,6 +676,358 @@ async fn shared_rpc_and_dedicated_and_shared_attach_enforce_core_pin() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn post_latch_pre_spawn_admission_spawns_zero_children_across_all_entrypoints() {
+    let dir = TestDir::new("hct-drift-prespawn");
+    let spawned = dir.join("spawned");
+    let sentinel = dir.join("sentinel");
+    write_script(
+        &sentinel,
+        &format!("echo spawned >> '{}'\nexit 1", spawned.display()),
+    );
+
+    let ep = sd_endpoint("ssh+docker://host-a/dev-box", "default");
+    let pin = ep.core_pin().unwrap();
+    assert_eq!(pin.verify("core-A"), Ok(()));
+    assert!(pin.verify("core-B").is_err());
+
+    let stats = Arc::new(ConnStats::default());
+    let assert_client_mismatch = |err: ClientError| match err {
+        ClientError::CoreMismatch { expected, actual } => {
+            assert_eq!(expected, "core-A");
+            assert_eq!(actual, "core-B");
+        }
+        other => panic!("expected CoreMismatch, got {other:?}"),
+    };
+
+    // 1. Client::connect_counted
+    assert_client_mismatch(
+        timeout(Client::connect_counted(
+            &ep,
+            Some(sentinel.as_os_str()),
+            &stats,
+        ))
+        .await
+        .unwrap_err(),
+    );
+
+    // 2. Subscription::connect_counted
+    match timeout(Subscription::connect_counted(
+        &ep,
+        Some(sentinel.as_os_str()),
+        &hc_proto::events::SubscribeParams::default(),
+        &stats,
+    ))
+    .await
+    .unwrap_err()
+    {
+        SubscribeError::Open(e) => assert_client_mismatch(e),
+        other => panic!("expected Open(CoreMismatch), got {other:?}"),
+    }
+
+    // 3. shared_rpc_counted
+    let rpc = shared_rpc_counted(
+        ep.clone(),
+        Some(sentinel.clone().into_os_string()),
+        Arc::clone(&stats),
+    );
+    assert_client_mismatch(timeout(rpc()).await.unwrap_err());
+
+    // 4. Dedicated Attach::connect
+    match timeout(Attach::connect(
+        &ep,
+        Some(sentinel.as_os_str()),
+        &observer(),
+    ))
+    .await
+    .unwrap_err()
+    {
+        AttachError::Open(e) => assert_client_mismatch(e),
+        other => panic!("expected Open(CoreMismatch), got {other:?}"),
+    }
+
+    // 5. Shared AttachConn
+    let attach_conn = AttachConn::with_stats(
+        ep.clone(),
+        Some(sentinel.into_os_string()),
+        Arc::clone(&stats),
+    );
+    match timeout(attach_conn.attach(&params())).await.unwrap_err() {
+        AttachError::Open(e) => assert_client_mismatch(e),
+        other => panic!("expected Open(CoreMismatch), got {other:?}"),
+    }
+
+    assert!(
+        !spawned.exists(),
+        "no transport child may be spawned after CoreDrift latches"
+    );
+    assert_eq!(stats.snapshot().connects, 0);
+}
+
+#[tokio::test]
+async fn inflight_open_fails_closed_at_hello_with_zero_post_hello_bytes_when_drift_latches() {
+    let dir = TestDir::new("hct-drift-inflight");
+    let ready = dir.join("ready");
+    let go = dir.join("go");
+    let post_hello = dir.join("post_hello");
+    let gate_script = dir.join("gate-core-a");
+    let hello_a_full = hello_reply("core-A", "box-a", true, 1, FULL_METHODS);
+    write_script(
+        &gate_script,
+        &format!(
+            "IFS= read -r _hello\n\
+             : > '{ready}'\n\
+             while [ ! -f '{go}' ]; do sleep 0.01; done\n\
+             printf '%s\\n' '{hello_a_full}'\n\
+             cat > '{post_hello}'",
+            ready = ready.display(),
+            go = go.display(),
+            post_hello = post_hello.display(),
+        ),
+    );
+
+    let ep = sd_endpoint("ssh+docker://host-a/dev-box", "default");
+    assert_eq!(ep.core_pin().unwrap().verify("core-A"), Ok(()));
+    let stats = Arc::new(ConnStats::default());
+
+    let ep_task = ep.clone();
+    let stats_task = Arc::clone(&stats);
+    let script_os = gate_script.into_os_string();
+    let handle = tokio::spawn(async move {
+        Client::connect_counted(&ep_task, Some(script_os.as_os_str()), &stats_task).await
+    });
+
+    // Wait until the transport child has spawned and received hello.
+    timeout(async {
+        while !ready.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+
+    // Latch drift while the core-A open is still awaiting its hello reply.
+    assert!(ep.core_pin().unwrap().verify("core-B").is_err());
+    std::fs::write(&go, b"1").unwrap();
+
+    let err = timeout(handle).await.unwrap().unwrap_err();
+    assert!(matches!(
+        err,
+        ClientError::CoreMismatch {
+            ref expected,
+            ref actual
+        } if expected == "core-A" && actual == "core-B"
+    ));
+    assert_eq!(stats.snapshot().connects, 0);
+    let trailing = std::fs::read(&post_hello).unwrap();
+    assert!(
+        trailing.is_empty(),
+        "in-flight open failing closed at hello must send 0 post-hello bytes, got {}",
+        trailing.len()
+    );
+}
+
+#[tokio::test]
+async fn shared_rpc_and_attach_conn_cached_and_connecting_waiters_fail_closed_before_publication() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::AsyncWriteExt;
+    use tokio::sync::Notify;
+
+    // Part A: Cached Stage::Live handles in SharedRpc and AttachConn fail closed
+    // immediately on drift without spawning new transports.
+    let ep = sd_endpoint("ssh+docker://host-a/dev-box", "default");
+    let rpc_stats = Arc::new(ConnStats::default());
+    let attach_stats = Arc::new(ConnStats::default());
+    let rpc = shared_rpc_counted(
+        ep.clone(),
+        Some(script("rpc-core-a").into_os_string()),
+        Arc::clone(&rpc_stats),
+    );
+    let attach_conn = AttachConn::with_stats(
+        ep.clone(),
+        Some(script("attach-core-a").into_os_string()),
+        Arc::clone(&attach_stats),
+    );
+
+    let live_rpc = timeout(rpc()).await.unwrap();
+    let live_attach = timeout(attach_conn.attach(&params())).await.unwrap();
+    assert_eq!(rpc_stats.snapshot().connects, 1);
+    assert_eq!(attach_stats.snapshot().connects, 1);
+
+    assert!(ep.core_pin().unwrap().verify("core-B").is_err());
+
+    assert!(matches!(
+        timeout(rpc()).await.unwrap_err(),
+        ClientError::CoreMismatch {
+            ref expected,
+            ref actual
+        } if expected == "core-A" && actual == "core-B"
+    ));
+    assert!(matches!(
+        timeout(attach_conn.attach(&params())).await.unwrap_err(),
+        AttachError::Open(ClientError::CoreMismatch {
+            ref expected,
+            ref actual
+        }) if expected == "core-A" && actual == "core-B"
+    ));
+    assert_eq!(rpc_stats.snapshot().connects, 1);
+    assert_eq!(attach_stats.snapshot().connects, 1);
+    drop(live_attach);
+    drop(live_rpc);
+
+    // Part B: SharedRpc Stage::Connecting initiator + concurrent waiter fail
+    // closed without publishing Stage::Live when drift latches before publication.
+    let rpc_pin = CorePin::new();
+    assert_eq!(rpc_pin.verify("core-A"), Ok(()));
+    let rpc_opens = Arc::new(AtomicUsize::new(0));
+    let rpc_opened = Arc::new(Notify::new());
+    let rpc_release = Arc::new(Notify::new());
+    let rpc_gated = {
+        let rpc_opens = Arc::clone(&rpc_opens);
+        let rpc_opened = Arc::clone(&rpc_opened);
+        let rpc_release = Arc::clone(&rpc_release);
+        shared_rpc_with_pin(rpc_pin.clone(), move || {
+            let rpc_opens = Arc::clone(&rpc_opens);
+            let rpc_opened = Arc::clone(&rpc_opened);
+            let rpc_release = Arc::clone(&rpc_release);
+            async move {
+                rpc_opens.fetch_add(1, Ordering::SeqCst);
+                let (client_io, server_io) = tokio::io::duplex(4096);
+                let (server_read, mut server_write) = tokio::io::split(server_io);
+                let hello_a = hello_reply("core-A", "box-a", true, 1, SCRIPTED_METHODS);
+                tokio::spawn(async move {
+                    let mut r = hc_proto::codec::Reader::new(server_read);
+                    let _ = r.read_line().await;
+                    let _ = server_write
+                        .write_all(format!("{hello_a}\n").as_bytes())
+                        .await;
+                    let _ = r.read_frame().await;
+                });
+                let (cr, cw) = tokio::io::split(client_io);
+                let client = Client::open(Box::pin(cr), Box::pin(cw), None).await?;
+                rpc_opened.notify_one();
+                rpc_release.notified().await;
+                Ok(client)
+            }
+        })
+    };
+
+    let w1 = tokio::spawn({
+        let rpc_gated = Arc::clone(&rpc_gated);
+        async move { rpc_gated().await }
+    });
+    timeout(rpc_opened.notified()).await;
+    let w2 = tokio::spawn({
+        let rpc_gated = Arc::clone(&rpc_gated);
+        async move { rpc_gated().await }
+    });
+    // Let w2 enter Stage::Connecting(cell) before latching drift and releasing.
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+    assert!(rpc_pin.verify("core-B").is_err());
+    rpc_release.notify_one();
+
+    for res in [timeout(w1).await.unwrap(), timeout(w2).await.unwrap()] {
+        assert!(matches!(
+            res.unwrap_err(),
+            ClientError::CoreMismatch {
+                ref expected,
+                ref actual
+            } if expected == "core-A" && actual == "core-B"
+        ));
+    }
+    assert_eq!(rpc_opens.load(Ordering::SeqCst), 1);
+    assert!(matches!(
+        timeout(rpc_gated()).await.unwrap_err(),
+        ClientError::CoreMismatch { .. }
+    ));
+    assert_eq!(rpc_opens.load(Ordering::SeqCst), 1);
+
+    // Part C: AttachConn Stage::Connecting initiator + concurrent waiter fail
+    // closed without publishing Stage::Live when drift latches after negotiate.
+    let attach_pin = CorePin::new();
+    assert_eq!(attach_pin.verify("core-A"), Ok(()));
+    let attach_opens = Arc::new(AtomicUsize::new(0));
+    let attach_negotiated = Arc::new(Notify::new());
+    let attach_release = Arc::new(Notify::new());
+    let attach_gated = {
+        let attach_opens = Arc::clone(&attach_opens);
+        let attach_negotiated = Arc::clone(&attach_negotiated);
+        let attach_release = Arc::clone(&attach_release);
+        AttachConn::with_connector_and_pin(
+            attach_pin.clone(),
+            move || {
+                let attach_opens = Arc::clone(&attach_opens);
+                async move {
+                    attach_opens.fetch_add(1, Ordering::SeqCst);
+                    let (client_io, server_io) = tokio::io::duplex(4096);
+                    let (server_read, mut server_write) = tokio::io::split(server_io);
+                    let hello_a = hello_reply("core-A", "box-a", true, 1, SCRIPTED_METHODS);
+                    tokio::spawn(async move {
+                        let mut r = hc_proto::codec::Reader::new(server_read);
+                        let _ = r.read_line().await;
+                        let _ = server_write
+                            .write_all(format!("{hello_a}\n").as_bytes())
+                            .await;
+                        // Connection must tear down without ever issuing terminal.attach.
+                        assert!(
+                            r.read_frame().await.unwrap().is_none(),
+                            "unpublished AttachConn must never send post-hello frames"
+                        );
+                    });
+                    let (cr, cw) = tokio::io::split(client_io);
+                    Ok(ConnectParts {
+                        read: Box::pin(cr),
+                        write: Box::pin(cw),
+                        guard: None,
+                    })
+                }
+            },
+            move || {
+                let attach_negotiated = Arc::clone(&attach_negotiated);
+                let attach_release = Arc::clone(&attach_release);
+                async move {
+                    attach_negotiated.notify_one();
+                    attach_release.notified().await;
+                }
+            },
+        )
+    };
+
+    let aw1 = tokio::spawn({
+        let attach_gated = attach_gated.clone();
+        async move { attach_gated.attach(&params()).await }
+    });
+    timeout(attach_negotiated.notified()).await;
+    let aw2 = tokio::spawn({
+        let attach_gated = attach_gated.clone();
+        async move { attach_gated.attach(&params()).await }
+    });
+    for _ in 0..8 {
+        tokio::task::yield_now().await;
+    }
+    assert!(attach_pin.verify("core-B").is_err());
+    attach_release.notify_one();
+
+    for res in [timeout(aw1).await.unwrap(), timeout(aw2).await.unwrap()] {
+        assert!(matches!(
+            res.unwrap_err(),
+            AttachError::Open(ClientError::CoreMismatch {
+                ref expected,
+                ref actual
+            }) if expected == "core-A" && actual == "core-B"
+        ));
+    }
+    assert_eq!(attach_opens.load(Ordering::SeqCst), 1);
+    assert_eq!(attach_gated.channel_map_len(), 0);
+    assert_eq!(attach_gated.attach_call_count(), 0);
+    assert!(matches!(
+        timeout(attach_gated.attach(&params())).await.unwrap_err(),
+        AttachError::Open(ClientError::CoreMismatch { .. })
+    ));
+    assert_eq!(attach_opens.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -916,4 +1267,348 @@ async fn distinct_cores_sharing_identical_core_id_are_not_distinguished() {
 
     timeout(c1.close()).await.unwrap();
     timeout(c2.close()).await.unwrap();
+}
+
+async fn open_in_memory_core_a() -> (Client, Subscription) {
+    use tokio::io::AsyncWriteExt;
+
+    let hello_framed = hello_reply("core-A", "box-a", true, 1, SCRIPTED_METHODS);
+    let (rpc_client_io, rpc_server_io) = tokio::io::duplex(4096);
+    let (rpc_sr, mut rpc_sw) = tokio::io::split(rpc_server_io);
+    tokio::spawn(async move {
+        let mut r = hc_proto::codec::Reader::new(rpc_sr);
+        let _ = r.read_line().await;
+        let _ = rpc_sw
+            .write_all(format!("{hello_framed}\n").as_bytes())
+            .await;
+        while let Ok(Some(_)) = r.read_frame().await {}
+    });
+    let (rpc_cr, rpc_cw) = tokio::io::split(rpc_client_io);
+    let client = Client::open(Box::pin(rpc_cr), Box::pin(rpc_cw), None)
+        .await
+        .unwrap();
+
+    let hello_plain = hello_reply("core-A", "box-a", false, 1, SCRIPTED_METHODS);
+    let sub_snap = json_line(&json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": { "seq": 1, "terminals": [common::minimal_terminal()] },
+    }));
+    let (sub_client_io, sub_server_io) = tokio::io::duplex(4096);
+    let (sub_sr, mut sub_sw) = tokio::io::split(sub_server_io);
+    tokio::spawn(async move {
+        let mut r = hc_proto::codec::Reader::new(sub_sr);
+        let _ = r.read_line().await;
+        let _ = sub_sw
+            .write_all(format!("{hello_plain}\n").as_bytes())
+            .await;
+        let _ = r.read_line().await;
+        let _ = sub_sw.write_all(format!("{sub_snap}\n").as_bytes()).await;
+        // Keep subscription stream open until client drops it.
+        let _ = r.read_line().await;
+    });
+    let (sub_cr, sub_cw) = tokio::io::split(sub_client_io);
+    let sub = Subscription::open(
+        Box::pin(sub_cr),
+        Box::pin(sub_cw),
+        None,
+        &hc_proto::events::SubscribeParams::default(),
+    )
+    .await
+    .unwrap();
+
+    (client, sub)
+}
+
+#[tokio::test]
+async fn watcher_parks_terminally_with_zero_post_drift_retries() {
+    use hc_proto::watch::SubAttempt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let pin = CorePin::new();
+    assert_eq!(pin.verify("core-A"), Ok(()));
+    let sub_opens = Arc::new(AtomicUsize::new(0));
+    let rpc_opens = Arc::new(AtomicUsize::new(0));
+
+    let rpc: hc_proto::watch::OpenRpc = {
+        let rpc_opens = Arc::clone(&rpc_opens);
+        let pin = pin.clone();
+        Arc::new(move || {
+            let rpc_opens = Arc::clone(&rpc_opens);
+            let pin = pin.clone();
+            Box::pin(async move {
+                let n = rpc_opens.fetch_add(1, Ordering::SeqCst);
+                if n == 0 {
+                    let (client, _sub) = open_in_memory_core_a().await;
+                    Ok(client)
+                } else {
+                    let _ = pin.verify("core-B");
+                    Err(ClientError::CoreMismatch {
+                        expected: "core-A".into(),
+                        actual: "core-B".into(),
+                    })
+                }
+            })
+        })
+    };
+    let sub: hc_proto::watch::OpenSub = {
+        let sub_opens = Arc::clone(&sub_opens);
+        let pin = pin.clone();
+        Arc::new(move |_| {
+            let sub_opens = Arc::clone(&sub_opens);
+            let pin = pin.clone();
+            Box::pin(async move {
+                let n = sub_opens.fetch_add(1, Ordering::SeqCst);
+                if n == 0 {
+                    let (_client, sub) = open_in_memory_core_a().await;
+                    SubAttempt::Subscribed(Box::new(sub))
+                } else {
+                    let _ = pin.verify("core-B");
+                    SubAttempt::Failed(SubscribeError::Open(ClientError::CoreMismatch {
+                        expected: "core-A".into(),
+                        actual: "core-B".into(),
+                    }))
+                }
+            })
+        })
+    };
+
+    let watcher = Watcher::with_openers_and_pin(
+        rpc,
+        sub,
+        WatchParams {
+            documents: Vec::new(),
+            reconnect_initial: Duration::from_millis(15),
+            reconnect_max: Duration::from_millis(30),
+            ..WatchParams::default()
+        },
+        Some(pin.clone()),
+    );
+
+    timeout(async {
+        loop {
+            let v = watcher.view();
+            if v.link == Link::Online && v.rpc == Link::Online && v.inventory.terminals().len() == 1
+            {
+                break;
+            }
+            watcher.changed_since(v.version).await;
+        }
+    })
+    .await;
+
+    // Latch drift and wait for terminal parking.
+    assert!(pin.verify("core-B").is_err());
+    let parked = timeout(async {
+        loop {
+            let v = watcher.view();
+            if v.link == Link::Stopped && v.rpc == Link::Stopped {
+                break v;
+            }
+            watcher.changed_since(v.version).await;
+        }
+    })
+    .await;
+
+    assert!(parked.inventory.is_offline());
+    assert_eq!(parked.inventory.terminals().len(), 1);
+    assert!(parked.notes.contains_key("core_drift"));
+
+    let sub_at_park = sub_opens.load(Ordering::SeqCst);
+    let rpc_at_park = rpc_opens.load(Ordering::SeqCst);
+    assert_eq!(sub_at_park, 1);
+    assert_eq!(rpc_at_park, 1);
+
+    // Wait across multiple backoff intervals and send refresh commands: zero retries.
+    watcher.refresh();
+    watcher.refresh_machines();
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(sub_opens.load(Ordering::SeqCst), sub_at_park);
+    assert_eq!(rpc_opens.load(Ordering::SeqCst), rpc_at_park);
+
+    timeout(watcher.close()).await;
+}
+
+#[tokio::test]
+async fn watcher_started_with_already_drifted_core_pin_parks_with_zero_opens() {
+    use hc_proto::watch::SubAttempt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let pin = CorePin::new();
+    assert_eq!(pin.verify("core-A"), Ok(()));
+    assert!(pin.verify("core-B").is_err());
+
+    let opens = Arc::new(AtomicUsize::new(0));
+    let rpc: hc_proto::watch::OpenRpc = {
+        let opens = Arc::clone(&opens);
+        Arc::new(move || {
+            let opens = Arc::clone(&opens);
+            Box::pin(async move {
+                opens.fetch_add(1, Ordering::SeqCst);
+                Err(ClientError::Closed)
+            })
+        })
+    };
+    let sub: hc_proto::watch::OpenSub = {
+        let opens = Arc::clone(&opens);
+        Arc::new(move |_| {
+            let opens = Arc::clone(&opens);
+            Box::pin(async move {
+                opens.fetch_add(1, Ordering::SeqCst);
+                SubAttempt::Failed(SubscribeError::Open(ClientError::Closed))
+            })
+        })
+    };
+
+    let watcher = Watcher::with_openers_and_pin(
+        rpc,
+        sub,
+        WatchParams {
+            documents: Vec::new(),
+            reconnect_initial: Duration::from_millis(15),
+            reconnect_max: Duration::from_millis(30),
+            ..WatchParams::default()
+        },
+        Some(pin),
+    );
+
+    let view = timeout(async {
+        loop {
+            let v = watcher.view();
+            if v.version >= 1 && v.link == Link::Stopped && v.rpc == Link::Stopped {
+                break v;
+            }
+            watcher.changed_since(v.version).await;
+        }
+    })
+    .await;
+
+    watcher.refresh();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(opens.load(Ordering::SeqCst), 0);
+    assert_eq!(view.link, Link::Stopped);
+    assert_eq!(view.rpc, Link::Stopped);
+    assert!(view.inventory.is_offline());
+    assert!(view.notes.contains_key("core_drift"));
+
+    timeout(watcher.close()).await;
+}
+
+#[tokio::test]
+async fn watcher_drift_first_and_stop_first_produce_identical_offline_stopped_views() {
+    use hc_proto::watch::SubAttempt;
+    use std::sync::mpsc;
+
+    let make_live_watcher = |pin: CorePin| {
+        let rpc: hc_proto::watch::OpenRpc = Arc::new(move || {
+            Box::pin(async move {
+                let (client, _sub) = open_in_memory_core_a().await;
+                Ok(client)
+            })
+        });
+        let sub: hc_proto::watch::OpenSub = Arc::new(move |_| {
+            Box::pin(async move {
+                let (_client, sub) = open_in_memory_core_a().await;
+                SubAttempt::Subscribed(Box::new(sub))
+            })
+        });
+        Watcher::with_openers_and_pin(
+            rpc,
+            sub,
+            WatchParams {
+                documents: Vec::new(),
+                reconnect_initial: Duration::from_millis(20),
+                reconnect_max: Duration::from_millis(40),
+                ..WatchParams::default()
+            },
+            Some(pin),
+        )
+    };
+
+    // 1. Drift-first ordering.
+    let pin1 = CorePin::new();
+    assert_eq!(pin1.verify("core-A"), Ok(()));
+    let w1 = make_live_watcher(pin1.clone());
+    timeout(async {
+        loop {
+            let v = w1.view();
+            if v.link == Link::Online && v.rpc == Link::Online && v.inventory.terminals().len() == 1
+            {
+                break;
+            }
+            w1.changed_since(v.version).await;
+        }
+    })
+    .await;
+    assert!(pin1.verify("core-B").is_err());
+    timeout(async {
+        loop {
+            let v = w1.view();
+            if v.link == Link::Stopped && v.rpc == Link::Stopped {
+                break;
+            }
+            w1.changed_since(v.version).await;
+        }
+    })
+    .await;
+    w1.stop();
+    let v1 = w1.view();
+
+    // 2. Stop-first ordering: hold a watch::Ref so CorePin::drifted() is latched
+    //    while watch notification is still blocked, then fire watcher.stop() so
+    //    the biased stop arm runs Actor::shutdown() ahead of the drift arm.
+    let pin2 = CorePin::new();
+    assert_eq!(pin2.verify("core-A"), Ok(()));
+    let w2 = make_live_watcher(pin2.clone());
+    let v2_online = timeout(async {
+        loop {
+            let v = w2.view();
+            if v.link == Link::Online && v.rpc == Link::Online && v.inventory.terminals().len() == 1
+            {
+                break v;
+            }
+            w2.changed_since(v.version).await;
+        }
+    })
+    .await;
+
+    let rx2 = pin2.subscribe_drift();
+    let hold = rx2.borrow();
+    let (done_tx, done_rx) = mpsc::channel();
+    let pin2_bg = pin2.clone();
+    let bg = std::thread::spawn(move || {
+        let _ = pin2_bg.verify("core-B");
+        let _ = done_tx.send(());
+    });
+    while pin2.drifted().is_none() {
+        std::thread::yield_now();
+    }
+    w2.stop();
+    let v2 = timeout(async {
+        loop {
+            let v = w2.view();
+            if v.version > v2_online.version && v.link == Link::Stopped && v.rpc == Link::Stopped {
+                break v;
+            }
+            w2.changed_since(v.version).await;
+        }
+    })
+    .await;
+    drop(hold);
+    done_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    bg.join().unwrap();
+
+    assert_eq!(v1.link, Link::Stopped);
+    assert_eq!(v2.link, Link::Stopped);
+    assert_eq!(v1.rpc, Link::Stopped);
+    assert_eq!(v2.rpc, Link::Stopped);
+    assert!(v1.inventory.is_offline());
+    assert!(v2.inventory.is_offline());
+    assert_eq!(v1.inventory.terminals().len(), 1);
+    assert_eq!(v2.inventory.terminals().len(), 1);
+    assert_eq!(v1.notes.get("core_drift"), v2.notes.get("core_drift"));
+    assert!(v1.notes.contains_key("core_drift"));
+
+    timeout(w1.close()).await;
+    timeout(w2.close()).await;
 }

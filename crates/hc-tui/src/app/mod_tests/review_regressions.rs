@@ -69,7 +69,7 @@ async fn outer_focus_loss_cancels_an_offline_undispatched_key_tap() {
         PaneEv::Failed {
             generation,
             why: "disconnected".into(),
-            unsupported: false,
+            permanent: false,
         },
         Instant::now(),
     );

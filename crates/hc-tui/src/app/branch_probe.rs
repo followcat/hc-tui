@@ -96,6 +96,10 @@ impl App {
     /// and arm the fallback. Runs on every publish and on the armed
     /// deadline, never per frame.
     pub(super) fn tick_branch(&mut self, now: Instant) {
+        if self.sync_core_drift() {
+            self.branch.due = None;
+            return;
+        }
         let enabled = workspace_branch::enabled(&self.view.features);
         // Each eligible terminal's folder, busy edge and turn now.
         let live: HashMap<String, (String, bool, u64)> = if enabled {
@@ -198,6 +202,9 @@ impl App {
     /// An answer landed: it applies to every terminal still in that
     /// folder on that machine; one that moved on waits for its own.
     pub(super) fn on_branch_reply(&mut self, reply: Reply) {
+        if self.sync_core_drift() {
+            return;
+        }
         let mut changed = false;
         for (address, check) in &mut self.branch.checks {
             if check.cwd != reply.ask.cwd

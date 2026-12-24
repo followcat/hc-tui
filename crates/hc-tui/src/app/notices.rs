@@ -127,18 +127,44 @@ impl App {
     /// any stream) surfaces as a persistent notice and degrades the primary
     /// endpoint status out of `Online`.
     pub fn set_core_pin(&mut self, pin: Option<hc_proto::endpoint::CorePin>) {
+        self.core_pin = pin.clone();
         let Some(pin) = pin else {
             self.core_drift = None;
             self.core_drift_rx = None;
             return;
         };
         let rx = pin.subscribe_drift();
-        let latched = rx.borrow().clone();
-        if let Some(drift) = latched {
+        if let Some(drift) = pin.drifted() {
             self.on_core_drift(drift);
         } else {
             self.core_drift_rx = Some(rx);
         }
+    }
+
+    /// Synchronously checks whether core-identity drift has latched on the
+    /// endpoint's `CorePin` or drift watch receiver and runs [`on_core_drift`]
+    /// immediately before input, action, or RPC dispatch proceeds.
+    pub(super) fn sync_core_drift(&mut self) -> bool {
+        if self.core_drift.is_some() {
+            return true;
+        }
+        if let Some(drift) = self
+            .core_pin
+            .as_ref()
+            .and_then(hc_proto::endpoint::CorePin::drifted)
+        {
+            self.on_core_drift(drift);
+            return true;
+        }
+        let rx_drift = self
+            .core_drift_rx
+            .as_ref()
+            .and_then(|rx| rx.borrow().clone());
+        if let Some(drift) = rx_drift {
+            self.on_core_drift(drift);
+            return true;
+        }
+        false
     }
 
     /// `pending()` while no pin receiver is armed; resolves once on the first
@@ -157,14 +183,74 @@ impl App {
     }
 
     /// Latches the first observed core-ID drift, disarms the select arm so no
-    /// repeated wakeups occur, recomputes the primary endpoint projection, and
-    /// marks the screen dirty once.
+    /// repeated wakeups occur, stops the watcher, permanently parks all panes
+    /// (preserving retained VT scrollback), cancels all background RPC workers,
+    /// recomputes the primary endpoint projection, and marks the screen dirty.
     pub(super) fn on_core_drift(&mut self, drift: hc_proto::endpoint::CoreDrift) {
         self.core_drift_rx = None;
         if self.core_drift.is_some() {
             return;
         }
+        let reason = hc_proto::client::Error::CoreMismatch {
+            expected: drift.expected.clone(),
+            actual: drift.actual.clone(),
+        }
+        .to_string();
         self.core_drift = Some(drift);
+
+        self.watcher.stop();
+        self.view.inventory_mut().set_offline(true);
+        self.view.link = hc_proto::watch::Link::Stopped;
+        self.view.rpc = hc_proto::watch::Link::Stopped;
+
+        // Permanently park displayed panes while preserving their retained VTs
+        // for scrollback inspection and Copy mode.
+        self.pane.park_permanent(reason.clone());
+        for observer in self.observers.values_mut() {
+            observer.park_permanent(reason.clone());
+        }
+        if let Some(popup) = self.popup.as_mut() {
+            popup.pane.park_permanent(reason.clone());
+        }
+        if let Some(peek) = self.peek.as_mut() {
+            peek.pane.park_permanent(reason.clone());
+        }
+        self.command_overlay = None;
+        for mut lease in std::mem::take(&mut self.size_leases).into_values() {
+            lease.park_permanent(reason.clone());
+        }
+        self.machine_login = None;
+        self.popup_pending = None;
+        self.worktree_pending = None;
+        self.worktree_remove_wait = None;
+        let _ = self.pane_leases.remove_source(0);
+
+        // Cancel all background async RPC workers and invalidate any in-flight
+        // blocking clipboard/file reader completion.
+        self.operations = None;
+        if let Some(task) = self.seen_task.take() {
+            task.abort();
+        }
+        if let Some(task) = self.reap_task.take() {
+            task.abort();
+        }
+        self.reap_tx = None;
+        if let Some(task) = self.waiting_task.take() {
+            task.abort();
+        }
+        self.waiting_due = None;
+        self.branch.stop();
+        self.branch.due = None;
+        if let Some(task) = self.file_preview_task.take() {
+            task.abort();
+        }
+        if let Some(task) = self.image_read_task.take() {
+            task.abort();
+        }
+        self.image_read = None;
+        self.image_read_seq = self.image_read_seq.wrapping_add(1);
+        self.image_paste_suppress.clear();
+
         self.refresh_projection();
         self.sched.mark_dirty(Instant::now());
     }

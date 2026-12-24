@@ -89,13 +89,13 @@ pub enum PaneEv {
     /// A stream event, in wire order.
     Out { generation: u64, out: Output },
     /// The open itself failed (connect, hello, or a refused attach).
-    /// `unsupported` marks a `CallError::Unsupported`: the core has no
-    /// `terminal.attach` — the feature is disabled visibly, never
-    /// retried into a hot loop.
+    /// `permanent` marks non-retryable failures such as `CallError::Unsupported`
+    /// (missing `terminal.attach`) or `Error::CoreMismatch` (drifted core ID):
+    /// the pane parks Gone visibly instead of retrying into a hot loop.
     Failed {
         generation: u64,
         why: String,
-        unsupported: bool,
+        permanent: bool,
     },
     /// The stream drained after Close/Failed — the wire is over.
     Ended { generation: u64 },

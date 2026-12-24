@@ -108,6 +108,9 @@ impl App {
     /// `None` means the key continues into normal routing — the program
     /// sees it unchanged, including an orphan repeat.
     pub(super) fn route_image_paste_key(&mut self, key: &input::TerminalKey) -> Option<()> {
+        if self.sync_core_drift() {
+            return None;
+        }
         if self.image_read_replay || !self.image_paste_trigger_matches(key) {
             return None;
         }
@@ -152,7 +155,7 @@ impl App {
     /// the terminal's image-only Ctrl+Shift+V, and a single absolute
     /// image path is a file drop. `true` consumed the paste.
     pub(super) fn try_image_paste_bridge(&mut self, text: &[u8]) -> bool {
-        if self.image_read_replay {
+        if self.sync_core_drift() || self.image_read_replay {
             return false;
         }
         let Some(target) = self.clipboard_image_target() else {
@@ -214,6 +217,11 @@ impl App {
     /// anything else is a late result after the bound already resolved
     /// the gesture and lands dead.
     pub(super) fn on_image_read_done(&mut self, done: ImageReadDone) {
+        if self.sync_core_drift() {
+            self.image_read = None;
+            self.image_read_task = None;
+            return;
+        }
         if self.image_read.as_ref().is_none_or(|r| r.seq != done.seq) {
             return;
         }
@@ -228,6 +236,11 @@ impl App {
     /// a miss — the held trigger and keys replay in order and the
     /// eventual worker result lands dead on `seq`.
     pub(super) fn expire_image_read(&mut self, now: Instant) -> bool {
+        if self.sync_core_drift() {
+            self.image_read = None;
+            self.image_read_task = None;
+            return false;
+        }
         if self
             .image_read
             .as_ref()

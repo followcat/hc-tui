@@ -8,7 +8,7 @@
 use super::conn::Conn;
 use super::error::AttachError;
 use crate::codec::{Reader, Writer};
-use crate::endpoint::Endpoint;
+use crate::endpoint::{CorePin, Endpoint};
 use crate::terminal::AttachParams;
 use crate::transport::{Guard, ReadHalf, WriteHalf};
 use std::ffi::OsString;
@@ -53,6 +53,8 @@ pub struct AttachGauges {
     pub channels_dead: usize,
 }
 
+type PostNegotiate = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
+
 /// Where the shared connection's transport comes from.
 enum Connect {
     /// A resolved endpoint — ssh for `Remote`, a socket for `Local`.
@@ -61,7 +63,11 @@ enum Connect {
         ssh_program: Option<OsString>,
     },
     /// Scripted transports for tests.
-    Injected(Connector),
+    Injected {
+        connector: Connector,
+        core_pin: Option<CorePin>,
+        post_negotiate: Option<PostNegotiate>,
+    },
 }
 
 /// Single-flight connect state: `Connecting` keeps one `OnceCell` so every
@@ -141,10 +147,50 @@ impl AttachConn {
     {
         AttachConn {
             inner: Arc::new(Inner {
-                connect: Connect::Injected(Arc::new(move || Box::pin(connect()))),
+                connect: Connect::Injected {
+                    connector: Arc::new(move || Box::pin(connect())),
+                    core_pin: None,
+                    post_negotiate: None,
+                },
                 slot: Mutex::new(Stage::Empty),
                 stats: Arc::default(),
             }),
+        }
+    }
+
+    /// Like [`with_connector`](Self::with_connector), attaching a [`CorePin`]
+    /// and a `post_negotiate` hook invoked after `Conn::negotiate` succeeds
+    /// and before `Stage::Live` publication so tests can deterministically
+    /// exercise the pre-publication drift gate.
+    #[doc(hidden)]
+    pub fn with_connector_and_pin<F, Fut, H, HFut>(
+        core_pin: CorePin,
+        connect: F,
+        post_negotiate: H,
+    ) -> AttachConn
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<ConnectParts, AttachError>> + Send + 'static,
+        H: Fn() -> HFut + Send + Sync + 'static,
+        HFut: Future<Output = ()> + Send + 'static,
+    {
+        AttachConn {
+            inner: Arc::new(Inner {
+                connect: Connect::Injected {
+                    connector: Arc::new(move || Box::pin(connect())),
+                    core_pin: Some(core_pin),
+                    post_negotiate: Some(Arc::new(move || Box::pin(post_negotiate()))),
+                },
+                slot: Mutex::new(Stage::Empty),
+                stats: Arc::default(),
+            }),
+        }
+    }
+
+    fn core_pin(&self) -> Option<&CorePin> {
+        match &self.inner.connect {
+            Connect::Endpoint { endpoint, .. } => endpoint.core_pin(),
+            Connect::Injected { core_pin, .. } => core_pin.as_ref(),
         }
     }
 
@@ -153,6 +199,7 @@ impl AttachConn {
     /// same guarantees, only its channel is its own.
     pub async fn attach(&self, params: &AttachParams) -> Result<Attach, AttachError> {
         let conn = self.conn().await?;
+        crate::client::check_core_pin_drifted(self.core_pin())?;
         match conn.attach(params).await {
             Err(err) => Err(conn.diagnose(err).await),
             ok => ok,
@@ -183,6 +230,12 @@ impl AttachConn {
     async fn conn(&self) -> Result<Arc<Conn>, AttachError> {
         let cell = {
             let mut slot = lock(&self.inner.slot);
+            if let Err(err) = crate::client::check_core_pin_drifted(self.core_pin()) {
+                if matches!(&*slot, Stage::Live(_)) {
+                    *slot = Stage::Empty;
+                }
+                return Err(AttachError::Open(err));
+            }
             match &*slot {
                 Stage::Live(conn) if !conn.dead() => return Ok(Arc::clone(conn)),
                 Stage::Live(_) | Stage::Empty => {
@@ -195,9 +248,23 @@ impl AttachConn {
         };
         match cell.get_or_try_init(|| self.open()).await {
             Ok(conn) => {
-                let mut slot = lock(&self.inner.slot);
-                if matches!(&*slot, Stage::Connecting(c) if Arc::ptr_eq(c, &cell)) {
-                    *slot = Stage::Live(Arc::clone(conn));
+                let drifted = {
+                    let mut slot = lock(&self.inner.slot);
+                    if let Err(err) = crate::client::check_core_pin_drifted(self.core_pin()) {
+                        if matches!(&*slot, Stage::Connecting(c) if Arc::ptr_eq(c, &cell)) {
+                            *slot = Stage::Empty;
+                        }
+                        Some(err)
+                    } else {
+                        if matches!(&*slot, Stage::Connecting(c) if Arc::ptr_eq(c, &cell)) {
+                            *slot = Stage::Live(Arc::clone(conn));
+                        }
+                        None
+                    }
+                };
+                if let Some(err) = drifted {
+                    conn.died(None, true);
+                    return Err(AttachError::Open(err));
                 }
                 Ok(Arc::clone(conn))
             }
@@ -213,20 +280,29 @@ impl AttachConn {
 
     /// One fresh shared connection.
     async fn open(&self) -> Result<Arc<Conn>, AttachError> {
+        crate::client::check_core_pin_drifted(self.core_pin())?;
         match &self.inner.connect {
             Connect::Endpoint {
                 endpoint,
                 ssh_program,
             } => Conn::connect(endpoint, ssh_program.as_deref(), &self.inner.stats).await,
-            Connect::Injected(connector) => {
+            Connect::Injected {
+                connector,
+                core_pin,
+                post_negotiate,
+            } => {
                 let parts = connector().await?;
-                Conn::negotiate(
+                let conn = Conn::negotiate(
                     Reader::new(parts.read),
                     Writer::new(parts.write),
                     parts.guard,
-                    None,
+                    core_pin.as_ref(),
                 )
-                .await
+                .await?;
+                if let Some(hook) = post_negotiate {
+                    hook().await;
+                }
+                Ok(conn)
             }
         }
     }

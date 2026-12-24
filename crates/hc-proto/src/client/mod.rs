@@ -22,11 +22,11 @@ mod wire;
 #[doc(hidden)]
 pub use attach::ConnectParts;
 pub use attach::{Attach, AttachConn, AttachError, AttachGauges, CloseReason, Ended, Output};
-pub(crate) use error::verify_core_pin;
 pub use error::{CallError, Error};
-#[doc(hidden)]
-pub use shared_rpc::shared_rpc_with;
+pub(crate) use error::{check_core_pin_drifted, verify_core_pin};
 pub use shared_rpc::{shared_rpc, shared_rpc_counted};
+#[doc(hidden)]
+pub use shared_rpc::{shared_rpc_with, shared_rpc_with_pin};
 
 use crate::OpenRpcDocument;
 use crate::codec::{Reader, Writer};
@@ -149,6 +149,7 @@ impl Client {
         ssh_program: Option<&OsStr>,
         stats: &std::sync::Arc<crate::stats::ConnStats>,
     ) -> Result<Client, Error> {
+        check_core_pin_drifted(endpoint.core_pin())?;
         let conn = tokio::time::timeout(CONNECT_TIMEOUT, transport::connect(endpoint, ssh_program))
             .await
             .map_err(|_| Error::Timeout("connect"))?

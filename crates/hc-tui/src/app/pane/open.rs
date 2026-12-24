@@ -10,6 +10,9 @@ impl Pane {
     /// the core grid disagrees; a passive attach (`SizeIntent::Passive`) never
     /// synthesizes ownership activity — a differing grid is surfaced instead.
     pub(super) fn on_opened(&mut self, attach: Arc<Attach>) {
+        if !matches!(self.state, State::Opening { .. }) {
+            return;
+        }
         let State::Opening {
             generation,
             spec,
@@ -22,7 +25,7 @@ impl Pane {
             ..
         } = std::mem::replace(&mut self.state, State::Idle)
         else {
-            return;
+            unreachable!()
         };
         let passive = intent.size == SizeIntent::Passive;
         let term = attach.terminal();

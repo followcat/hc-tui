@@ -9,7 +9,7 @@ use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
 
 /// Observed core-identity mismatch after an `ssh+docker://` endpoint pinned
@@ -31,25 +31,35 @@ pub enum CorePinError {
     Mismatch { expected: String, actual: String },
 }
 
+#[derive(Debug, Default)]
+struct CorePinState {
+    pinned: Option<String>,
+    drifted: Option<CoreDrift>,
+}
+
 struct CorePinInner {
-    pinned: OnceLock<String>,
+    state: Mutex<CorePinState>,
     drift_tx: watch::Sender<Option<CoreDrift>>,
 }
 
 /// Shared in-negotiation `hello.core.id` pin for an `ssh+docker://` endpoint.
 ///
-/// The first valid non-empty `core.id` wins atomically via [`OnceLock`]. Any
-/// later handshake presenting a differing `core.id` latches the first
-/// [`CoreDrift`] on a watch channel so callers can both inspect [`drifted`](Self::drifted)
-/// and await [`subscribe_drift`](Self::subscribe_drift) without polling.
+/// The first valid non-empty `core.id` wins atomically under a single mutex.
+/// Any later handshake presenting a differing `core.id` latches the first
+/// [`CoreDrift`] terminally — every subsequent [`verify`](Self::verify) or
+/// [`check_drifted`](Self::check_drifted) call (including for the original
+/// pinned ID) fails closed with that first latched drift — and notifies
+/// subscribers on a watch channel strictly *after* releasing the internal
+/// mutex.
 #[derive(Clone)]
 pub struct CorePin(Arc<CorePinInner>);
 
 impl std::fmt::Debug for CorePin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let state = self.lock_state();
         f.debug_struct("CorePin")
-            .field("pinned", &self.0.pinned.get())
-            .field("drifted", &*self.0.drift_tx.borrow())
+            .field("pinned", &state.pinned)
+            .field("drifted", &state.drifted)
             .finish()
     }
 }
@@ -65,31 +75,18 @@ impl CorePin {
     pub fn new() -> Self {
         let (drift_tx, _) = watch::channel(None);
         Self(Arc::new(CorePinInner {
-            pinned: OnceLock::new(),
+            state: Mutex::new(CorePinState::default()),
             drift_tx,
         }))
     }
 
-    /// Validates `core_id` against the pinned identity, atomically pinning on
-    /// the first valid non-empty ID and latching [`CoreDrift`] on mismatch.
-    pub fn verify(&self, core_id: &str) -> Result<(), CorePinError> {
-        if core_id.trim().is_empty() {
-            return Err(CorePinError::EmptyId);
-        }
-        let expected = self.0.pinned.get_or_init(|| core_id.to_owned());
-        if expected != core_id {
-            let drift = CoreDrift {
-                expected: expected.clone(),
-                actual: core_id.to_owned(),
-            };
-            self.0.drift_tx.send_if_modified(|slot| {
-                if slot.is_none() {
-                    *slot = Some(drift.clone());
-                    true
-                } else {
-                    false
-                }
-            });
+    fn lock_state(&self) -> std::sync::MutexGuard<'_, CorePinState> {
+        self.0.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Fails closed with the first latched [`CoreDrift`] if drift has occurred.
+    pub fn check_drifted(&self) -> Result<(), CorePinError> {
+        if let Some(drift) = self.drifted() {
             return Err(CorePinError::Mismatch {
                 expected: drift.expected,
                 actual: drift.actual,
@@ -98,18 +95,70 @@ impl CorePin {
         Ok(())
     }
 
+    /// Validates `core_id` against the pinned identity, atomically pinning on
+    /// the first valid non-empty ID and terminally latching [`CoreDrift`] on
+    /// mismatch. Once drift is latched, every subsequent call (including with
+    /// the originally pinned `core_id`) fails closed with the first latched
+    /// drift.
+    ///
+    /// Callers MUST NOT hold a `watch::Ref` borrowed from
+    /// [`subscribe_drift`](Self::subscribe_drift) across a drift-triggering
+    /// `verify` call on the same thread (clone and drop the borrow first, or
+    /// inspect [`drifted`](Self::drifted), which reads the pin mutex directly).
+    pub fn verify(&self, core_id: &str) -> Result<(), CorePinError> {
+        let newly_latched = {
+            let mut state = self.lock_state();
+            if let Some(drift) = &state.drifted {
+                return Err(CorePinError::Mismatch {
+                    expected: drift.expected.clone(),
+                    actual: drift.actual.clone(),
+                });
+            }
+            if core_id.trim().is_empty() {
+                return Err(CorePinError::EmptyId);
+            }
+            match &state.pinned {
+                None => {
+                    state.pinned = Some(core_id.to_owned());
+                    return Ok(());
+                }
+                Some(expected) if expected == core_id => return Ok(()),
+                Some(expected) => {
+                    let drift = CoreDrift {
+                        expected: expected.clone(),
+                        actual: core_id.to_owned(),
+                    };
+                    state.drifted = Some(drift.clone());
+                    drift
+                }
+            }
+        };
+        // Publish strictly after releasing `state` so holding a `watch::Ref`
+        // on another thread can never AB-BA deadlock against `drifted()` /
+        // `check_drifted()` / `verify()`.
+        self.0.drift_tx.send_replace(Some(newly_latched.clone()));
+        Err(CorePinError::Mismatch {
+            expected: newly_latched.expected,
+            actual: newly_latched.actual,
+        })
+    }
+
     /// The pinned `hello.core.id`, once a valid handshake has completed.
     pub fn pinned(&self) -> Option<String> {
-        self.0.pinned.get().cloned()
+        self.lock_state().pinned.clone()
     }
 
     /// The first latched [`CoreDrift`], if a mismatch has occurred.
     pub fn drifted(&self) -> Option<CoreDrift> {
-        self.0.drift_tx.borrow().clone()
+        self.lock_state().drifted.clone()
     }
 
     /// Subscribes to drift notifications. If drift was already latched before
     /// subscribing, the returned receiver immediately observes `Some(CoreDrift)`.
+    ///
+    /// Callers MUST NOT hold a `watch::Ref` from `borrow()` across a
+    /// drift-triggering [`verify`](Self::verify) on the same thread; clone and
+    /// immediately drop the borrow, or call [`drifted`](Self::drifted).
     pub fn subscribe_drift(&self) -> watch::Receiver<Option<CoreDrift>> {
         self.0.drift_tx.subscribe()
     }

@@ -92,6 +92,7 @@ impl Conn {
         ssh_program: Option<&OsStr>,
         stats: &Arc<crate::stats::ConnStats>,
     ) -> Result<Arc<Conn>, AttachError> {
+        crate::client::check_core_pin_drifted(endpoint.core_pin())?;
         let conn = tokio::time::timeout(
             super::super::CONNECT_TIMEOUT,
             transport::connect(endpoint, ssh_program),

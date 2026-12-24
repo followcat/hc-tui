@@ -21,6 +21,7 @@ fn actor() -> Actor {
         stop,
         Arc::new(|| Box::pin(async { panic!("no RPC transport is opened") })),
         Arc::new(|_| Box::pin(async { panic!("no subscription transport is opened") })),
+        None,
     )
 }
 

@@ -196,6 +196,10 @@ impl App {
     /// arm the next cadence deadline. Runs on every publish and every
     /// armed deadline — never on a bare input wake.
     pub(super) fn tick_waiting(&mut self, now: Instant) {
+        if self.sync_core_drift() {
+            self.waiting_due = None;
+            return;
+        }
         // The moment a terminal is no longer eligible — state, pid,
         // incarnation, record or root state changed — its verdict is
         // dropped. When only a working word's message moved, the verdict

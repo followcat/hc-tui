@@ -6,6 +6,7 @@ impl App {
     /// have changed (pass-through mouse moves/wheels that only forward bytes
     /// to a tracking pane return `false`).
     pub(super) fn on_input(&mut self, ev: UiEvent, width: u16) -> bool {
+        self.sync_core_drift();
         // While an image read is in flight, terminal-directed input —
         // keys, pastes, IME text — queues behind it in order; mouse,
         // resize and focus keep running. Replayed events from the

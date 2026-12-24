@@ -2,6 +2,12 @@
 //! pushes, pending-input accounting. `impl Pane` continues here —
 //! sibling files share the module's private state.
 use super::*;
+/// Unique attach route/generation ID shared across all panes and incarnations.
+pub(super) fn next_route() -> u64 {
+    static NEXT_ROUTE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT_ROUTE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 impl Pane {
     /// Opens a fresh attach for `spec` at the next generation.
     /// `intent` separates wire recovery (cold history replay) from attach
@@ -28,8 +34,7 @@ impl Pane {
         self.warm_expect = expected;
         // All visible panes share an event channel; a wire identity is
         // unique across panes and reincarnations.
-        static NEXT_ROUTE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        self.generation = NEXT_ROUTE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.generation = next_route();
         self.attaches += 1;
         // A disconnected batch must never lose a prefix but replay its tail.
         if self.pending.iter().any(|item| {
@@ -107,6 +112,38 @@ impl Pane {
                 }
             }
             State::Idle | State::Down { .. } | State::Gone { .. } => {}
+        }
+        self.sync_pacing();
+    }
+
+    /// Permanently parks this pane (e.g. after terminal core-identity drift):
+    /// bumps generation to invalidate any already-queued events, aborts active
+    /// opens/streams, parked routes, and closing drains (`writer_abort`,
+    /// `reader_abort`, and `done`), discards pending human input, preserves
+    /// `self.vt` for scrollback inspection, and enters permanent `State::Gone`.
+    pub fn park_permanent(&mut self, reason: String) {
+        let spec = self.spec().cloned();
+        self.generation = next_route();
+        self.teardown(false);
+        for parked in self.parked.drain(..) {
+            parked.reader.abort();
+            parked.writer.abort();
+        }
+        // Dropping every `Closing` runs `Closing::drop`, aborting
+        // `writer_abort`, `reader_abort`, and `done`.
+        self.closing.clear();
+        self.discard_pending_incarnation();
+        self.pending.clear();
+        self.pending_bytes = 0;
+        self.wire_lost();
+        if let Some(spec) = spec {
+            self.state = State::Gone {
+                spec,
+                reason,
+                permanent: true,
+            };
+        } else {
+            self.state = State::Idle;
         }
         self.sync_pacing();
     }

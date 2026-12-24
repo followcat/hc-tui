@@ -134,6 +134,9 @@ impl App {
     /// deduped by `reaped_exited`; markers for records that left the
     /// inventory are pruned first.
     pub(super) fn reap_exited(&mut self) {
+        if self.sync_core_drift() {
+            return;
+        }
         let Some(reap_tx) = &self.reap_tx else {
             return;
         };
