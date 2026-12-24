@@ -9,11 +9,12 @@ identity. Remote addresses and document keys retain their machine qualification.
 
 Only the connected core's `hc-tui` document is written. Schema 1 stores terminal
 address trees, focus/previous focus, zoom, tab names/order, active tabs, closed
-incarnations and adoption agreements. Unknown document/tab fields survive
-writes; unsupported schemas and unknown tree fields block mutations. Inventory
-and foreign structure remain authoritative for membership. Missing members join
-saved trees, stale/cross-tab members are pruned for display, and closed records
-suppress the matching inventory incarnation.
+incarnations, adoption agreements and the workspace order of each machine
+(`spaces`: machine name, empty for the local one, to a list of workspace ids).
+Unknown document/tab fields survive writes; unsupported schemas and unknown tree
+fields block mutations. Inventory and foreign structure remain authoritative for
+membership. Missing members join saved trees, stale/cross-tab members are pruned
+for display, and closed records suppress the matching inventory incarnation.
 
 Each edit reads the latest document and uses versioned `doc.set`. Explicit CAS
 conflicts reread and reapply the intention, up to eight attempts. Concurrent

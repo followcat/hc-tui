@@ -25,7 +25,7 @@ async fn read_tree(core: &mut testcore::FakeCore, key: &str, root: &Tree, versio
     .await;
 }
 
-async fn error(core: &mut testcore::FakeCore, call: &Value, kind: &str) {
+pub(super) async fn error(core: &mut testcore::FakeCore, call: &Value, kind: &str) {
     let reply = json!({"jsonrpc": "2.0", "id": call["id"], "error": {
         "code": -32000, "message": kind, "data": {"kind": kind}
     }});
@@ -46,7 +46,7 @@ async fn record(core: &mut testcore::FakeCore, call: &Value, state: &str) {
     core.reply(&call["id"], terminal).await;
 }
 
-async fn result(store: &mut Store) -> Result<Outcome, String> {
+pub(super) async fn result(store: &mut Store) -> Result<Outcome, String> {
     tokio::time::timeout(testcore::DEADLINE, store.results.recv())
         .await
         .unwrap()

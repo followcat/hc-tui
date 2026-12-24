@@ -15,11 +15,7 @@ impl App {
     pub(super) fn fence_chrome_core(&mut self) {
         let current = self.view.core.as_ref().map(|c| c.id.clone());
         if self.interaction_core != current {
-            self.chrome_drag = None;
-            self.tab_press = None;
-            self.workspace_press = None;
-            self.tab_dragged = false;
-            self.tab_drag_index = None;
+            self.end_presses();
             self.interaction_core = current;
         }
     }

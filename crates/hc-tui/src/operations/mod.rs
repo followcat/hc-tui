@@ -8,12 +8,14 @@ mod keep;
 mod rebase;
 mod rpc;
 mod rpc_actions;
+mod space_order;
 mod worktree;
 mod worktree_submodules;
 
 use crate::structure::Document;
 pub use edit::{Change, Edit, LocalLayoutEffect, tab_key};
 use hc_proto::{terminal::RunParams, watch::OpenRpc};
+pub use space_order::SpaceMove;
 use std::collections::{BTreeMap, BTreeSet};
 use tokio::{sync::mpsc, task::JoinHandle};
 
@@ -114,6 +116,8 @@ pub enum Action {
         key: String,
         proposal: crate::structure::Adoption,
     },
+    /// Reorder a machine's workspaces in the owned document.
+    MoveSpaces(SpaceMove),
     /// Machine management RPCs — no foreign document is touched. The
     /// reference TUI has no machine dialogs (parity.md).
     Machine(MachineOp),

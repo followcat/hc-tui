@@ -1075,6 +1075,13 @@ Everything else on the compared surfaces still diffs normally.
   a core that offers neither `machine.exec` nor `file.read`, or for
   agents with no background work in flight, every rendered cell is
   identical to the reference.
+- **Workspace drag.** herdr moves workspaces in its server's session. hc has no
+  workspace order, so hc-tui keeps its own in the shared layout document and
+  leaves `herdr-app` as it is. Three details differ from the reference. A
+  linked worktree whose checkout is not open is listed on its own and can be
+  dragged. A release that would move nothing, up to two cells from the press,
+  is still a click. The end of the list can also be reached when its last row
+  touches the bottom of the list area.
 - **`Shift+left-drag` selection bypass in mouse-reporting tiled panes.**
   Deliberate client usability enhancement (`AD-7`): inside a tiled
   mouse-reporting pane's inner rect, pressing the left button with exact

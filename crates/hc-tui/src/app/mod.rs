@@ -103,6 +103,7 @@ mod word_selection;
 mod worker_popup;
 mod worker_popup_mouse;
 mod worker_popup_titlebar;
+mod workspace_drag;
 mod worktree;
 mod worktree_input;
 mod worktree_remove;
@@ -387,6 +388,8 @@ pub struct App {
     /// Pressed-but-unreleased workspace/tab rows.
     workspace_press: Option<mouse::WorkspacePress>,
     tab_press: Option<mouse::TabPress>,
+    /// `open_overlays` as of the last turn: a new one ends every press.
+    overlays_seen: u16,
     tab_drag_index: Option<usize>,
     tab_dragged: bool,
     interaction_core: Option<String>,

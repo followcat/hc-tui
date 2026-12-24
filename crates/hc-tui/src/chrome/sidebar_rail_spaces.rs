@@ -103,7 +103,7 @@ fn resolve_rail_workspace<'a>(
             .selected_workspace_id
             .is_some_and(|target| target.matches(&endpoint.endpoint_id, &workspace.workspace_id));
         let dragged =
-            endpoint_active && state.dragged_workspace_id == Some(workspace.workspace_id.as_str());
+            state.dragged_workspace == Some((&endpoint.endpoint_id, &workspace.workspace_id));
         return Some(ResolvedRailWorkspace {
             endpoint_id: endpoint.endpoint_id.clone(),
             workspace,
@@ -122,7 +122,8 @@ fn resolve_rail_workspace<'a>(
     let selected = state
         .selected_workspace_id
         .is_some_and(|target| target.matches(state.active_endpoint_id, &workspace.workspace_id));
-    let dragged = state.dragged_workspace_id == Some(workspace.workspace_id.as_str());
+    let dragged =
+        state.dragged_workspace == Some((&ClientEndpointId::Local, &workspace.workspace_id));
     Some(ResolvedRailWorkspace {
         endpoint_id: ClientEndpointId::Local,
         workspace,

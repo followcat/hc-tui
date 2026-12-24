@@ -2,7 +2,49 @@
 use super::*;
 
 impl App {
-    /// `LeftDrag`: continue the grab; one cell promotes a tab press.
+    /// Ends every press and drag on the chrome: nothing more moves, drops or
+    /// clicks.
+    pub(in crate::app) fn end_presses(&mut self) {
+        self.chrome_drag = None;
+        self.workspace_press = None;
+        self.tab_press = None;
+        self.tab_drag_index = None;
+        self.tab_dragged = false;
+    }
+
+    /// A new left press says the last one is over, whoever took its release.
+    pub(in crate::app) fn end_presses_at_left_press(&mut self, kind: MouseEventKind) {
+        if kind == MouseEventKind::Down(MouseButton::Left) {
+            self.end_presses();
+        }
+    }
+
+    /// An overlay takes the pointer, the release of an earlier press included,
+    /// so one that opens ends that press. Runs after every turn of the loop.
+    pub(in crate::app) fn end_presses_under_new_overlay(&mut self) {
+        let open = self.open_overlays();
+        if open & !self.overlays_seen != 0 {
+            self.end_presses();
+        }
+        self.overlays_seen = open;
+    }
+
+    /// A pressed workspace or tab row owns the pointer until its release,
+    /// also over a pane. Whether `mouse` was such a drag or release.
+    pub(in crate::app) fn pressed_row_mouse(&mut self, mouse: MouseInput) -> bool {
+        if self.workspace_press.is_none() && self.tab_press.is_none() {
+            return false;
+        }
+        let point = (mouse.col, mouse.row);
+        match mouse.kind {
+            MouseEventKind::Drag(MouseButton::Left) => self.mouse_drag(point),
+            MouseEventKind::Up(MouseButton::Left) => self.mouse_release(point),
+            _ => return false,
+        }
+        true
+    }
+
+    /// `LeftDrag`: continue the grab; one cell promotes a workspace or tab press.
     pub(in crate::app) fn mouse_drag(&mut self, point: (u16, u16)) {
         if let Some(press) = &self.tab_press
             && (self.tab_dragged
@@ -16,6 +58,7 @@ impl App {
             Some(ChromeDrag::PaneSplit { .. }) => self.drag_split(point, false),
             Some(ChromeDrag::SidebarWidth) => self.set_sidebar_width_from_column(point.0),
             Some(ChromeDrag::SidebarSection) => self.set_sidebar_section_from_row(point.1),
+            Some(ChromeDrag::Workspace { .. }) | None => self.drag_workspace(point),
             Some(ChromeDrag::WorkspaceScrollbar { grab_row_offset }) => {
                 if let Some(metrics) = self.hit_map.workspace_scroll_metrics {
                     let offset = scroll::scrollbar_offset_from_drag_row(
@@ -70,7 +113,6 @@ impl App {
                     }
                 }
             }
-            None => {}
         }
     }
 
@@ -88,11 +130,13 @@ impl App {
         ) {
             self.persist_chrome_preferences();
         }
-        self.chrome_drag = None;
+        let drag = self.chrome_drag.take();
         if let Some(press) = self.workspace_press.take() {
-            let moved = point.0.abs_diff(press.start_column) > DRAG_THRESHOLD
-                || point.1.abs_diff(press.start_row) > DRAG_THRESHOLD;
-            if !moved {
+            let moved = matches!(drag, Some(ChromeDrag::Workspace { .. }))
+                && self.drop_workspace(&press, point);
+            let click = point.0.abs_diff(press.start_column) <= CLICK_SLOP
+                && point.1.abs_diff(press.start_row) <= CLICK_SLOP;
+            if click && !moved {
                 self.focus_workspace(&press.endpoint_id, &press.workspace_id);
             }
         }

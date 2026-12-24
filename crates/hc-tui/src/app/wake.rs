@@ -179,18 +179,28 @@ impl App {
             && self.pane_mouse_gesture.is_none()
             && self.chrome_drag.is_none()
             && self.active_selection_pane().is_none()
-            && self.popup.is_none()
-            && self.peek.is_none()
-            && self.dialog.is_none()
-            && self.worktree.is_none()
-            && self.global_menu.is_none()
-            && self.machines.is_none()
-            && self.menu.is_none()
-            && !self.help
-            && self.file_preview.is_none()
-            && self.navigator.is_none()
-            && self.update_modal.is_none()
-            && self.settings.is_none()
+            && self.open_overlays() == 0
+    }
+
+    /// The overlays that are up, one bit each.
+    pub(super) fn open_overlays(&self) -> u16 {
+        let open = [
+            self.popup.is_some(),
+            self.peek.is_some(),
+            self.dialog.is_some(),
+            self.worktree.is_some(),
+            self.global_menu.is_some(),
+            self.machines.is_some(),
+            self.menu.is_some(),
+            self.help,
+            self.file_preview.is_some(),
+            self.navigator.is_some(),
+            self.update_modal.is_some(),
+            self.settings.is_some(),
+        ];
+        open.iter()
+            .rev()
+            .fold(0, |bits, &up| bits << 1 | u16::from(up))
     }
 
     /// Dispatches `first` and, when it is a stable-pane mouse move/wheel,
@@ -375,6 +385,7 @@ impl App {
             self.drain_bells();
             dirty |= self.drain_clipboard_writes();
         }
+        self.end_presses_under_new_overlay();
         if kind.shares() {
             self.share_seen();
         }

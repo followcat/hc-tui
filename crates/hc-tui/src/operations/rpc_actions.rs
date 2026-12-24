@@ -42,6 +42,12 @@ pub(super) async fn run_action(client: &Client, action: Action) -> Result<Outcom
         })
         .await
         .map(|w| Outcome::Written(Box::new(w))),
+        Action::MoveSpaces(moved) => update(client, |document| {
+            moved.apply(document);
+            Ok(())
+        })
+        .await
+        .map(|w| Outcome::Written(Box::new(w))),
         Action::Machine(op) => {
             let connected = matches!(op, MachineOp::Connect { .. });
             let (method, params) = match op {

@@ -29,7 +29,16 @@ pub(super) fn structured_snapshot_from_spaces(
     let mut agents = Vec::new();
     let mut agent_order = Vec::new();
     let mut layouts = BTreeMap::new();
-    for (index, space) in spaces.iter().enumerate() {
+    let mut spaces = spaces.iter().collect::<Vec<_>>();
+    if let Some(order) = own.spaces.get(machine.unwrap_or_default()) {
+        spaces.sort_by_cached_key(|space| {
+            order
+                .iter()
+                .position(|id| id == &space.id)
+                .unwrap_or(usize::MAX)
+        });
+    }
+    for (index, space) in spaces.into_iter().enumerate() {
         let number = index + 1;
         let workspace_id = &space.id;
         let mut ordered = space.tabs.iter().collect::<Vec<_>>();

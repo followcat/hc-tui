@@ -190,7 +190,7 @@ pub(super) fn with_render_state<R>(
         tab_drag_insert_index: None,
         selected_workspace_id: None,
         reveal_navigation_workspace: &mut rn,
-        dragged_workspace_id: None,
+        dragged_workspace: None,
         workspace_drop_indicator_row: None,
         update_badge,
         compact: CompactRenderContext::default(),

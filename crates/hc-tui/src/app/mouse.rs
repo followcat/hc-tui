@@ -42,6 +42,11 @@ pub(crate) enum ChromeDrag {
     },
     SidebarWidth,
     SidebarSection,
+    /// The pressed workspace (`App::workspace_press`) is being moved;
+    /// `None` while the pointer is where it cannot land.
+    Workspace {
+        drop: Option<super::workspace_drag::WorkspaceDrop>,
+    },
     WorkspaceScrollbar {
         grab_row_offset: u16,
     },
@@ -76,9 +81,9 @@ pub(crate) struct TabPress {
 
 /// Double-click window for the sidebar-divider reset.
 const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(350);
-/// Press must move this far to become a workspace/tab drag (drag
-/// reorder is deferred; the threshold still gates the release-click).
-pub(crate) const DRAG_THRESHOLD: u16 = 2;
+/// A workspace row released this close to its press is still a click,
+/// unless the release moved the workspace.
+pub(crate) const CLICK_SLOP: u16 = 2;
 
 #[path = "mouse_drag.rs"]
 mod drag;
@@ -94,6 +99,7 @@ impl App {
     }
 
     pub(crate) fn on_mouse(&mut self, mouse: MouseInput) -> MouseOutcome {
+        self.end_presses_at_left_press(mouse.kind);
         if self.file_preview.is_some() {
             let changed = mouse.kind != MouseEventKind::Moved;
             if changed {
@@ -212,16 +218,7 @@ impl App {
             self.sched.mark_dirty(std::time::Instant::now());
             return MouseOutcome::Changed;
         }
-        if self.tab_press.is_some()
-            && matches!(
-                mouse.kind,
-                MouseEventKind::Drag(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left)
-            )
-        {
-            match mouse.kind {
-                MouseEventKind::Drag(_) => self.mouse_drag((mouse.col, mouse.row)),
-                _ => self.mouse_release((mouse.col, mouse.row)),
-            }
+        if self.pressed_row_mouse(mouse) {
             self.sched.mark_dirty(Instant::now());
             return MouseOutcome::Changed;
         }

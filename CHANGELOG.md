@@ -6,6 +6,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- Workspaces can be reordered by dragging their rows in the expanded sidebar (default, compact and multi-machine), like herdr 0.9.5. A repository's checkout moves together with its linked worktrees, and a row stays on its own machine. The order is kept in the shared `hc-tui` layout document, so every client shows it; the `herdr-app` document is not written (#173).
+
 ### Changed
 
 - The keyboard lock moved from `Ctrl+G` to `Ctrl+B Ctrl+G`, so programs receive `Ctrl+G`: Claude Code, Pi, Codex CLI and Gemini CLI open your prompt in an editor with it. While locked, `Ctrl+G` alone unlocks and the prefix still goes straight to the program. The new `[keys] toggle_lock` changes the key; `toggle_lock = "ctrl+g"` restores the old behaviour and `[]` turns the lock off (#178).

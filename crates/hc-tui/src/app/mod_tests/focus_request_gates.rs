@@ -28,7 +28,7 @@ fn request_t2(app: &mut App, id: &str, version: u64) {
     );
 }
 
-fn file_preview(app: &mut App) {
+pub(super) fn file_preview(app: &mut App) {
     app.file_preview = Some(super::super::file_preview::FilePreviewModal {
         seq: 1,
         machine: None,
@@ -56,7 +56,7 @@ fn file_preview(app: &mut App) {
     });
 }
 
-fn popup(app: &mut App) {
+pub(super) fn popup(app: &mut App) {
     let pane = pane::Pane::new(app.pane_tx.clone(), app.open_attach.clone());
     app.popup = Some(popup::PopupState {
         pane,

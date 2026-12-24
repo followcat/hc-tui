@@ -68,6 +68,10 @@ pub struct Document {
     pub tabs: BTreeMap<String, TabLayout>,
     #[serde(default)]
     pub order: BTreeMap<String, Vec<String>>,
+    /// Workspace ids in sidebar order by machine, `""` for the local one.
+    /// Workspaces not listed follow in their usual order.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spaces: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub active: BTreeMap<String, String>,
     #[serde(default)]
@@ -85,6 +89,7 @@ impl Default for Document {
             focus: None,
             tabs: BTreeMap::new(),
             order: BTreeMap::new(),
+            spaces: BTreeMap::new(),
             active: BTreeMap::new(),
             closed: BTreeMap::new(),
             adoptions: BTreeMap::new(),
