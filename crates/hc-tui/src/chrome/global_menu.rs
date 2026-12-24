@@ -42,13 +42,12 @@ pub(crate) struct GlobalMenu {
     pub highlighted: usize,
 }
 
-/// The reference's rows. The update row exists only while it has
-/// something to show: an offered update, else the running version's
-/// cached notes, and pinned-agent actions only appear when enabled.
+/// The reference's rows plus hc-tui's pinned-agent actions. The update row
+/// exists only while it has something to show: an offered update, else the
+/// running version's cached notes.
 pub(crate) fn items_for_shell(
     update_ready: bool,
     notes_available: bool,
-    pinned_agents: bool,
     focused_agent_pinned: bool,
 ) -> Vec<GlobalMenuItem> {
     let item = |label, action| GlobalMenuItem { label, action };
@@ -67,20 +66,18 @@ pub(crate) fn items_for_shell(
             GlobalMenuAction::WhatsNew,
         ));
     }
-    if pinned_agents {
-        items.push(item(
-            if focused_agent_pinned {
-                "unpin agent"
-            } else {
-                "pin agent"
-            },
-            GlobalMenuAction::TogglePinAgent,
-        ));
-        items.push(item(
-            "toggle pinned agents",
-            GlobalMenuAction::TogglePinnedAgents,
-        ));
-    }
+    items.push(item(
+        if focused_agent_pinned {
+            "unpin agent"
+        } else {
+            "pin agent"
+        },
+        GlobalMenuAction::TogglePinAgent,
+    ));
+    items.push(item(
+        "toggle pinned agents",
+        GlobalMenuAction::TogglePinnedAgents,
+    ));
     items.push(item("detach", GlobalMenuAction::Detach));
     items
 }
@@ -100,7 +97,6 @@ pub(crate) fn render(
     highlighted: usize,
     items: &[GlobalMenuItem],
     palette: &Palette,
-    shadow: bool,
 ) -> Option<GlobalMenuRender> {
     let screen = buffer.area;
     // The menu chrome spends one cell of padding on each side beside
@@ -132,7 +128,6 @@ pub(crate) fn render(
         palette.accent,
         PopupChrome::Menu,
         palette,
-        shadow,
     )?;
     let inner = geom.inner;
     let bg = overlay_bg(palette);

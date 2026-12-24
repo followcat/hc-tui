@@ -90,8 +90,8 @@ pub(crate) fn fold_panel_entries(
     }
     let grouped = agent_panel_grouped(config, view_label);
     let nest = agent_panel_nests_workers(config, view_label);
-    let fold_helpers = config.fold_worker_helpers && nest;
-    let show_pinned = config.pinned_agents && view_label.is_none();
+    let fold_helpers = nest;
+    let show_pinned = view_label.is_none();
     let fold_idle = config.fold_idle_agents && view_label.is_none();
 
     let raw_depths = compute_raw_depths(items, nest);

@@ -22,10 +22,7 @@ fn capture_app(
     machines: Vec<hc_proto::machine::MachineView>,
 ) -> App {
     let mut app = build_app(terms, machines, |cfg| {
-        cfg.ui.nest_worker_terminals = true;
-        cfg.ui.fold_worker_helpers = fold_features;
         cfg.ui.fold_idle_agents = fold_features;
-        cfg.ui.pinned_agents = fold_features;
         cfg.ui.compact_sidebar = compact_sidebar;
         cfg.ui.sidebar_search_bar = sidebar_search_bar;
         cfg.ui.space_identity_marks = mark_style;

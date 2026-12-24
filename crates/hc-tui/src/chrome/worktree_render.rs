@@ -31,16 +31,15 @@ pub(crate) struct WorktreeRender {
     pub confirm_visible: bool,
 }
 
-pub(crate) fn render_worktree_overlay_with_shadow(
+pub(crate) fn render_worktree_overlay(
     buf: &mut Buffer,
     overlay: &WorktreeOverlay,
     palette: &Palette,
-    shadow: bool,
 ) -> Option<WorktreeRender> {
     match overlay {
-        WorktreeOverlay::Create(create) => render_create(buf, create, palette, shadow),
-        WorktreeOverlay::Open(open) => render_open(buf, open, palette, shadow),
-        WorktreeOverlay::Remove(remove) => render_remove(buf, remove, palette, shadow),
+        WorktreeOverlay::Create(create) => render_create(buf, create, palette),
+        WorktreeOverlay::Open(open) => render_open(buf, open, palette),
+        WorktreeOverlay::Remove(remove) => render_remove(buf, remove, palette),
     }
 }
 
@@ -53,12 +52,7 @@ pub(super) fn put_inner(buf: &mut Buffer, i: Rect, dy: u16, text: &str, style: S
     }
 }
 
-fn render_create(
-    buf: &mut Buffer,
-    create: &WorktreeCreate,
-    p: &Palette,
-    shadow: bool,
-) -> Option<WorktreeRender> {
+fn render_create(buf: &mut Buffer, create: &WorktreeCreate, p: &Palette) -> Option<WorktreeRender> {
     let geom = open_centered(
         buf,
         buf.area,
@@ -69,7 +63,6 @@ fn render_create(
         p.accent,
         PopupChrome::Standard,
         p,
-        shadow,
     )?;
     let i = geom.inner;
     let bg = overlay_bg(p);
@@ -139,12 +132,7 @@ fn render_create(
     })
 }
 
-fn render_open(
-    buf: &mut Buffer,
-    open: &WorktreeOpen,
-    p: &Palette,
-    shadow: bool,
-) -> Option<WorktreeRender> {
+fn render_open(buf: &mut Buffer, open: &WorktreeOpen, p: &Palette) -> Option<WorktreeRender> {
     let height = (open.entries.len().saturating_mul(2) + 7).clamp(12, 26) as u16;
     let geom = open_centered(
         buf,
@@ -156,7 +144,6 @@ fn render_open(
         p.accent,
         PopupChrome::Standard,
         p,
-        shadow,
     )?;
     let i = geom.inner;
     let bg = overlay_bg(p);

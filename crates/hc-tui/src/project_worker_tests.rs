@@ -2,8 +2,7 @@
 //! its parent's ids, and no pane or layout of its own.
 use super::*;
 use crate::sidebar::fixture::{agent, status, term};
-use crate::structure::ReadOptions;
-use crate::test_workers::{NEST, plain_worker, unseen, view_with_app_doc, worker};
+use crate::test_workers::{plain_worker, unseen, view_with_app_doc, worker};
 use hc_proto::terminal::Terminal;
 
 #[rustfmt::skip]
@@ -12,8 +11,8 @@ fn worker_agent(address: &str, parent: &str, name: &str, word: &str, created_ms:
 }
 
 #[rustfmt::skip]
-fn projection(terms: Vec<Terminal>, tabs: &[(&str, &str)], opts: ReadOptions) -> Projection {
-    project_with_options(&view_with_app_doc(terms, vec![], tabs), Some("t3"), opts)
+fn projection(terms: Vec<Terminal>, tabs: &[(&str, &str)]) -> Projection {
+    project(&view_with_app_doc(terms, vec![], tabs), Some("t3"))
 }
 
 #[rustfmt::skip]
@@ -34,7 +33,7 @@ fn worker_rows_follow_their_parent_and_carry_no_pane_or_layout() {
     dead.state = "finished".into();
     let projection = projection(vec![agent("t3", "working"), worker_agent("t5", "t3", "five", "blocked", 1),
             worker_agent("t6", "t3", "six", "idle", 2), worker_agent("t7", "t5", "seven", "idle", 3), dead,
-            plain_worker("t9", "t3", "plain", 5),], &[("tab", "t3")], NEST);
+            plain_worker("t9", "t3", "plain", 5),], &[("tab", "t3")]);
     assert_eq!(agent_ids(&projection), ["t3", "t5", "t7", "t6", "t9"]);
     assert_eq!(projection.snapshot.workspaces.len(), 1);
 
@@ -62,7 +61,7 @@ fn worker_rows_follow_their_parent_and_carry_no_pane_or_layout() {
 #[test]
 fn a_worker_of_a_non_agent_member_still_nests_after_it() {
     let projection = projection(vec![term("t3"), agent("t4", "idle"), worker_agent("t5", "t3", "five", "working", 1),],
-        &[("tab", "t3"), ("x", "t4")], NEST);
+        &[("tab", "t3"), ("x", "t4")]);
     assert_eq!(agent_ids(&projection), ["t5", "t4"]);
     let row = agent_row(&projection, "t5");
     assert_eq!(row.tab_id, projection.snapshot.panes.iter().find(|pane| pane.pane_id == "t3").unwrap().tab_id);
@@ -75,12 +74,10 @@ fn a_hidden_workers_words_read_as_the_app_reads_a_child_with_no_pane() {
     beside.records.insert("review".into(), status("error"));
     let terms = vec![agent("t3", "idle"), unseen(worker_agent("t5", "t3", "finished", "done", 1), 5),
         worker_agent("t6", "t3", "broken", "error", 2), beside, worker_agent("t9", "t3", "ready", "ready", 4),];
-    let hidden = projection(terms.clone(), &[("tab", "t3")], NEST);
-    let flat = projection(terms, &[("tab", "t3")], ReadOptions::default());
-    for (address, hidden_status, flat_status) in [("t5", AgentStatus::Idle, AgentStatus::Done),
-        ("t6", AgentStatus::Error, AgentStatus::Error), ("t8", AgentStatus::Error, AgentStatus::Error),
-        ("t9", AgentStatus::Idle, AgentStatus::Done),] {
+    let hidden = projection(terms, &[("tab", "t3")]);
+    for (address, hidden_status) in [("t5", AgentStatus::Idle),
+        ("t6", AgentStatus::Error), ("t8", AgentStatus::Error),
+        ("t9", AgentStatus::Idle),] {
         assert_eq!(agent_row(&hidden, address).agent_status, hidden_status, "{address} hidden");
-        assert_eq!(agent_row(&flat, address).agent_status, flat_status, "{address} flat");
     }
 }

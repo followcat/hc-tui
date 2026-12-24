@@ -153,7 +153,8 @@ pub(crate) struct ShellRenderState<'a> {
     pub tab_drag_insert_index: Option<usize>,
     pub selected_workspace_id: Option<&'a WorkspaceNavigationTarget>,
     pub reveal_navigation_workspace: &'a mut bool,
-    pub dragged_workspace_id: Option<&'a str>,
+    /// Workspace ids are only unique within their endpoint.
+    pub dragged_workspace: Option<(&'a ClientEndpointId, &'a str)>,
     pub workspace_drop_indicator_row: Option<u16>,
     /// The badge's update hint: a newer release's ` ↑v…` or a
     /// verified install's ` ↻v…` while it awaits its restart.

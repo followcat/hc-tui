@@ -26,7 +26,6 @@ pub(super) fn test_config(mode: SidebarCollapsedModeConfig) -> ClientShellConfig
     cfg.ui.sidebar_collapsed_mode = mode;
     cfg.ui.mobile_width_threshold = 4;
     cfg.ui.agent_panel_sort = AgentPanelSortConfig::Spaces;
-    cfg.ui.agent_panel_space_headers = true;
     ClientShellConfig::from_config(&cfg, None, None, PathBuf::new())
 }
 
@@ -190,7 +189,7 @@ pub(super) fn with_render_state<R>(
         tab_drag_insert_index: None,
         selected_workspace_id: None,
         reveal_navigation_workspace: &mut rn,
-        dragged_workspace_id: None,
+        dragged_workspace: None,
         workspace_drop_indicator_row: None,
         update_badge,
         compact: CompactRenderContext::default(),

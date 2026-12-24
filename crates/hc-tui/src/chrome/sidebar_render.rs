@@ -172,7 +172,8 @@ pub(crate) fn render_sidebar(
         let selected = state.selected_workspace_id.is_some_and(|target| {
             target.matches(state.active_endpoint_id, &workspace.workspace_id)
         });
-        let dragged = state.dragged_workspace_id == Some(workspace.workspace_id.as_str());
+        let dragged =
+            state.dragged_workspace == Some((&ClientEndpointId::Local, &workspace.workspace_id));
         // A focused child row (`workspace_tab_rows`) takes the focus fill.
         let focus_fill = !child_takes_focus(&children);
         if selected {
@@ -237,19 +238,7 @@ pub(crate) fn render_sidebar(
         super::scroll::render_list_scrollbar(buffer, track, metrics, palette);
     }
 
-    if let Some(row) = state.workspace_drop_indicator_row.filter(|row| {
-        *row >= workspace_area.y.saturating_add(1)
-            && *row < workspace_area.bottom().saturating_sub(1)
-    }) {
-        put_text(
-            buffer,
-            body.x,
-            row,
-            body.width,
-            &"─".repeat(body.width as usize),
-            Style::default().fg(palette.accent),
-        );
-    }
+    render_workspace_drop_indicator(buffer, body, state.workspace_drop_indicator_row, palette);
 
     let footer_y = workspace_area.bottom().saturating_sub(1);
     if config.mouse_capture {

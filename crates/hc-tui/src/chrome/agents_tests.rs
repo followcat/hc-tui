@@ -6,9 +6,8 @@ use crate::sidebar::fixture::{agent, view};
 fn panel(
     snapshot: &crate::chrome::snapshot::ClientShellSnapshot,
     sort: crate::config::AgentPanelSortConfig,
-    space_headers: bool,
 ) -> Vec<String> {
-    let shell = shell_for(sort, space_headers);
+    let shell = shell_for(sort);
     super::panel_rows(snapshot, &shell, &Default::default())
         .into_iter()
         .map(|row| match row {
@@ -42,36 +41,15 @@ fn two_spaces() -> crate::chrome::snapshot::ClientShellSnapshot {
 #[test]
 fn space_headers_head_each_space_of_the_grouped_agents_panel() {
     assert_eq!(
-        panel(
-            &two_spaces(),
-            crate::config::AgentPanelSortConfig::Spaces,
-            true
-        ),
+        panel(&two_spaces(), crate::config::AgentPanelSortConfig::Spaces),
         ["[bambooworks]", "t1", "t2", "~[dev-workspace]", "t3"]
-    );
-}
-
-#[test]
-fn grouped_agents_panel_omits_headers_when_disabled() {
-    assert!(crate::config::UiConfig::default().agent_panel_space_headers);
-    assert_eq!(
-        panel(
-            &two_spaces(),
-            crate::config::AgentPanelSortConfig::Spaces,
-            false
-        ),
-        ["t1", "t2", "t3"]
     );
 }
 
 #[test]
 fn priority_agents_panel_stays_flat_with_space_headers_on() {
     assert_eq!(
-        panel(
-            &two_spaces(),
-            crate::config::AgentPanelSortConfig::Priority,
-            true
-        ),
+        panel(&two_spaces(), crate::config::AgentPanelSortConfig::Priority),
         ["t3", "t2", "t1"]
     );
 }
@@ -102,10 +80,7 @@ fn space_id(snapshot: &crate::chrome::snapshot::ClientShellSnapshot, label: &str
         .clone()
 }
 
-fn shell_for(
-    sort: crate::config::AgentPanelSortConfig,
-    headers: bool,
-) -> crate::chrome::ClientShellConfig {
+fn shell_for(sort: crate::config::AgentPanelSortConfig) -> crate::chrome::ClientShellConfig {
     let mut shell = crate::chrome::ClientShellConfig::from_config(
         &crate::config::Config::default(),
         None,
@@ -113,7 +88,6 @@ fn shell_for(
         std::path::PathBuf::new(),
     );
     shell.agent_panel_sort = sort;
-    shell.agent_panel_space_headers = headers;
     shell
 }
 
@@ -152,7 +126,7 @@ fn folded_rows(
 fn a_folded_space_keeps_its_header_and_loses_its_agents() {
     use crate::config::AgentPanelSortConfig::{Priority, Spaces};
     let snapshot = s_and_u();
-    let shell = shell_for(Spaces, true);
+    let shell = shell_for(Spaces);
     let (s, u) = (space_id(&snapshot, "S"), space_id(&snapshot, "U"));
     assert_eq!(
         folded_rows(&snapshot, &shell, &[]),
@@ -163,21 +137,18 @@ fn a_folded_space_keeps_its_header_and_loses_its_agents() {
         ["▸[S]", "~▾[U]", "t9"]
     );
     assert_eq!(folded_rows(&snapshot, &shell, &[&s, &u]), ["▸[S]", "~▸[U]"]);
-    // Without headers, or by priority, there is nothing to click: the fold
-    // set is ignored.
-    for (sort, headers) in [(Priority, true), (Spaces, false)] {
-        let flat = shell_for(sort, headers);
-        let mut rows = folded_rows(&snapshot, &flat, &[&s]);
-        rows.sort();
-        assert_eq!(rows, ["t3", "t5", "t9"], "{sort:?} {headers}");
-    }
+    // By priority, there is no space header to click: the fold set is ignored.
+    let flat = shell_for(Priority);
+    let mut rows = folded_rows(&snapshot, &flat, &[&s]);
+    rows.sort();
+    assert_eq!(rows, ["t3", "t5", "t9"]);
 }
 
 #[test]
 fn a_header_draws_one_label_line_hit_below_its_gap() {
     use ratatui::{buffer::Buffer, layout::Rect};
     let snapshot = s_and_u();
-    let shell = shell_for(crate::config::AgentPanelSortConfig::Spaces, true);
+    let shell = shell_for(crate::config::AgentPanelSortConfig::Spaces);
     let mut buffer = Buffer::empty(Rect::new(0, 0, 30, 12));
     let mut hits = crate::chrome::render::ShellHitMap::default();
     let (mut scroll, mut reveal) = (0, false);

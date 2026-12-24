@@ -4,9 +4,9 @@ use hc_proto::terminal::{Foreground, RepositoryFacts, Terminal};
 use hc_proto::watch::{DocKey, Document, View};
 use serde_json::json;
 
-use crate::project::{layout_key, project_with_options};
+use crate::project::{layout_key, project};
 use crate::sidebar::fixture::{machine, term, view};
-use crate::structure::{Adoption, Document as OwnDocument, ReadOptions, is_app_space_id};
+use crate::structure::{Adoption, Document as OwnDocument, is_app_space_id};
 
 const OPAQUE_SPACE: &str = "0123456789abcdef0123456789abcdef";
 const OPAQUE_TAB: &str = "fedcba9876543210fedcba9876543210";
@@ -45,7 +45,7 @@ fn attach_doc(v: &mut View, name: &str, machine_name: Option<&str>, value: serde
 }
 
 fn project_label(v: &View, selected: &str) -> (String, bool) {
-    let projected = project_with_options(v, Some(selected), ReadOptions::default());
+    let projected = project(v, Some(selected));
     let workspace = &projected.snapshot.workspaces[0];
     (workspace.label.clone(), workspace.custom_label)
 }
@@ -266,9 +266,7 @@ fn app_space_id_rules_and_live_sp_orphan_display_behavior_are_preserved() {
         finished.reason = Some("killed".into());
         let mut v = view(vec![kept, finished], vec![]);
         attach_doc(&mut v, "herdr-app", None, app_doc.clone());
-        let workspaces = project_with_options(&v, Some("t1"), ReadOptions::default())
-            .snapshot
-            .workspaces;
+        let workspaces = project(&v, Some("t1")).snapshot.workspaces;
         assert_eq!(
             workspaces.len(),
             if should_hide { 1 } else { 2 },
@@ -285,7 +283,7 @@ fn app_space_id_rules_and_live_sp_orphan_display_behavior_are_preserved() {
     );
     let mut v = view(vec![kept, orphan], vec![]);
     attach_doc(&mut v, "herdr-app", None, app_doc);
-    let projected = project_with_options(&v, Some("t2"), ReadOptions::default());
+    let projected = project(&v, Some("t2"));
     let orphan_ws = projected
         .snapshot
         .workspaces

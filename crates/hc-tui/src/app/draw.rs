@@ -96,6 +96,14 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
         .as_ref()
         .filter(|popup| popup.worker.is_some())
         .map(|popup| popup.terminal.as_str());
+    let (dragged_workspace, workspace_drop_indicator_row) =
+        match (&app.chrome_drag, &app.workspace_press) {
+            (Some(super::mouse::ChromeDrag::Workspace { drop }), Some(press)) => (
+                Some((&press.endpoint_id, press.workspace_id.as_str())),
+                drop.map(|drop| drop.row),
+            ),
+            _ => (None, None),
+        };
     let state = crate::chrome::render::ShellRenderState {
         machine_diagnostics: &app.shell_state.machine_diagnostics,
         endpoints: &app.projection.endpoints,
@@ -125,8 +133,8 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
         tab_drag_insert_index: app.tab_drag_index,
         selected_workspace_id: app.navigate_target.as_ref(),
         reveal_navigation_workspace: &mut app.shell_state.reveal_navigation_workspace,
-        dragged_workspace_id: None,
-        workspace_drop_indicator_row: None,
+        dragged_workspace,
+        workspace_drop_indicator_row,
         update_badge,
         compact: app
             .shell_state

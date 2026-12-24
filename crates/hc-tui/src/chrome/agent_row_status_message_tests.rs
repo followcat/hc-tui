@@ -1,7 +1,6 @@
-//! hc-tui only: `[ui] agent_row_status_message = true` puts the
-//! `status_message` token on the default agent rows and ends the compact
-//! row with the message. Custom `[ui.sidebar.agents]` rows are the user's.
-//! Off, every row draws exactly as before.
+//! hc-tui only: default agent rows include the `status_message` token, and
+//! compact agent rows end with the message. Custom `[ui.sidebar.agents]` rows
+//! remain the user's.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -48,65 +47,49 @@ fn panel(msg: &str, shell: &ClientShellConfig, width: u16) -> Vec<String> {
 }
 
 #[test]
-fn off_the_rows_are_unchanged() {
-    let off = shell("[ui]\nagent_row_status_message = false\n");
-    assert_eq!(panel(MSG, &off, 40), panel("", &off, 40));
-    assert_eq!(panel(MSG, &off, 40)[1], "   claude-code");
-}
-
-#[test]
-fn on_the_default_rows_show_the_message_after_the_app_name() {
-    let on = shell("");
-    let drawn = panel(MSG, &on, 40);
+fn default_rows_show_the_message_after_the_app_name() {
+    let default = shell("");
+    let drawn = panel(MSG, &default, 40);
     assert_eq!(drawn.len(), 2, "{drawn:?}");
     assert_eq!(drawn[1], "   claude-code · 2 shells still running");
-    // The first line is the default one.
-    assert_eq!(
-        drawn[0],
-        panel(MSG, &shell("[ui]\nagent_row_status_message = false\n"), 40)[0]
-    );
     // Narrow: truncated on the same lines, never an extra one.
-    let narrow = panel(MSG, &on, 24);
+    let narrow = panel(MSG, &default, 24);
     assert_eq!(narrow.len(), 2, "{narrow:?}");
     assert!(narrow[1].contains('…'), "{narrow:?}");
     assert!(narrow[1].chars().count() <= 24, "{narrow:?}");
-    // No message: today's text.
-    assert_eq!(panel("", &on, 40)[1], "   claude-code");
+    // No message: clean app name.
+    assert_eq!(panel("", &default, 40)[1], "   claude-code");
 }
 
 #[test]
-fn it_is_the_same_as_writing_the_token_into_the_default_rows() {
-    let by_flag = shell("[ui]\nagent_row_status_message = true\n");
+fn default_matches_writing_the_token_into_the_default_rows() {
+    let default = shell("");
     let by_hand = shell(
         "[ui.sidebar.agents]\nrows = [['state_icon', 'machine', 'workspace', 'tab'], \
          ['agent', 'status_message']]\n",
     );
-    assert_eq!(by_flag.agents, by_hand.agents);
-    assert_eq!(panel(MSG, &by_flag, 40), panel(MSG, &by_hand, 40));
+    assert_eq!(default.agents, by_hand.agents);
+    assert_eq!(panel(MSG, &default, 40), panel(MSG, &by_hand, 40));
 }
 
 #[test]
-fn custom_rows_win_and_the_flag_does_not_add_to_them() {
-    let flag = "[ui]\nagent_row_status_message = true\n";
-    let without = format!("{flag}[ui.sidebar.agents]\nrows = [['state_icon', 'agent']]\n");
+fn custom_rows_win_and_are_never_rewritten() {
+    let without = "[ui.sidebar.agents]\nrows = [['state_icon', 'agent']]\n";
     assert_eq!(
-        panel(MSG, &shell(&without), 40),
-        panel("", &shell(&without), 40)
+        panel(MSG, &shell(without), 40),
+        panel("", &shell(without), 40)
     );
-    // With the token in their rows the message shows, flag or not.
     let rows = "[ui.sidebar.agents]\nrows = [['agent', 'status_message']]\n";
-    for text in [rows.to_owned(), format!("{flag}{rows}")] {
-        let drawn = panel(MSG, &shell(&text), 40);
-        assert_eq!(drawn.len(), 1, "{drawn:?}");
-        assert!(
-            drawn[0].ends_with("claude-code · 2 shells still running"),
-            "{drawn:?}"
-        );
-    }
+    let drawn = panel(MSG, &shell(rows), 40);
+    assert_eq!(drawn.len(), 1, "{drawn:?}");
+    assert!(
+        drawn[0].ends_with("claude-code · 2 shells still running"),
+        "{drawn:?}"
+    );
     // Per-agent rows are the user's as well.
-    let by_agent = format!("{flag}[ui.sidebar.agents.rows_by_agent]\nclaude = [['agent']]\n");
-    assert_eq!(panel(MSG, &shell(&by_agent), 40).len(), 1);
-    assert!(!panel(MSG, &shell(&by_agent), 40)[0].contains("shells"));
+    let by_agent = "[ui.sidebar.agents.rows_by_agent]\nclaude = [['agent']]\n";
+    assert_eq!(panel(MSG, &shell(by_agent), 40).len(), 1);
+    assert!(!panel(MSG, &shell(by_agent), 40)[0].contains("shells"));
 }
 
 /// The compact row of `t1`, `width` wide, as text.
@@ -133,30 +116,19 @@ fn compact_line(msg: &str, shell: &ClientShellConfig, width: u16) -> String {
 }
 
 #[test]
-fn compact_rows_end_with_the_message_only_with_the_flag() {
-    let compact_off = "[ui]\ncompact_sidebar = true\nagent_row_status_message = false\n";
-    let off = compact_line(MSG, &shell(compact_off), 48);
-    assert_eq!(off, " acme-shop                                     ●");
+fn compact_rows_end_with_the_message() {
     let compact_default = "[ui]\ncompact_sidebar = true\n";
     let on = compact_line(MSG, &shell(compact_default), 48);
     assert_eq!(on, " acme-shop · 2 shells still running            ●");
-    // No message: today's row.
-    assert_eq!(compact_line("", &shell(compact_default), 48), off);
+    assert_eq!(
+        compact_line("", &shell(compact_default), 48),
+        " acme-shop                                     ●"
+    );
 }
 
 #[test]
-fn compact_rows_ignore_custom_rows_and_their_token() {
-    // The compact row is one fixed line: `[ui.sidebar.agents]` rows, and the
-    // token in them, do not apply. Only the flag adds the message.
-    let rows = "[ui]\ncompact_sidebar = true\nagent_row_status_message = false\n[ui.sidebar.agents]\n\
-                rows = [['agent', 'status_message']]\n";
-    assert_eq!(
-        compact_line(MSG, &shell(rows), 48),
-        compact_line("", &shell(rows), 48)
-    );
-    let flagged = rows.replace(
-        "agent_row_status_message = false",
-        "agent_row_status_message = true",
-    );
-    assert!(compact_line(MSG, &shell(&flagged), 48).contains("2 shells still running"));
+fn compact_rows_ignore_custom_rows_and_still_show_the_message() {
+    let rows = "[ui]\ncompact_sidebar = true\n[ui.sidebar.agents]\n\
+                rows = [['agent']]\n";
+    assert!(compact_line(MSG, &shell(rows), 48).contains("2 shells still running"));
 }

@@ -99,6 +99,48 @@ pub(crate) fn workspace_entries(
     entries
 }
 
+/// The units a workspace drag moves and drops between, by workspace id: a
+/// workspace on its own, or a repository's checkout and its linked worktrees.
+pub(crate) fn workspace_blocks(snapshot: &ClientShellSnapshot) -> Vec<Vec<String>> {
+    let mut blocks = Vec::<Vec<String>>::new();
+    let mut open_group = None;
+    for entry in workspace_entries(snapshot, &HashSet::new()) {
+        let group = parent_group_key(snapshot, entry.index);
+        let joins = entry.indented || (group.is_some() && group == open_group);
+        let id = snapshot.workspaces[entry.index].workspace_id.clone();
+        match blocks.last_mut().filter(|_| joins) {
+            Some(block) => block.push(id),
+            None => {
+                blocks.push(vec![id]);
+                open_group = group;
+            }
+        }
+    }
+    blocks
+}
+
+/// The line a dragged workspace would land on. The slot above the first entry
+/// is the row over the list.
+pub(crate) fn render_workspace_drop_indicator(
+    buffer: &mut Buffer,
+    body: Rect,
+    row: Option<u16>,
+    palette: &Palette,
+) {
+    let Some(row) = row.filter(|row| row.saturating_add(1) >= body.y && *row < body.bottom())
+    else {
+        return;
+    };
+    put_text(
+        buffer,
+        body.x,
+        row,
+        body.width,
+        &"─".repeat(body.width as usize),
+        Style::default().fg(palette.accent),
+    );
+}
+
 pub(crate) fn parent_group_key(snapshot: &ClientShellSnapshot, index: usize) -> Option<String> {
     let workspace = snapshot.workspaces.get(index)?;
     let worktree = workspace.worktree.as_ref()?;

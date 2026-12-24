@@ -121,15 +121,11 @@ impl PanelRow {
     }
 }
 
-/// The panel's entries. With `agent_panel_space_headers` on, sorted by
-/// space and not filtered to a view, a header with the space's name opens
-/// each run of that space's agents, and a space in `folded` keeps only
-/// its header. Otherwise the list stays flat: the reference's space order
-/// has no headers, and by priority one space's agents are spread.
-///
-/// With worker nesting on, a panel sorted by space and not filtered also
-/// nests a worker's row under its parent's, headers or not
-/// (`agent_panel_nests_workers`).
+/// The panel's entries. When sorted by space and not filtered to a view,
+/// a header with the space's name opens each run of that space's agents
+/// and nests a worker's row under its parent's (`agent_panel_nests_workers`),
+/// while a space in `folded` keeps only its header. Otherwise the list stays
+/// flat: by priority one space's agents are spread.
 #[cfg(test)]
 pub(crate) fn panel_rows(
     snapshot: &ClientShellSnapshot,

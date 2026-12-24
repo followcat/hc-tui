@@ -41,7 +41,6 @@ fn worker_with(address: &str, name: &str, parent: &str, status: &str, created_ms
 }
 
 fn build_fold_app(
-    fold_helpers: bool,
     fold_idle: bool,
     prefs_file: PathBuf,
     terms: Vec<Terminal>,
@@ -49,9 +48,6 @@ fn build_fold_app(
 ) -> App {
     let mut cfg = crate::config::Config::default();
     cfg.ui.agent_panel_sort = Spaces;
-    cfg.ui.agent_panel_space_headers = true;
-    cfg.ui.nest_worker_terminals = true;
-    cfg.ui.fold_worker_helpers = fold_helpers;
     cfg.ui.fold_idle_agents = fold_idle;
     let live = cfg.live_keybinds();
     let mut shell = crate::chrome::ClientShellConfig::from_config(&cfg, None, None, PathBuf::new());
@@ -105,7 +101,7 @@ fn helper_fold_terms() -> Vec<Terminal> {
 #[tokio::test]
 async fn click_helper_summary_expands_parent_and_persists_across_reload() {
     let prefs_file = temp_prefs_file("summary-reload");
-    let mut app = build_fold_app(true, false, prefs_file.clone(), helper_fold_terms(), vec![]);
+    let mut app = build_fold_app(false, prefs_file.clone(), helper_fold_terms(), vec![]);
     app.focused = Some("t5".into());
     app.refresh_projection();
     draw_to(&mut app, 120, 40);
@@ -130,7 +126,7 @@ async fn click_helper_summary_expands_parent_and_persists_across_reload() {
     let saved = crate::preferences::load(&prefs_file).expect("preferences persisted");
     assert_eq!(saved.expanded_agent_helpers, vec!["t1"]);
 
-    let mut reloaded = build_fold_app(true, false, prefs_file.clone(), helper_fold_terms(), vec![]);
+    let mut reloaded = build_fold_app(false, prefs_file.clone(), helper_fold_terms(), vec![]);
     assert!(reloaded.shell_state.expanded_agent_helpers.contains("t1"));
     draw_to(&mut reloaded, 120, 40);
     assert!(reloaded.hit_map.agents.iter().any(|(_, id)| id == "t2"));
@@ -141,7 +137,7 @@ async fn click_helper_summary_expands_parent_and_persists_across_reload() {
 #[tokio::test]
 async fn parent_chevron_toggles_without_activating_while_row_activates_and_all_blocked_toggles() {
     let prefs_file = temp_prefs_file("chevron-all-blocked");
-    let mut app = build_fold_app(true, false, prefs_file.clone(), helper_fold_terms(), vec![]);
+    let mut app = build_fold_app(false, prefs_file.clone(), helper_fold_terms(), vec![]);
     app.toggle_expanded_agent_helpers(&ClientEndpointId::Local, "t1".into());
     app.focused = Some("t5".into());
     app.refresh_projection();
@@ -172,7 +168,7 @@ async fn parent_chevron_toggles_without_activating_while_row_activates_and_all_b
         tabbed("t5", "solo", "other", "working", 2),
     ];
     let blk_prefs = temp_prefs_file("blk-only");
-    let mut blk_app = build_fold_app(true, false, blk_prefs.clone(), all_blocked, vec![]);
+    let mut blk_app = build_fold_app(false, blk_prefs.clone(), all_blocked, vec![]);
     blk_app.focused = Some("t5".into());
     blk_app.refresh_projection();
     draw_to(&mut blk_app, 120, 40);
@@ -193,7 +189,7 @@ async fn idle_header_click_toggles_and_persists_across_reload() {
         tabbed("t2", "sleeper-1", "shop", "idle", 1),
         tabbed("t3", "sleeper-2", "quiet", "idle", 2),
     ];
-    let mut app = build_fold_app(false, true, prefs_file.clone(), terms.clone(), vec![]);
+    let mut app = build_fold_app(true, prefs_file.clone(), terms.clone(), vec![]);
     app.focused = Some("t1".into());
     app.refresh_projection();
     draw_to(&mut app, 120, 40);
@@ -220,7 +216,7 @@ async fn idle_header_click_toggles_and_persists_across_reload() {
     assert!(app.hit_map.agents.iter().any(|(_, id)| id == "t2"));
     assert!(app.hit_map.agents.iter().any(|(_, id)| id == "t3"));
 
-    let mut reloaded = build_fold_app(false, true, prefs_file.clone(), terms, vec![]);
+    let mut reloaded = build_fold_app(true, prefs_file.clone(), terms, vec![]);
     assert_eq!(reloaded.shell_state.agent_idle_group_expanded, Some(true));
     draw_to(&mut reloaded, 120, 40);
     let idle_rect = reloaded.hit_map.extra.agent_idle_header.unwrap();
@@ -234,7 +230,7 @@ async fn worker_popup_passes_through_helper_summary_toggle_and_idle_header_click
     let prefs_file = temp_prefs_file("popup-pass");
     let mut terms = helper_fold_terms();
     terms.push(tabbed("t6", "sleeper", "quiet", "idle", 5));
-    let mut app = build_fold_app(true, true, prefs_file.clone(), terms, vec![]);
+    let mut app = build_fold_app(true, prefs_file.clone(), terms, vec![]);
     app.focused = Some("t1".into());
     app.refresh_projection();
     app.open_worker_popup("t4".into());
@@ -268,16 +264,14 @@ async fn keybind_actions_toggle_enclosing_parent_and_idle_group_when_enabled() {
     terms.push(tabbed("t6", "sleeper", "quiet", "idle", 5));
 
     let prefs_off = temp_prefs_file("keys-off");
-    let mut off = build_fold_app(false, false, prefs_off.clone(), terms.clone(), vec![]);
+    let mut off = build_fold_app(false, prefs_off.clone(), terms.clone(), vec![]);
     off.focused = Some("t1".into());
     off.refresh_projection();
-    off.on_action(A::ToggleWorkerHelpers, 120);
     off.on_action(A::ToggleIdleAgents, 120);
-    assert!(off.shell_state.expanded_agent_helpers.is_empty());
     assert_eq!(off.shell_state.agent_idle_group_expanded, None);
 
     let prefs_on = temp_prefs_file("keys-on");
-    let mut app = build_fold_app(true, true, prefs_on.clone(), terms, vec![]);
+    let mut app = build_fold_app(true, prefs_on.clone(), terms, vec![]);
     app.focused = Some("t1".into());
     app.refresh_projection();
     app.on_action(A::ToggleWorkerHelpers, 120);
@@ -321,9 +315,6 @@ async fn multi_endpoint_isolation_pure_render_and_explicit_nav_reveal() {
     );
     pending_attach(&mut app);
     app.shell.agent_panel_sort = Spaces;
-    app.shell.agent_panel_space_headers = true;
-    app.shell.nest_worker_terminals = true;
-    app.shell.fold_worker_helpers = true;
     app.shell.fold_idle_agents = true;
     app.focused = Some("t1".into());
     app.refresh_projection();

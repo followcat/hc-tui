@@ -24,8 +24,7 @@ pub(super) struct CompactAgentMeta<'a> {
     pub workspace_label: &'a str,
     pub tab_label: Option<&'a str>,
     pub worker_name: Option<&'a str>,
-    /// The agent's reported status message; drawn last, only with
-    /// `ui.agent_row_status_message`.
+    /// The agent's reported status message; drawn last on ordinary rows.
     pub status_msg: Option<&'a str>,
 }
 
@@ -228,8 +227,7 @@ pub(super) fn render_compact_agent_row(
                 &shown_ws,
                 primary_style,
             );
-            let status_msg = meta.status_msg.filter(|_| config.agent_row_status_message);
-            for extra in [meta.tab_label, machine_label, status_msg]
+            for extra in [meta.tab_label, machine_label, meta.status_msg]
                 .into_iter()
                 .flatten()
             {

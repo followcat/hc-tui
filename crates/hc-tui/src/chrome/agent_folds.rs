@@ -87,11 +87,10 @@ fn has_entry(
     }
 }
 
-/// Whether the agents panel heads its spaces: the option is on and the
-/// panel is sorted by space. Only then do folds mean anything.
+/// Whether the agents panel heads its spaces: true whenever the panel is
+/// sorted by space. Only then do space folds mean anything.
 pub(crate) fn space_headers_shown(config: &super::ClientShellConfig) -> bool {
-    config.agent_panel_space_headers
-        && config.agent_panel_sort == crate::config::AgentPanelSortConfig::Spaces
+    config.agent_panel_sort == crate::config::AgentPanelSortConfig::Spaces
 }
 
 /// Whether the panel draws space headers right now: headers shown and no
@@ -104,14 +103,11 @@ pub(crate) fn agent_panel_grouped(
 }
 
 /// Whether the panel nests a worker's row under its parent's right now:
-/// worker nesting is on, the panel is sorted by space and no agent view
-/// filters it. Space headers (and so folds) do not decide it: a worker
-/// nests with or without them.
+/// sorted by space and no agent view filtering the list.
 pub(crate) fn agent_panel_nests_workers(
     config: &super::ClientShellConfig,
     agent_view_label: Option<&str>,
 ) -> bool {
-    config.nest_worker_terminals
-        && config.agent_panel_sort == crate::config::AgentPanelSortConfig::Spaces
+    config.agent_panel_sort == crate::config::AgentPanelSortConfig::Spaces
         && agent_view_label.is_none()
 }

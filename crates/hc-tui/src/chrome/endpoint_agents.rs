@@ -400,12 +400,11 @@ impl PanelEntry {
     }
 }
 
-/// The panel's entries across machines. With `agent_panel_space_headers`
-/// on, sorted by space and not filtered to a view, a header with the
-/// space's name opens each run of one machine's space, as the Herdr app
-/// heads its grouped list: the machine is not named, and a space of the
-/// same name on another machine opens a group of its own. A space in
-/// `folds` keeps only its header.
+/// The panel's entries across machines. When sorted by space and not
+/// filtered to a view, a header with the space's name opens each run of
+/// one machine's space, as the Herdr app heads its grouped list: the
+/// machine is not named, and a space of the same name on another machine
+/// opens a group of its own. A space in `folds` keeps only its header.
 #[path = "endpoint_agent_entries.rs"]
 mod entries;
 use entries::flat_agent_rows;

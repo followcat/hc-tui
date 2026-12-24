@@ -273,11 +273,10 @@ pub(crate) struct ContextMenuRender {
     pub rows: Vec<(Rect, usize)>,
 }
 
-pub(crate) fn render_context_menu_with_shadow(
+pub(crate) fn render_context_menu(
     buffer: &mut Buffer,
     menu: &ContextMenu,
     palette: &Palette,
-    shadow: bool,
 ) -> Option<ContextMenuRender> {
     let items = menu.items();
     let screen = buffer.area;
@@ -309,7 +308,6 @@ pub(crate) fn render_context_menu_with_shadow(
         palette.accent,
         PopupChrome::Menu,
         palette,
-        shadow,
     )?;
     let inner = geom.inner;
     let bg = overlay_bg(palette);

@@ -11,7 +11,12 @@ use ratatui::layout::Rect;
 
 /// `tabbed` in a checkout of the repository `acme-shop`: the main one, or
 /// a linked worktree named `checkout`.
-fn in_checkout(mut term: Terminal, core: &str, checkout: &str, linked: bool) -> Terminal {
+pub(super) fn in_checkout(
+    mut term: Terminal,
+    core: &str,
+    checkout: &str,
+    linked: bool,
+) -> Terminal {
     term.repository = Some(RepositoryFacts {
         core_id: core.into(),
         cwd: format!("/home/user/{checkout}"),

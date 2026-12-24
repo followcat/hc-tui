@@ -155,9 +155,10 @@ pub(super) async fn run(
         Action::Create(_) => &["doc.get", "doc.set", "terminal.run"],
         Action::Close { .. } => &["doc.get", "doc.set", "terminal.get", "terminal.kill"],
         Action::RenamePane { .. } => &["terminal.get", "terminal.label"],
-        Action::Edit(_) | Action::RenameSpace { .. } | Action::Forget { .. } => {
-            &["doc.get", "doc.set"]
-        }
+        Action::Edit(_)
+        | Action::RenameSpace { .. }
+        | Action::MoveSpaces(_)
+        | Action::Forget { .. } => &["doc.get", "doc.set"],
         Action::Machine(_) => &[machine_method],
         Action::SendLine { .. } => &["terminal.get", "terminal.send"],
         Action::Interrupt { .. } => &["terminal.get", "terminal.interrupt"],

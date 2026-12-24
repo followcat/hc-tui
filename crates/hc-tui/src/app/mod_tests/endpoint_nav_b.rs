@@ -82,7 +82,6 @@ async fn agent_row_reveal_counts_space_headers_across_machines() {
         ],
     );
     app.shell.agent_panel_sort = crate::config::AgentPanelSortConfig::Spaces;
-    app.shell.agent_panel_space_headers = true;
     pending_attach(&mut app);
     app.focused = Some("t1".into());
     app.refresh_projection();

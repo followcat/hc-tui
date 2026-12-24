@@ -14,8 +14,8 @@ use super::render::{
     put_version_badge,
 };
 use super::sidebar_render::{
-    displayed_workspace_status, render_parent_group_toggle, render_workspace_rows,
-    workspace_entries, workspace_rows,
+    displayed_workspace_status, render_parent_group_toggle, render_workspace_drop_indicator,
+    render_workspace_rows, workspace_entries, workspace_rows,
 };
 use super::sidebar_tab_rows::{ChildArea, child_takes_focus, draw_children, entry_height};
 use super::snapshot::{ClientEndpointStatus, ClientShellSnapshot};
@@ -283,7 +283,8 @@ pub(crate) fn render_expanded(
                     (current, !child_takes_focus(&children)),
                     selected,
                     navigating,
-                    false,
+                    state.dragged_workspace
+                        == Some((&endpoint.endpoint_id, &workspace.workspace_id)),
                     palette,
                 );
                 if endpoint.status != ClientEndpointStatus::Online {
@@ -335,6 +336,7 @@ pub(crate) fn render_expanded(
         hits.workspace_scrollbar = track;
         super::scroll::render_list_scrollbar(buffer, track, metrics, palette);
     }
+    render_workspace_drop_indicator(buffer, body, state.workspace_drop_indicator_row, palette);
 
     super::endpoint_sidebar_footer::render_machines_footer(
         buffer,

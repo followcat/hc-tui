@@ -9,7 +9,6 @@ pub(crate) mod workers;
 pub(crate) use reader::is_app_space_id;
 pub(crate) use reader::is_opaque_id;
 pub use reader::read;
-pub use reader::read_with;
 pub use tree::Tree;
 
 use serde::{Deserialize, Serialize};
@@ -24,8 +23,7 @@ pub struct Space {
     pub custom_name: bool,
     pub folder: String,
     pub tabs: Vec<Tab>,
-    /// Workers with no tab of their own (see [`ReadOptions::nest_workers`]),
-    /// in creation order.
+    /// Workers with no tab of their own, in creation order.
     pub workers: Vec<HiddenWorker>,
 }
 
@@ -47,16 +45,6 @@ pub struct Tab {
     pub root: Tree,
 }
 
-/// Inputs to `read` beyond the terminals and documents. `Default` is the
-/// flat herdr TUI behaviour; every flag is opt-in.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ReadOptions {
-    /// Keep a terminal started from another terminal (a worker), with no
-    /// placement of its own, out of every tab: its agent row nests under its
-    /// parent's, it opens in a popup, and it is hidden once finished.
-    pub nest_workers: bool,
-}
-
 /// Only overrides belong here: inventory and herdr-app remain authoritative
 /// for membership. Unknown fields survive a read/modify/write round trip.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -68,6 +56,10 @@ pub struct Document {
     pub tabs: BTreeMap<String, TabLayout>,
     #[serde(default)]
     pub order: BTreeMap<String, Vec<String>>,
+    /// Workspace ids in sidebar order by machine, `""` for the local one.
+    /// Workspaces not listed follow in their usual order.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spaces: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub active: BTreeMap<String, String>,
     #[serde(default)]
@@ -85,6 +77,7 @@ impl Default for Document {
             focus: None,
             tabs: BTreeMap::new(),
             order: BTreeMap::new(),
+            spaces: BTreeMap::new(),
             active: BTreeMap::new(),
             closed: BTreeMap::new(),
             adoptions: BTreeMap::new(),

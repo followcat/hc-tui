@@ -57,13 +57,12 @@ impl App {
         }
         // Agent rows — including the agent chips drawn inside workspace
         // rows — open the hc-tui extension agent menu (parity.md).
-        if self.shell.pinned_agents
-            && let Some((endpoint_id, pane_id)) = self
-                .hit_map
-                .endpoint_agents
-                .iter()
-                .find(|(rect, _, _)| contains(*rect, point))
-                .map(|(_, endpoint_id, pane_id)| (endpoint_id.clone(), pane_id.clone()))
+        if let Some((endpoint_id, pane_id)) = self
+            .hit_map
+            .endpoint_agents
+            .iter()
+            .find(|(rect, _, _)| contains(*rect, point))
+            .map(|(_, endpoint_id, pane_id)| (endpoint_id.clone(), pane_id.clone()))
         {
             self.open_agent_context_menu_on(endpoint_id, &pane_id, point);
             return;

@@ -375,7 +375,7 @@ the same text while output or scrolling moves the viewport, dragging beyond the 
 auto-scrolls, and release copies the originally selected text. One-shot popups keep their visible-frame
 selection.
 
-A worker popup (`nest_worker_terminals`, on by default: click a worker's agent row) takes the float's rules for typing: every key
+A worker popup (click a worker's agent row) takes the float's rules for typing: every key
 reaches the worker, a direct lock key and the popup chords such as `Alt+F` included, and plain `PageUp` and `PageDown` page
 its scrollback. It differs from a float in three ways:
 
@@ -396,7 +396,7 @@ For a persistent float, `width` and `height` percentages are shares of the whole
 centered float may cover the sidebar and tab chrome. Explicit cell counts still size the frame exactly.
 One-shot popups continue to resolve percentages against the pane surface.
 
-Both persistent floats and one-shot popups draw a unified modal frame: the background dims, a 1-cell outer gutter and rounded `╭╮╰╯` border lift the popup onto an elevated surface, and a 1-cell drop shadow sits right and below (terminal-default VT cells keep their translucency). Persistent floats add a rich title carrying the binding, owning tab, and program, with the hide chord hinted on the right — the hint drops when the frame is too narrow to show it clear of the title. The border is the theme accent while focused and turns muted while the [keyboard is locked](#keyboard-lock). You can toggle backdrop dimming and shadows in `~/.config/herdr/config.toml` via `[ui] popup_backdrop` (`"dim"` or `"none"`) and `popup_shadow` (`true` or `false`).
+Both persistent floats and one-shot popups draw a unified modal frame: the background dims, a 1-cell outer gutter and rounded `╭╮╰╯` border lift the popup onto an elevated surface, and a 1-cell drop shadow sits right and below (terminal-default VT cells keep their translucency, and 16-color `terminal` palettes omit drop shadows). Persistent floats add a rich title carrying the binding, owning tab, and program, with the hide chord hinted on the right — the hint drops when the frame is too narrow to show it clear of the title. The border is the theme accent while focused and turns muted while the [keyboard is locked](#keyboard-lock).
 
 ```text
 ╭ float alt+f — work — zsh          alt+f hide · esc sends to program ╮
@@ -438,7 +438,7 @@ clipboard owner that stopped answering), the notice says why.
 
 Four optional `[keys]` actions are unbound by default:
 
-- **`toggle_worker_helpers`**: toggles helper expansion for the focused parent (or its enclosing parent when focused on a nested helper or while a worker popup is open) when `[ui] fold_worker_helpers` is active.
+- **`toggle_worker_helpers`**: toggles helper expansion for the focused parent (or its enclosing parent when focused on a nested helper or while a worker popup is open) when sorted by `spaces` and no agent view filter is active.
 - **`toggle_idle_agents`**: toggles the trailing `idle` group header when `[ui] fold_idle_agents` is enabled and no agent view filter is active.
-- **`toggle_pin_agent`**: pins or unpins the focused agent (normalized to its depth-0 root when worker nesting is active, or the active worker popup target) when `[ui] pinned_agents` is enabled and no agent view filter is active.
-- **`toggle_pinned_agents`**: toggles the top `pinned` group header when `[ui] pinned_agents` is enabled and no agent view filter is active.
+- **`toggle_pin_agent`**: pins or unpins the focused agent (normalized to its depth-0 root in `spaces` sort, or the active worker popup target) when no agent view filter is active.
+- **`toggle_pinned_agents`**: toggles the top `pinned` group header when no agent view filter is active.

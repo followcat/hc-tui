@@ -42,7 +42,6 @@ async fn rail_click_through_global_menu_marks_stale_and_scroll() {
         true,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::Letter,
-        true,
         terms,
         vec![],
     );
@@ -148,7 +147,6 @@ async fn rail_click_through_global_menu_marks_stale_and_scroll() {
         false,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::None,
-        true,
         m_terms.clone(),
         vec![machine("host-b", "unreachable")],
     );
@@ -156,7 +154,6 @@ async fn rail_click_through_global_menu_marks_stale_and_scroll() {
         false,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::Letter,
-        true,
         m_terms.clone(),
         vec![machine("host-b", "unreachable")],
     );
@@ -293,7 +290,6 @@ async fn rail_click_through_global_menu_marks_stale_and_scroll() {
         false,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::Color,
-        true,
         m_terms,
         vec![],
     );
@@ -334,7 +330,6 @@ async fn rail_click_through_global_menu_marks_stale_and_scroll() {
         false,
         SidebarCollapsedModeConfig::Rail,
         SpaceIdentityMarkStyle::Letter,
-        true,
         many,
         vec![],
     );

@@ -39,13 +39,12 @@ fn status_dot(status: AgentStatus) -> &'static str {
     status_icon(status, crate::config::StatusIndicatorStyle::Dots)
 }
 
-pub(crate) fn render_navigator_overlay_with_shadow(
+pub(crate) fn render_navigator_overlay(
     b: &mut Buffer,
     n: &NavigatorState,
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
     p: &Palette,
-    shadow: bool,
 ) -> Option<NavigatorRender> {
     let a = b.area;
     let width = a.width.saturating_sub(4).min(116);
@@ -60,7 +59,6 @@ pub(crate) fn render_navigator_overlay_with_shadow(
         p.accent,
         PopupChrome::BorderJoined,
         p,
-        shadow,
     )?;
     let q = geom.outer;
     let br = geom.border;

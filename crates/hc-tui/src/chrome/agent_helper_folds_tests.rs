@@ -5,16 +5,15 @@ use crate::chrome::agent_helper_folds::{FoldInput, FoldedEntry, fold_panel_entri
 use crate::chrome::agent_nesting::tree_lines;
 use crate::chrome::agent_reveal::{reveal_plan_for_agent, toggleable_parent_for_pane};
 use crate::chrome::agent_rows::{PanelRow, panel_rows_with_folds};
-use crate::chrome::agent_tree_fixture::{NEST, config, plan_terminals, worker};
+use crate::chrome::agent_tree_fixture::{config, plan_terminals, worker};
 use crate::chrome::snapshot::ClientEndpointId;
 use crate::chrome::status::AgentStatus::{self, Blocked, Done, Idle, Waiting, Working};
 use crate::config::AgentPanelSortConfig::{Priority, Spaces};
-use crate::project::project_with_options;
+use crate::project::project;
 use crate::sidebar::fixture::{agent, view};
 
-fn shell_with(fold_helpers: bool, fold_idle: bool) -> crate::chrome::ClientShellConfig {
-    let mut cfg = config(Spaces, true);
-    cfg.fold_worker_helpers = fold_helpers;
+fn shell_with(fold_idle: bool) -> crate::chrome::ClientShellConfig {
+    let mut cfg = config(Spaces);
     cfg.fold_idle_agents = fold_idle;
     cfg
 }
@@ -45,19 +44,15 @@ fn item<'a>(
 }
 
 #[test]
-fn flags_off_match_legacy_tree_without_summary_or_idle_header() {
-    let snapshot = project_with_options(&view(plan_terminals(), vec![]), Some("t1"), NEST).snapshot;
-    let cfg = shell_with(false, false);
+fn idle_off_keeps_idle_header_omitted_while_helper_folding_stays_active() {
+    let snapshot = project(&view(plan_terminals(), vec![]), Some("t1")).snapshot;
+    let cfg = shell_with(false);
     let rows = panel_rows_with_folds(&snapshot, &cfg, &AgentFolds::empty());
-    assert!(!rows.iter().any(|row| matches!(
-        row,
-        PanelRow::HelperSummary { .. } | PanelRow::IdleHeader { .. }
-    )));
-    for row in &rows {
-        if let PanelRow::Agent(agent_row) = row {
-            assert_eq!(agent_row.parent_toggle, None);
-        }
-    }
+    assert!(
+        !rows
+            .iter()
+            .any(|row| matches!(row, PanelRow::IdleHeader { .. }))
+    );
     let legacy = super::super::agent_rows::panel_rows(&snapshot, &cfg, &HashSet::new());
     assert_eq!(rows.len(), legacy.len());
 }
@@ -68,7 +63,7 @@ fn folded_parent_shows_singular_and_plural_helper_summary_by_default() {
         item("w1", Some("shop"), "p1", None, Working),
         item("w1", Some("shop"), "c1", Some("p1"), Done),
     ];
-    let cfg = shell_with(true, false);
+    let cfg = shell_with(false);
     let entries = fold_panel_entries(&single, None, &cfg, &AgentFolds::empty());
     assert!(matches!(
         entries.as_slice(),
@@ -87,7 +82,7 @@ fn folded_parent_shows_singular_and_plural_helper_summary_by_default() {
         ] if parent_pane_id == "p1"
     ));
 
-    let snapshot = project_with_options(
+    let snapshot = project(
         &view(
             vec![
                 spaced_parent("p1", "working", "shop"),
@@ -97,7 +92,6 @@ fn folded_parent_shows_singular_and_plural_helper_summary_by_default() {
             vec![],
         ),
         Some("p1"),
-        NEST,
     )
     .snapshot;
     let rows = panel_rows_with_folds(&snapshot, &cfg, &AgentFolds::empty());
@@ -122,7 +116,7 @@ fn blocked_peek_through_reparents_multilevel_with_coherent_connectors() {
         item("w1", Some("shop"), "w3", Some("b2"), Working),
         item("w1", Some("shop"), "b3", Some("b2"), Blocked),
     ];
-    let cfg = shell_with(true, false);
+    let cfg = shell_with(false);
     let entries = fold_panel_entries(&items, None, &cfg, &AgentFolds::empty());
     let summary = entries
         .iter()
@@ -164,7 +158,7 @@ fn all_blocked_folded_parent_omits_summary_and_shows_collapsed_chevron() {
         item("w1", Some("shop"), "p", None, Working),
         item("w1", Some("shop"), "b1", Some("p"), Blocked),
     ];
-    let cfg = shell_with(true, false);
+    let cfg = shell_with(false);
     let entries = fold_panel_entries(&items, None, &cfg, &AgentFolds::empty());
     assert!(matches!(
         entries.as_slice(),
@@ -206,7 +200,7 @@ fn all_blocked_folded_parent_omits_summary_and_shows_collapsed_chevron() {
 
 #[test]
 fn expanded_parent_keeps_toggle_and_spawning_helper_leaves_folded_parent_folded() {
-    let cfg = shell_with(true, false);
+    let cfg = shell_with(false);
     let mut expanded_local = HashSet::new();
     expanded_local.insert("p_open".to_owned());
     let expanded_remote = HashMap::new();
@@ -254,7 +248,7 @@ fn expanded_parent_keeps_toggle_and_spawning_helper_leaves_folded_parent_folded(
 
 #[test]
 fn remote_helper_expansion_is_isolated_per_endpoint() {
-    let cfg = shell_with(true, false);
+    let cfg = shell_with(false);
     let ep_a = ClientEndpointId::Local;
     let ep_b = ClientEndpointId::Remote("host-b".into());
     let items = [
@@ -321,17 +315,17 @@ fn helper_folding_and_idle_group_respect_guards_and_bad_parent_trees() {
         item("w1", Some("shop"), "c1", Some("p1"), Done),
         item("w1", Some("shop"), "i1", None, Idle),
     ];
-    let cfg = shell_with(true, true);
+    let cfg = shell_with(true);
     let filtered = fold_panel_entries(&items, Some("blocked"), &cfg, &AgentFolds::empty());
     assert!(!filtered.iter().any(|e| matches!(
         e,
         FoldedEntry::HelperSummary { .. } | FoldedEntry::IdleHeader { .. }
     )));
 
-    // `nest_worker_terminals = false` disables helper folding while keeping idle group.
-    let mut no_nest = cfg.clone();
-    no_nest.nest_worker_terminals = false;
-    let flat = fold_panel_entries(&items, None, &no_nest, &AgentFolds::empty());
+    // Priority sort disables helper folding while keeping idle group.
+    let mut flat_cfg = cfg.clone();
+    flat_cfg.agent_panel_sort = Priority;
+    let flat = fold_panel_entries(&items, None, &flat_cfg, &AgentFolds::empty());
     assert!(
         !flat
             .iter()

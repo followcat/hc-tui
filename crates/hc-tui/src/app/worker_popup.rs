@@ -1,8 +1,7 @@
-//! Workers that have no tab (`ui.nest_worker_terminals`): their agent row
-//! is the only way to reach them, and activating it opens the worker in a
-//! floating popup over the current tab without moving focus. The popup is
-//! an active attach: keys type into the worker, and closing it only
-//! detaches — the worker keeps running.
+//! Workers that have no tab: their agent row is the only way to reach them,
+//! and activating it opens the worker in a floating popup over the current tab
+//! without moving focus. The popup is an active attach: keys type into the
+//! worker, and closing it only detaches — the worker keeps running.
 use super::input::TerminalKey;
 use super::pane::{Role, Spec};
 use super::popup::{PopupState, popup_fit};

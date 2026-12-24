@@ -17,7 +17,6 @@ impl App {
         items_for_shell(
             self.update_ready_version().is_some() || self.restart_ready.is_some(),
             super::update_modal::running_notes(&self.update_state).is_some(),
-            self.shell.pinned_agents,
             self.focused_agent_pin_state().unwrap_or(false),
         )
     }

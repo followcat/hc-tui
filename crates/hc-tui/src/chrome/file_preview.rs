@@ -166,7 +166,6 @@ pub(crate) fn render(
     buf: &mut Buffer,
     view: &FilePreviewView<'_>,
     palette: &Palette,
-    shadow: bool,
 ) -> Option<FilePreviewRender> {
     let (bw, bh) = modal_border_size(buf.area);
     let geom = popup_frame::open_from_border_size(
@@ -179,7 +178,6 @@ pub(crate) fn render(
         palette.accent,
         PopupChrome::Standard,
         palette,
-        shadow,
     )?;
     let inner = geom.inner;
     if inner.width < 20 || inner.height < 5 {

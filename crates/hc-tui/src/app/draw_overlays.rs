@@ -129,18 +129,12 @@ pub(super) fn render_overlays_and_cursor(
         for cell in &mut buf.content {
             cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
         }
-        crate::chrome::popup_frame::dim_backdrop(
-            buf,
-            &app.shell.palette,
-            app.shell.popup_backdrop,
-            None,
-        );
-        crate::chrome::help::render_help_overlay_with_shadow(
+        crate::chrome::popup_frame::dim_backdrop(buf, &app.shell.palette, None);
+        crate::chrome::help::render_help_overlay(
             buf,
             &app.help_state,
             &app.live,
             &app.shell.palette,
-            app.shell.popup_shadow,
         )
         .unwrap_or_default()
     } else {
@@ -284,19 +278,13 @@ pub(super) fn render_overlays_and_cursor(
         for cell in &mut buf.content {
             cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
         }
-        crate::chrome::popup_frame::dim_backdrop(
-            buf,
-            &app.shell.palette,
-            app.shell.popup_backdrop,
-            None,
-        );
-        crate::chrome::navigator_render::render_navigator_overlay_with_shadow(
+        crate::chrome::popup_frame::dim_backdrop(buf, &app.shell.palette, None);
+        crate::chrome::navigator_render::render_navigator_overlay(
             buf,
             navigator,
             &app.projection.endpoints,
             &app.projection.active_endpoint_id,
             &app.shell.palette,
-            app.shell.popup_shadow,
         )
         .unwrap_or_default()
     } else {
@@ -317,19 +305,9 @@ pub(super) fn render_overlays_and_cursor(
         for cell in &mut buf.content {
             cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
         }
-        crate::chrome::popup_frame::dim_backdrop(
-            buf,
-            &app.shell.palette,
-            app.shell.popup_backdrop,
-            None,
-        );
-        crate::chrome::settings_render::render_settings_overlay_with_shadow(
-            buf,
-            settings,
-            &app.shell.palette,
-            app.shell.popup_shadow,
-        )
-        .unwrap_or_default()
+        crate::chrome::popup_frame::dim_backdrop(buf, &app.shell.palette, None);
+        crate::chrome::settings_render::render_settings_overlay(buf, settings, &app.shell.palette)
+            .unwrap_or_default()
     } else {
         crate::chrome::settings_render::SettingsRender::default()
     };
@@ -340,19 +318,9 @@ pub(super) fn render_overlays_and_cursor(
         for cell in &mut buf.content {
             cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
         }
-        crate::chrome::popup_frame::dim_backdrop(
-            buf,
-            &app.shell.palette,
-            app.shell.popup_backdrop,
-            None,
-        );
-        crate::chrome::worktree_render::render_worktree_overlay_with_shadow(
-            buf,
-            worktree,
-            &app.shell.palette,
-            app.shell.popup_shadow,
-        )
-        .unwrap_or_default()
+        crate::chrome::popup_frame::dim_backdrop(buf, &app.shell.palette, None);
+        crate::chrome::worktree_render::render_worktree_overlay(buf, worktree, &app.shell.palette)
+            .unwrap_or_default()
     } else {
         crate::chrome::worktree_render::WorktreeRender::default()
     };
@@ -371,12 +339,7 @@ pub(super) fn render_overlays_and_cursor(
         for cell in &mut buf.content {
             cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
         }
-        crate::chrome::popup_frame::dim_backdrop(
-            buf,
-            &app.shell.palette,
-            app.shell.popup_backdrop,
-            None,
-        );
+        crate::chrome::popup_frame::dim_backdrop(buf, &app.shell.palette, None);
         let view = crate::app::update_modal::view(
             modal,
             &app.update_state,
@@ -384,12 +347,7 @@ pub(super) fn render_overlays_and_cursor(
             app.update_notes_fetching,
             app.install.as_ref(),
         );
-        let rendered = crate::chrome::update_modal::render_with_shadow(
-            buf,
-            &view,
-            &app.shell.palette,
-            app.shell.popup_shadow,
-        );
+        let rendered = crate::chrome::update_modal::render(buf, &view, &app.shell.palette);
         if let (Some(modal), Some(rendered)) = (app.update_modal.as_mut(), rendered) {
             modal.render = rendered;
         }
@@ -434,7 +392,6 @@ pub(super) fn render_overlays_and_cursor(
             highlighted,
             &items,
             &app.shell.palette,
-            app.shell.popup_shadow,
         ) {
             app.hit_map.global_menu_rows = rendered.rows;
             cover_popup(occlusion, rendered.area, buf.area, &app.shell);
@@ -454,12 +411,9 @@ pub(super) fn render_overlays_and_cursor(
         for cell in &mut buf.content {
             cell.modifier = Modifier::from_bits_truncate(cell.modifier.bits() & !0xf000);
         }
-        if let Some(rendered) = crate::chrome::menu::render_context_menu_with_shadow(
-            buf,
-            menu,
-            &app.shell.palette,
-            app.shell.popup_shadow,
-        ) {
+        if let Some(rendered) =
+            crate::chrome::menu::render_context_menu(buf, menu, &app.shell.palette)
+        {
             app.hit_map.context_menu_rows = rendered.rows;
             cover_popup(occlusion, rendered.area, buf.area, &app.shell);
         }

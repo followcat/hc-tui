@@ -8,10 +8,12 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
+- Workspaces can be reordered by dragging their rows in the expanded sidebar (default, compact and multi-machine), like herdr 0.9.5. A repository's checkout moves together with its linked worktrees, and a row stays on its own machine. The order is kept in the shared `hc-tui` layout document, so every client shows it; the `herdr-app` document is not written (#173).
 - hc-tui only: `--remote ssh+docker://[user@]host[:port]/[user@]container` connects to an `hc` session inside a remote Docker container through `ssh` and the host's `docker` CLI, using authority-namespaced `ControlPath=<dir>/sd<tag>-%C` sockets to isolate `ssh+docker://` from plain SSH and across distinct SSH config aliases (such as differing `SetEnv DOCKER_CONTEXT` stanzas).
 
 ### Changed
 
+- Retired seven always-on hc-tui `[ui]` toggles (`agent_panel_space_headers`, `agent_row_status_message`, `fold_worker_helpers`, `nest_worker_terminals`, `pinned_agents`, `popup_backdrop`, and `popup_shadow`) so these sidebar and modal improvements are built-in behavior. Existing `config.toml` files containing these keys are silently accepted without unknown-key diagnostics.
 - The keyboard lock moved from `Ctrl+G` to `Ctrl+B Ctrl+G`, so programs receive `Ctrl+G`: Claude Code, Pi, Codex CLI and Gemini CLI open your prompt in an editor with it. While locked, `Ctrl+G` alone unlocks and the prefix still goes straight to the program. The new `[keys] toggle_lock` changes the key; `toggle_lock = "ctrl+g"` restores the old behaviour and `[]` turns the lock off (#178).
 
 ### Fixed

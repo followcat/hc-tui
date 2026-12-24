@@ -26,7 +26,6 @@ pub(super) fn child(address: &str, parent: &str, created_ms: u64) -> Terminal {
 #[rustfmt::skip]
 pub(super) fn row_app(terms: Vec<Terminal>, machines: Vec<hc_proto::machine::MachineView>) -> App {
     let mut app = grouped_app(terms, machines);
-    app.shell.nest_worker_terminals = true;
     app.refresh_projection();
     app
 }

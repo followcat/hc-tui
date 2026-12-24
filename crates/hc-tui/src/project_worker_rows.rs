@@ -181,7 +181,7 @@ mod tests {
         let mut view = View::default();
         view.inventory_mut()
             .replace(1, vec![root_term, named_winner]);
-        let projection = project_with_options(&view, None, ReadOptions::default());
+        let projection = project(&view, None);
         let p1 = projection
             .snapshot
             .agents

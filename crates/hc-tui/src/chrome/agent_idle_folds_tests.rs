@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn idle_group_partitions_subtrees_suppresses_empty_spaces_and_handles_priority() {
-    let mut cfg = shell_with(true, true);
+    let mut cfg = shell_with(true);
     // Space `all-idle` has only idle agents -> header suppressed.
     // Space `mixed` has an idle parent WITH a Working helper -> whole subtree stays in main,
     // while standalone `i2` + all-idle subtree (`i_p -> i_c`) move to trailing `idle`.
@@ -86,7 +86,7 @@ fn idle_group_partitions_subtrees_suppresses_empty_spaces_and_handles_priority()
 
 #[test]
 fn reveal_plan_and_focus_enclosure_preserve_pure_render_and_expand_on_explicit_nav() {
-    let mut snapshot = project_with_options(
+    let mut snapshot = project(
         &view(
             vec![
                 spaced_parent("p1", "working", "shop"),
@@ -97,7 +97,6 @@ fn reveal_plan_and_focus_enclosure_preserve_pure_render_and_expand_on_explicit_n
             vec![],
         ),
         None,
-        NEST,
     )
     .snapshot;
     snapshot
@@ -106,7 +105,7 @@ fn reveal_plan_and_focus_enclosure_preserve_pure_render_and_expand_on_explicit_n
         .find(|a| a.pane_id == "c1")
         .unwrap()
         .focused = true;
-    let cfg = shell_with(true, true);
+    let cfg = shell_with(true);
     let ordered = vec!["p1".into(), "c1".into(), "c2".into(), "idle1".into()];
 
     // Pure render marks enclosing folded parent & idle header without mutating saved state.

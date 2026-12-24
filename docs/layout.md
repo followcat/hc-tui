@@ -9,11 +9,12 @@ identity. Remote addresses and document keys retain their machine qualification.
 
 Only the connected core's `hc-tui` document is written. Schema 1 stores terminal
 address trees, focus/previous focus, zoom, tab names/order, active tabs, closed
-incarnations and adoption agreements. Unknown document/tab fields survive
-writes; unsupported schemas and unknown tree fields block mutations. Inventory
-and foreign structure remain authoritative for membership. Missing members join
-saved trees, stale/cross-tab members are pruned for display, and closed records
-suppress the matching inventory incarnation.
+incarnations, adoption agreements and the workspace order of each machine
+(`spaces`: machine name, empty for the local one, to a list of workspace ids).
+Unknown document/tab fields survive writes; unsupported schemas and unknown tree
+fields block mutations. Inventory and foreign structure remain authoritative for
+membership. Missing members join saved trees, stale/cross-tab members are pruned
+for display, and closed records suppress the matching inventory incarnation.
 
 Each edit reads the latest document and uses versioned `doc.set`. Explicit CAS
 conflicts reread and reapply the intention, up to eight attempts. Concurrent
@@ -25,6 +26,15 @@ the remaining topology must still match before the drag writes. Live terminals
 and failed lookups that do not confirm absence are kept. A confirmed write is
 retained over older watcher publications and fenced to the core ID.
 Shared focus follows subsequent document publications without echo writes.
+
+A workspace move is reapplied the same way. Its workspaces, its target and the
+ones the client knows are first resolved through the adoption agreements of the
+document just read, and a promoted folder workspace stays listed under both
+ids. Ids the client does not know keep their places: no stored fact tells a
+closed workspace from one another client has just placed. Ids are therefore
+never removed from `spaces`. A list grows by one id for each workspace that was
+open during some move on its machine and one for each promotion, with no upper
+bound; ids without a workspace are ignored for display.
 
 **External focus requests (hc-tui only).** A program in the session can move
 focus by writing a `schema: 1` request with a new, non-empty string `id` to the

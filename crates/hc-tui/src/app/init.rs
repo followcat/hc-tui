@@ -36,13 +36,7 @@ impl App {
         let (file_preview_tx, file_preview_req_rx) = mpsc::channel(8);
         let (file_preview_res_tx, file_preview_rx) = mpsc::channel(8);
         let view = View::default();
-        let projection = crate::project::project_with_options(
-            &view,
-            None,
-            crate::structure::ReadOptions {
-                nest_workers: shell.nest_worker_terminals,
-            },
-        );
+        let projection = crate::project::project(&view, None);
         // Saved per-endpoint chrome choices win over config; each
         // `Some` also marks its manual flag so a reload keeps it —
         // the reference's `ClientShellState::new` preference block.
@@ -252,6 +246,7 @@ impl App {
             last_pane_click: None,
             workspace_press: None,
             tab_press: None,
+            overlays_seen: 0,
             tab_drag_index: None,
             tab_dragged: false,
             interaction_core: None,

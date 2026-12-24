@@ -66,8 +66,8 @@ fn reveal_plan_with_pin_context(
     pin_context: Option<(&ClientEndpointId, &AgentFolds<'_>)>,
 ) -> RevealPlan {
     let nest = agent_panel_nests_workers(config, view_label);
-    let fold_helpers = config.fold_worker_helpers && nest;
-    let show_pinned = config.pinned_agents && view_label.is_none();
+    let fold_helpers = nest;
+    let show_pinned = view_label.is_none();
     let fold_idle = config.fold_idle_agents && view_label.is_none();
     if !fold_helpers && !show_pinned && !fold_idle {
         return RevealPlan::default();
@@ -145,7 +145,7 @@ pub(crate) fn toggleable_parent_for_pane(
     folds: &AgentFolds<'_>,
     target_pane_id: &str,
 ) -> Option<String> {
-    if !config.fold_worker_helpers || !agent_panel_nests_workers(config, view_label) {
+    if !agent_panel_nests_workers(config, view_label) {
         return None;
     }
     let (ordered_agents, depths) = ordered_agents_and_depths(snapshot, ordered_pane_ids, true);

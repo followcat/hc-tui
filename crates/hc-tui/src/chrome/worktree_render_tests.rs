@@ -6,7 +6,7 @@ use super::text_editor::TextEditor;
 use super::worktree::{
     WorktreeCreate, WorktreeOpen, WorktreeOpenEntry, WorktreeOverlay, WorktreeRemove,
 };
-use super::worktree_render::render_worktree_overlay_with_shadow;
+use super::worktree_render::render_worktree_overlay;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -67,7 +67,7 @@ fn every_overlay_draws_on_every_small_terminal_size() {
             for height in 1..=30 {
                 let mut buf = Buffer::empty(Rect::new(0, 0, width, height));
                 // A panic here fails the test: an index past the buffer.
-                let _ = render_worktree_overlay_with_shadow(&mut buf, &overlay, &palette, true);
+                let _ = render_worktree_overlay(&mut buf, &overlay, &palette);
             }
         }
     }
@@ -82,7 +82,7 @@ fn a_wide_glyph_warning_wraps_on_char_boundaries() {
         remove.unpushed = vec!["模块".repeat(25)];
     }
     let mut buf = Buffer::empty(Rect::new(0, 0, 120, 40));
-    let render = render_worktree_overlay_with_shadow(&mut buf, &overlay, &palette, true);
+    let render = render_worktree_overlay(&mut buf, &overlay, &palette);
     assert!(render.is_some());
 }
 
@@ -103,7 +103,7 @@ fn a_short_terminal_clips_rows_and_never_offers_a_delete_it_cannot_show() {
     for overlay in [create(), open(), remove()] {
         for height in 4..=12 {
             let mut buf = Buffer::empty(Rect::new(0, 0, 100, height));
-            let render = render_worktree_overlay_with_shadow(&mut buf, &overlay, &palette, false);
+            let render = render_worktree_overlay(&mut buf, &overlay, &palette);
             let render = render.expect("renders");
             let screen = screen(&buf);
             let rows: Vec<&str> = screen.lines().collect();
@@ -160,8 +160,7 @@ fn the_path_and_warnings_wrap_to_a_narrow_terminal() {
         remove.unpushed = vec!["vendor-lib".into()];
     }
     let mut buf = Buffer::empty(Rect::new(0, 0, 40, 30));
-    let render =
-        render_worktree_overlay_with_shadow(&mut buf, &overlay, &palette, false).expect("renders");
+    let render = render_worktree_overlay(&mut buf, &overlay, &palette).expect("renders");
     assert!(render.confirm_visible, "{}", screen(&buf));
     let flat: String = rows_of(&buf)
         .iter()
@@ -187,6 +186,6 @@ fn a_submodule_checkout_names_the_forced_removal() {
         remove.submodules = 2;
     }
     let mut buf = Buffer::empty(Rect::new(0, 0, 100, 30));
-    render_worktree_overlay_with_shadow(&mut buf, &overlay, &palette, false);
+    render_worktree_overlay(&mut buf, &overlay, &palette);
     assert!(screen(&buf).contains("2 submodules"), "{}", screen(&buf));
 }

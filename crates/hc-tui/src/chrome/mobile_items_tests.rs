@@ -1,9 +1,9 @@
 //! Mobile switcher agent rows: a hidden worker leads with its own name, as
 //! the agents panel does, rather than its parent's space.
-use crate::chrome::agent_tree_fixture::{NEST, config, plan_terminals};
+use crate::chrome::agent_tree_fixture::{config, plan_terminals};
 use crate::chrome::snapshot::{ClientEndpointId, ClientEndpointStatus, ClientShellEndpoint};
 use crate::config::AgentPanelSortConfig::Spaces;
-use crate::project::project_with_options;
+use crate::project::project;
 use crate::sidebar::fixture::view;
 
 #[rustfmt::skip]
@@ -15,12 +15,12 @@ fn text(item: &crate::chrome::mobile::MobileItem) -> String {
 #[rustfmt::skip]
 #[test]
 fn a_hidden_workers_mobile_row_leads_with_its_own_name() {
-    let snapshot = project_with_options(&view(plan_terminals(), vec![]), Some("t1"), NEST).snapshot;
+    let snapshot = project(&view(plan_terminals(), vec![]), Some("t1")).snapshot;
     let endpoint = ClientShellEndpoint {
         endpoint_id: ClientEndpointId::Local, label: "local".into(), status: ClientEndpointStatus::Online, detail: None,
         snapshot: Some(Box::new(snapshot.clone())), snapshot_generation: Some(1), agent_recency: Default::default(), };
     let endpoints = vec![endpoint];
-    let items = super::mobile_items(&snapshot, &endpoints, &ClientEndpointId::Local, &config(Spaces, true), None, 80);
+    let items = super::mobile_items(&snapshot, &endpoints, &ClientEndpointId::Local, &config(Spaces), None, 80);
     let worker = items.iter().find(|item| { matches!(&item.target,
                 Some(crate::chrome::render::ClientMobileTarget::Agent { pane_id, .. })
                     if pane_id == "t2"
