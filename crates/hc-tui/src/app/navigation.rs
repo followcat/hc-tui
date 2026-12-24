@@ -15,6 +15,7 @@ impl App {
             A::ReloadConfig => self.reload_config(),
             A::Update => self.open_update(),
             A::Machines => self.open_machines(),
+            A::ToggleLock => self.toggle_keyboard_lock(),
             A::Settings => self.open_settings_overlay(),
             A::ToggleSidebar => {
                 self.shell_state.sidebar_collapsed = !self.shell_state.sidebar_collapsed;

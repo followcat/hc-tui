@@ -123,6 +123,22 @@ class SoundSafety(unittest.TestCase):
             copied = tomllib.loads((Path(env['XDG_CONFIG_HOME'])/'herdr/config.toml').read_text())
             self.assertIs(copied['ui']['sound']['enabled'], False)
 
+class LockKeyPin(unittest.TestCase):
+    def test_the_candidate_gets_the_reference_lock_key(self):
+        import tomllib
+        from sessions import pin_reference_lock_key
+        for text, prefix in [('[keys]\nprefix = "ctrl+a"\n[ui]\nx = 1\n', 'ctrl+a'), ('[ui]\nx = 1\n', None)]:
+            with tempfile.TemporaryDirectory(prefix='hctui-lock-pin-') as directory:
+                path = Path(directory) / 'herdr/config.toml'
+                path.parent.mkdir()
+                path.write_text(text)
+                pin_reference_lock_key({'XDG_CONFIG_HOME': directory})
+                result = tomllib.loads(path.read_text())
+                self.assertEqual(result['keys']['toggle_lock'], 'ctrl+g')
+                self.assertEqual(result['keys'].get('prefix'), prefix)
+                self.assertEqual(result['ui'], {'x': 1})
+
+
 class HostProbeOrder(unittest.TestCase):
     def test_primary_da_does_not_overtake_mode_and_keyboard_replies(self):
         from unittest.mock import patch

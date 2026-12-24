@@ -414,7 +414,7 @@ or title are masked. These are documented core-policy differences, not passes.
 |---|---|
 | Detach, Help, toggle sidebar, workspace picker | The four implemented M2 actions. Navigation inside the picker and mobile Help/Detach menu targets work. |
 | User Alt+F popup/custom command | Parsed but direct commands are silently consumed, with no execution or notice. M4 command/popup scope; not a missing core fact. Fixture scripts never send Alt+F or execute its command. |
-| Layout/tab navigation and lock | M3a implements indexed workspace/tab/agent selection, previous/next, directional pane focus/swap, cycle/last pane, zoom/resize and Ctrl+G lock with default/configured bindings. With multiple sidebar endpoints, previous/next workspace and previous/next/focus agent cross every Online machine in sidebar order (the reference's `handle_endpoint_navigation`); indexed workspace selection stays on the active endpoint and tab previous/next stays in the focused workspace. |
+| Layout/tab navigation and lock | M3a implements indexed workspace/tab/agent selection, previous/next, directional pane focus/swap, cycle/last pane, zoom/resize and keyboard lock (`toggle_lock`, see below) with default/configured bindings. With multiple sidebar endpoints, previous/next workspace and previous/next/focus agent cross every Online machine in sidebar order (the reference's `handle_endpoint_navigation`); indexed workspace selection stays on the active endpoint and tab previous/next stays in the focused workspace. |
 | Reload config binding/menu | M3a.1 rereads local herdr config, rebuilds bindings/theme/chrome and reallocates panes. Invalid sections keep their old values while valid siblings apply; parse/read failures retain the current config. Manual sidebar width and agent sorting survive. |
 | Settings binding/menu | M4 implements the reference overlay: the five sections (theme, indicators, sound, toast, integrations), live theme preview, `write_edit` saves and the same config-reload path as the reload binding. The Integrations section has no `integration.list`/`integration.install` core methods in hc, so it renders the reference's empty state `no integration targets available` and applying it is inert — the reference renders its built-in target list instead, so that one checkpoint differs by the missing core methods (Known differences). |
 | Mutation actions | M3a includes new tabs, both split axes, close tab/pane and rename tab/pane, with matching dialogs. M4s1 adds the right-click context menu (workspace/tab/pane targets, reference items/geometry/highlight), workspace new/rename/close including the mobile `+ new workspace` row, and machine dialogs (add/connect/rename/remove). The machine menu also carries `New workspace`, so a workspace can be created on any connected machine, including an empty one. Custom commands, notifications, scrollback editing/clear and remaining actions stay in later M4 slices or M5. |
@@ -1018,7 +1018,7 @@ Everything else on the compared surfaces still diffs normally.
 - **A shown float takes the navigation and lock chords.** Deliberate:
   while a popup is shown, every key except a `[[keys.command]]` popup
   chord goes to its program, including the `previous_tab`/`next_tab`/
-  `previous_agent`/`next_agent` bindings and Ctrl+G, and a locked
+  `previous_agent`/`next_agent` bindings and a direct `toggle_lock` key, and a locked
   keyboard sends its keys to the popup. Plain page keys page the popup's
   own scrollback under the pane rule. The reference routes Ctrl+G and the
   lock before the popup and never pages a popup's scrollback. A worker
@@ -1026,6 +1026,11 @@ Everything else on the compared surfaces still diffs normally.
   keeps the four navigation bindings and runs its own prefix chord, and its
   popup-command chords reach the worker. Under the lock only the chord's
   exit remains, so the popup can always be closed: prefix then Esc.
+- **The keyboard lock key is configurable and starts behind the prefix.** Deliberate: the reference locks and unlocks
+  with a fixed Ctrl+G, which Claude Code, Pi, Codex CLI and Gemini CLI use to open the prompt in an editor. hc-tui adds
+  `[keys] toggle_lock`, default `prefix+ctrl+g`, and unlocks with Ctrl+G alone so the prefix still passes straight
+  through while locked. `toggle_lock = "ctrl+g"` restores the reference's behaviour; the harness pins it in the
+  **candidate's private config copy only**. See [keys](keys.md#keyboard-lock).
 - **Parity harness known differences.** The harness excuses exactly three
   things, each by position and content and recorded per checkpoint under
   `known_differences` with the reason: the running version badge (one

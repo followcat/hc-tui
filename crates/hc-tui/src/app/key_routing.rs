@@ -159,7 +159,7 @@ impl App {
         }
         // The floating popup eats every key while open — the reference
         // routes raw input to it before UI bindings (`popup.rs`), and a
-        // shown float takes even the Ctrl+G lock chord and keeps the keys
+        // shown float takes even a `toggle_lock` chord and keeps the keys
         // while the keyboard is locked, so nothing lands on the pane
         // behind it; its own popup chord still works when locked, so the
         // float can always be hidden and the lock reached again. A retained popup selection copies on Ctrl/Cmd+C
@@ -232,32 +232,7 @@ impl App {
             }
             return None;
         }
-        // The reference's Ctrl+G arm precedes the lock:
-        // copy mode exits without copying, selections clear, then the
-        // lock toggles.
-        if key.input.key == Key::Char('g')
-            && key.input.mods == hc_vt::Mods::CTRL
-            && (self.keyboard_locked
-                || (!self.help
-                    && self.file_preview.is_none()
-                    && self.dialog.is_none()
-                    && self.worktree.is_none()
-                    && self.menu.is_none()
-                    && self.global_menu.is_none()
-                    && self.machines.is_none()
-                    && self.navigator.is_none()
-                    && self.settings.is_none()))
-        {
-            if key.input.action == Action::Press {
-                self.exit_copy_mode(false);
-                self.mode = Mode::Normal;
-                self.navigate_target = None;
-                self.selection = None;
-                self.clear_popup_selection();
-                self.stop_selection_autoscroll();
-                self.keyboard_locked = !self.keyboard_locked;
-                self.prefix.reset();
-            }
+        if self.keyboard_lock_key(key) {
             return None;
         }
         if self.keyboard_locked {

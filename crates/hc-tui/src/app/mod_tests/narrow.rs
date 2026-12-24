@@ -94,7 +94,8 @@ async fn menu_opened_settings_suspends_the_switcher_until_it_closes() {
     assert!(app.mobile_switcher_suspended);
     app.sync_keyboard_report_all();
     assert!(app.host_reports_all_keys);
-    // The overlay gates every resume — and the Ctrl+G lock stays out.
+    // The overlay gates every resume — and a direct lock key stays out.
+    app.live = super::keyboard_lock::live_with_lock("ctrl+g");
     app.resume_mobile_switcher_if_ready();
     assert!(app.mobile_switcher_suspended);
     app.on_key(

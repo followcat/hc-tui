@@ -152,7 +152,7 @@ See [docs/install.md](docs/install.md) for checksum tools, package-manager safeg
     <td width="50%" valign="top">
       <h3>Splits, Floats, Peek &amp; Selection</h3>
       <ul>
-        <li>Tabs, vertical/horizontal splits, pane zoom, <code>Alt+PageUp</code>/<code>PageDown</code> workspace switching, and <code>Ctrl+G</code> keyboard lock.</li>
+        <li>Tabs, vertical/horizontal splits, pane zoom, <code>Alt+PageUp</code>/<code>PageDown</code> workspace switching, and <code>Ctrl+B Ctrl+G</code> keyboard lock.</li>
         <li>Persistent per-tab floating terminal (bind <code>Alt+F</code>) with dimmed backdrop, gutter, and drop shadow; observe-only <strong>Agent Peek</strong> from the agents panel.</li>
         <li>Mouse drag auto-copies via OSC 52: use <code>Shift+Drag</code> inside mouse-reporting TUIs, or enable <strong>Select text with plain left drag</strong> in the pane right-click menu (saved per endpoint, keeping clicks forwarded to the app), plus vi copy mode (<code>Ctrl+B [</code>).</li>
       </ul>
@@ -254,7 +254,7 @@ Default prefix is `Ctrl+B` (custom bindings in `~/.config/herdr/config.toml` ove
 | `Ctrl+B u` | Release notes &amp; in-client upgrade |
 | `Ctrl+B ?` | Search active key bindings |
 | `Ctrl+B q` | Detach (`hc` and terminals keep running) |
-| `Ctrl+G` | Lock / unlock keyboard shortcuts |
+| `Ctrl+B Ctrl+G` | Lock keyboard shortcuts (`Ctrl+G` unlocks) |
 | `Ctrl+Click` / `Shift+Drag` | Quick Preview code/image/audio/HTML link / select over mouse apps (or right-click toggle for plain left-drag) |
 
 <details>

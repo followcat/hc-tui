@@ -11,7 +11,7 @@ from checks import (known_cursor_difference, known_differences, last_osc52, read
                      title_difference, verify_restored)
 
 from fixtures import prepare_core, prepare_reference, wait_program
-from sessions import Core, Reference, digest, pin_one_shot_popup
+from sessions import Core, Reference, digest, pin_one_shot_popup, pin_reference_lock_key
 from repository import CASES as REPOSITORY_CASES
 from pty_host import Pty
 
@@ -94,6 +94,7 @@ def one_size(args, size, binary):
         fixture.mkdir()
         core = Core(args.hc, args.config, out, cwd=fixture)
         pin_one_shot_popup(core.env)
+        pin_reference_lock_key(core.env)
         if args.host_program:
             core.env['TERM_PROGRAM'] = args.host_program
         repository_scenario = args.scenario == 'repository'

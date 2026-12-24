@@ -162,6 +162,26 @@ impl ActionKeybinds {
             .any(|binding| binding.trigger.is_direct() && binding.matches_terminal_key(key))
     }
 
+    /// Whether `key` leaves the keyboard lock these bindings turn on: a
+    /// direct binding again, or a prefix binding's key without the prefix.
+    pub fn matches_unlock_key(&self, key: &TerminalKey) -> bool {
+        self.bindings
+            .iter()
+            .any(|binding| binding.matches_terminal_key(key))
+    }
+
+    /// The keys `matches_unlock_key` accepts, each named once.
+    pub fn unlock_label(&self) -> Option<String> {
+        let mut labels: Vec<String> = Vec::new();
+        for binding in &self.bindings {
+            let label = format_key_combo(binding.trigger.combo());
+            if !labels.contains(&label) {
+                labels.push(label);
+            }
+        }
+        (!labels.is_empty()).then(|| labels.join(" / "))
+    }
+
     pub fn labels(&self) -> Vec<String> {
         self.bindings
             .iter()
@@ -252,6 +272,7 @@ pub struct Keybinds {
     pub reload_config: ActionKeybinds,
     pub update: ActionKeybinds,
     pub machines: ActionKeybinds,
+    pub toggle_lock: ActionKeybinds,
     pub open_notification_target: ActionKeybinds,
     pub previous_workspace: ActionKeybinds,
     pub next_workspace: ActionKeybinds,

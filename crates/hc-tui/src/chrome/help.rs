@@ -288,7 +288,7 @@ mod tests {
         assert!(
             rows.iter()
                 .any(|row| row.contains("lock / unlock keyboard shortcuts")
-                    && row.contains("ctrl+g")),
+                    && row.contains("prefix+ctrl+g")),
             "{}",
             rows.join("\n")
         );

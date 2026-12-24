@@ -185,7 +185,8 @@ cycles panes, `z` toggles zoom and `r` enters resize mode. In resize mode,
 `h/j/k/l` or arrows adjust the split; Escape or Enter returns to normal.
 `T` renames the tab, `P` renames the pane, `x` closes the pane and `X`
 closes the tab. Closing the workspace's last tab asks for confirmation when
-configured. Ctrl+G locks or unlocks keyboard passthrough. User bindings
+configured. Ctrl+B then Ctrl+G locks keyboard passthrough and Ctrl+G alone
+unlocks it ([keys](keys.md#keyboard-lock)). User bindings
 replace defaults through the same herdr binding registry.
 
 [Shared structure](layout.md) describes document ownership, CAS and adoption.

@@ -18,6 +18,7 @@ fn press(app: &mut App, key: Key, mods: Mods, action: Action) {
 async fn lock_forwards_prefix_keys_and_toggle_repeats_remain_consumed() {
     let mut app = app_with_spaces(&[("t1", "work")]);
     pending(&mut app);
+    app.live = super::keyboard_lock::live_with_lock("ctrl+g");
     press(&mut app, Key::Char('g'), Mods::CTRL, Action::Press);
     assert!(app.keyboard_locked);
     press(&mut app, Key::Char('g'), Mods::CTRL, Action::Repeat);

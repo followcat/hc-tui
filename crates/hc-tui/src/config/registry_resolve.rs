@@ -1,4 +1,5 @@
 // Derived from herdr src/config/keybinds.rs (Apache-2.0).
+use super::super::keybinds::format_key_combo;
 use super::*;
 
 impl Config {
@@ -20,6 +21,7 @@ impl Config {
         navigate_registry.reserve_prefix_keys("keys.prefix", prefix_source);
         reserve_navigate_runtime_keys(&mut navigate_registry);
         let prefix = prefix_keys;
+        let toggle_lock = usable_lock_bindings(&self.keys.toggle_lock, &mut diagnostics);
 
         let mut keybinds = Keybinds {
             navigate: NavigateKeybinds {
@@ -44,6 +46,7 @@ impl Config {
             reload_config: ActionKeybinds::default(),
             update: ActionKeybinds::default(),
             machines: ActionKeybinds::default(),
+            toggle_lock: ActionKeybinds::default(),
             open_notification_target: ActionKeybinds::default(),
             previous_workspace: ActionKeybinds::default(),
             next_workspace: ActionKeybinds::default(),
@@ -174,6 +177,15 @@ impl Config {
             apply_action!(keybinds.reload_config, reload_config, source);
             apply_action!(keybinds.update, update, source);
             apply_action!(keybinds.machines, machines, source);
+            if field_source!(toggle_lock) == source {
+                keybinds.toggle_lock = parse_action_bindings(
+                    "keys.toggle_lock",
+                    &toggle_lock,
+                    &mut registry,
+                    &mut diagnostics,
+                    source,
+                );
+            }
             apply_action!(
                 keybinds.open_notification_target,
                 open_notification_target,
@@ -281,4 +293,28 @@ impl Config {
 
         (prefix_diag, prefix, diagnostics, keybinds)
     }
+}
+
+/// Drops `toggle_lock` prefix bindings whose key a program needs for typing
+/// or moving: that key alone unlocks, so it could not be typed while locked.
+fn usable_lock_bindings(config: &BindingConfig, diagnostics: &mut Vec<String>) -> BindingConfig {
+    let usable = config.values().into_iter().filter(|raw| {
+        let Some(ParsedBinding::Single(binding)) = parse_binding_string(raw) else {
+            return true; // The registry reports it.
+        };
+        let (code, modifiers) = binding.trigger.combo();
+        if binding.trigger.is_direct()
+            || matches!(code, KeyCode::F(_))
+            || !modifiers.difference(KeyModifiers::SHIFT).is_empty()
+        {
+            return true;
+        }
+        diagnostics.push(format!(
+            "unsafe lock keybinding: keys.toggle_lock = {:?} would unlock on plain {}; use a ctrl, alt, super or function key; disabling binding",
+            binding.label,
+            format_key_combo((code, modifiers)),
+        ));
+        false
+    });
+    BindingConfig::Many(usable.map(str::to_owned).collect())
 }
