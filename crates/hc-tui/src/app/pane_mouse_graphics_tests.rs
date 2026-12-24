@@ -155,6 +155,49 @@ async fn a_pane_image_is_uploaded_and_placed_at_the_pane_once() {
     assert_eq!(frame(&mut app, &mut term), "");
 }
 
+/// A VT whose program drew the same image with Unicode placeholder cells,
+/// as Claude Code does for its thumbnails.
+fn placeholder_vt() -> hc_vt::Vt {
+    let mut vt = hc_vt::Vt::new(60, 10, 1 << 16);
+    vt.enable_kitty_graphics().unwrap();
+    vt.set_cell_px(10, 20);
+    vt.feed(&apc("a=T,U=1,f=32,s=2,v=2,i=7,p=1,c=4,r=2,q=2", PIXELS_B64));
+    for (row, mark) in ['\u{305}', '\u{30D}'].into_iter().enumerate() {
+        let rest = "\u{10EEEE}".repeat(3);
+        vt.feed(
+            format!(
+                "\x1b[{};1H\x1b[38;2;0;0;7m\u{10EEEE}{mark}\u{305}{rest}",
+                row + 1
+            )
+            .as_bytes(),
+        );
+    }
+    vt
+}
+
+#[tokio::test]
+async fn a_placeholder_image_is_placed_without_its_placeholder_glyphs() {
+    let (mut app, _) = routing_app_with(&["t1"], &placeholder_vt, |shell| {
+        shell.kitty_graphics = true;
+    });
+    app.host_kitty_graphics = Some(true);
+    let mut term = term();
+    let out = frame(&mut app, &mut term);
+
+    // The host needs no placeholder support: it gets a plain placement.
+    let place = format!(
+        "{}\x1b_Ga=p,i=10000,p=1,c=4,r=2,z=-1,C=1,q=2;",
+        cup(&app, "t1")
+    );
+    assert!(out.contains("a=t,t=d,f=32"), "{out:?}");
+    assert!(out.contains(&place), "{out:?}");
+    let cells = term.backend().inner.buffer().content();
+    assert!(
+        cells.iter().all(|c| !c.symbol().contains('\u{10EEEE}')),
+        "a placeholder glyph reached the host"
+    );
+}
+
 #[tokio::test]
 async fn a_remote_machines_pane_shows_its_image_like_a_local_one() {
     // The picture arrives in the pane's output stream, so where the

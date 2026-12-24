@@ -10,6 +10,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 - The keyboard lock moved from `Ctrl+G` to `Ctrl+B Ctrl+G`, so programs receive `Ctrl+G`: Claude Code, Pi, Codex CLI and Gemini CLI open your prompt in an editor with it. While locked, `Ctrl+G` alone unlocks and the prefix still goes straight to the program. The new `[keys] toggle_lock` changes the key; `toggle_lock = "ctrl+g"` restores the old behaviour and `[]` turns the lock off (#178).
 
+### Fixed
+
+- Inline images drawn with Kitty Unicode placeholders, such as Claude Code's thumbnails, now show instead of staying blank. They also work on host terminals without placeholder support, such as WezTerm (#147).
+
 ## 0.1.56 — 2026-12-24
 
 ### Fixed

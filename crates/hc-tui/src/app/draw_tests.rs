@@ -53,6 +53,19 @@ fn palette_indices_remain_indexed_except_while_program_overrides_them() {
     }
 }
 
+#[test]
+fn a_placeholder_cell_keeps_its_background_and_nothing_else() {
+    let mut vt = Vt::new(8, 2, 0);
+    let paint = initial_paint(&mut vt);
+    // The image id in the foreground, under every attribute that shows it.
+    vt.feed("\x1b[38;2;0;0;7;58;2;0;0;1;48;2;9;8;7;1;4;7;9m\u{10EEEE}\u{305}\u{305}".as_bytes());
+    vt.feed("\x1b[49m\u{10EEEE}".as_bytes());
+    let frame = vt.frame(0).unwrap();
+    let style = |col: usize| placeholder_style(&frame, &frame.rows[0].cells[col], &paint);
+    assert_eq!(style(0), Style::default().bg(Color::Rgb(9, 8, 7)));
+    assert_eq!(style(1), Style::default());
+}
+
 // ---- Damage-aware pane surfaces (R2-T4) ----
 
 use super::super::pane::{OpenAttach, Pane};

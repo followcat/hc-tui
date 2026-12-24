@@ -29,6 +29,7 @@ mod hooks;
 mod hyperlinks;
 mod key;
 mod mouse;
+mod placeholders;
 mod png_decode;
 mod render;
 mod screen_text;

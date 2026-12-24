@@ -209,6 +209,10 @@ How it works:
 
 - The pane's VT (libghostty-vt) parses and stores the images. With the setting off, the VT stores none and answers
   an image query as a terminal without image support, so programs fall back to text.
+- Unicode placeholder images (`U=1` plus `U+10EEEE` cells, which Claude Code uses for its thumbnails) become ordinary
+  placements: hc-tui reads the image id, row and column from the visible cells and places the matching part of the
+  picture. They sit behind text and ordinary images (`z=-1`), as in Ghostty and kitty. The host terminal needs no
+  placeholder support, and the placeholder glyphs are never sent to it.
 - Each frame, hc-tui reads the visible placements of every pane in the tiled layout, crops them to the pane's content area and
   sends the host terminal the commands for what changed: an upload once per unique image (using `o=z` zlib compression
   when it shrinks payloads of 16 KiB or more), a placement when it moves or changes, and a placement delete when it
@@ -263,7 +267,13 @@ Limits of this first version:
 - **No images inside popups.** A program running in a popup, peek or floating pane terminal never shows images at all:
   hc-tui composes popup terminals as cells only and collects placements only from the tiled panes. herdr 0.9.5 renders
   them through its `SurfaceGraphicsTarget::Popup` overlay channel; that is not implemented here.
-- **No Unicode placeholders.** A placement made of placeholder cells stays blank.
+- **Unicode placeholders snap to cells.** Each edge of an image fitted into its placeholder grid moves to the nearest
+  cell edge, so the picture can stretch by up to half a cell per edge. An image too thin to reach two cell edges gets
+  one whole cell. A source crop on the virtual placement is ignored.
+- **Placeholder placement ids.** libghostty's C API gives a placement's number but not whether the program chose it. A
+  placement id in a cell's underline color can therefore match an anonymous virtual placement that has the same
+  internal number.
+- **No relative placements on placeholders.** A placement anchored to a virtual one (`P=`, `Q=`) stays hidden.
 - **No history for a late viewer.** The core keeps no pixels, so a client that attaches later does not see images
   drawn earlier, and each client shows only what it was attached for. With several viewers every one answers and
   draws on its own.
