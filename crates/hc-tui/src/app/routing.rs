@@ -18,6 +18,12 @@ impl App {
     /// Keep the pane aimed at the desired spec and the sidebar's
     /// selection aligned in Normal mode.
     pub(super) fn sync_target(&mut self) {
+        if self.sync_core_drift() {
+            // Preserve parked pane and observer VTs across focus changes and
+            // projections without opening new attaches or wiping scrollback.
+            self.sync_copy_focus();
+            return;
+        }
         // Normal mode: the pane follows `focused`; if it vanished,
         // fall back to the projection's first pane (navigation order).
         if self.mode == Mode::Normal && self.focused.is_none() {

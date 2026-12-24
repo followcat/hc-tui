@@ -348,6 +348,7 @@ impl Drop for Pane {
         }
         for closing in &self.closing {
             closing.writer_abort.abort();
+            closing.reader_abort.abort();
             closing.done.abort();
         }
     }

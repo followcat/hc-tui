@@ -5,11 +5,14 @@
 //! environment values, a session override and a [`Platform`] view of the
 //! filesystem: nothing here connects, creates a directory or starts a core.
 
+mod control_tag;
 mod docker;
 mod docker_context;
+mod ssh_docker;
 
 pub use docker::{Docker, docker, is_valid_context};
 pub use docker_context::docker_context;
+pub use ssh_docker::{CoreDrift, CorePin, CorePinError, SshDocker, ssh_docker};
 
 use crate::jsonrpc::RpcError;
 use serde::Deserialize;
@@ -175,13 +178,15 @@ pub enum Endpoint {
     Remote(Remote),
     /// `docker exec -i [-u <user>] <container> hc connect …`.
     Docker(Docker),
+    /// `ssh <target> "docker exec -i [-u <user>] <container> hc connect …"`.
+    SshDocker(SshDocker),
 }
 
 impl Endpoint {
     /// Whether this endpoint connects to a remote/container core rather than a
     /// local Unix socket.
     pub fn is_remote(&self) -> bool {
-        matches!(self, Self::Remote(_) | Self::Docker(_))
+        matches!(self, Self::Remote(_) | Self::Docker(_) | Self::SshDocker(_))
     }
 
     /// Canonical remote target string for preference keys and `{machine}`
@@ -191,6 +196,7 @@ impl Endpoint {
             Self::Local(_) => None,
             Self::Remote(remote) => Some(remote.target.clone()),
             Self::Docker(docker) => Some(docker.display_target()),
+            Self::SshDocker(sd) => Some(sd.display_target()),
         }
     }
 
@@ -200,6 +206,16 @@ impl Endpoint {
             Self::Local(_) => "local",
             Self::Remote(_) => "remote",
             Self::Docker(_) => "docker",
+            Self::SshDocker(_) => "ssh+docker",
+        }
+    }
+
+    /// Shared in-negotiation `hello.core.id` pin for endpoints that track
+    /// core identity across streams (`ssh+docker://`).
+    pub fn core_pin(&self) -> Option<&CorePin> {
+        match self {
+            Self::SshDocker(sd) => Some(sd.core_pin()),
+            Self::Local(_) | Self::Remote(_) | Self::Docker(_) => None,
         }
     }
 }
@@ -214,6 +230,9 @@ pub fn resolve(
 ) -> Result<Endpoint, RpcError> {
     let session = session(env, argument)?;
     match remote_target {
+        Some(target) if target.starts_with("ssh+docker://") => {
+            ssh_docker(target, &session).map(Endpoint::SshDocker)
+        }
         Some(target) if target.starts_with("docker://") => {
             let context = docker_context(env, platform)?;
             Ok(Endpoint::Docker(Docker {
@@ -313,7 +332,7 @@ fn check_target(target: &str) -> Result<(), RpcError> {
 /// One remote argument as a POSIX shell word: single-quoted, with every `'`
 /// closed and reopened (`o'clock` → `'o'\''clock'`). Applied to the session
 /// name, the only part of the remote command that varies.
-fn shell_quote(word: &str) -> String {
+pub(super) fn shell_quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 
@@ -326,30 +345,63 @@ pub fn remote(target: &str, session: &str) -> Result<Remote, RpcError> {
     })
 }
 
-/// The longest ControlPath this layer allows: ssh must fit the socket
-/// path in `sun_path`. `%C` expands to a 40-digit hash, so the control
-/// directory plus `/%C` must stay within this bound or the control
-/// options are skipped entirely.
+/// OpenSSH `muxserver_listen` first binds `<ControlPath>.<16-random-chars>`
+/// before renaming it into place, consuming 17 extra bytes of `sun_path`.
 #[cfg(unix)]
-const CONTROL_PATH_MAX: usize = 100;
+const MUX_TEMP_SUFFIX: usize = 17;
 
-/// `ControlMaster=auto` + `ControlPath=<dir>/%C` + `ControlPersist=600`:
+/// The longest expanded Unix `ControlPath` this layer allows:
+/// `MAX_SOCKET_PATH - 17` (90 bytes on Linux, 86 on macOS) so OpenSSH's
+/// temporary bind path fits inside `sockaddr_un.sun_path`.
+#[cfg(unix)]
+pub const CONTROL_PATH_MAX: usize = MAX_SOCKET_PATH.saturating_sub(MUX_TEMP_SUFFIX);
+
+/// Whether `dir` is safe to pass verbatim in `-o ControlPath=<dir>/...`
+/// without triggering OpenSSH option splitting, quoting errors, `%` token or
+/// `${ENV}` variable expansion, or uncontrolled `~` expansion.
+#[cfg(unix)]
+pub(crate) fn is_safe_control_dir(dir: &Path) -> bool {
+    if !dir.is_absolute() {
+        return false;
+    }
+    let Some(s) = dir.to_str() else {
+        return false;
+    };
+    !s.chars()
+        .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '\'' | '"' | '%' | '$'))
+}
+
+/// `ControlMaster=auto` + `ControlPath=<dir>/<prefix>%C` + `ControlPersist=600`:
 /// the first stream starts a master that every stream to the target
 /// rides, and it stays up 10 minutes after the last one ends — without
 /// the persist its exit would take the multiplexed streams down with
-/// it. Empty off Unix, without a usable directory, or when `dir/%C`
-/// would exceed [`CONTROL_PATH_MAX`].
+/// it. Empty off Unix, without a usable safe directory, or when
+/// `dir/<prefix>%C` would exceed [`CONTROL_PATH_MAX`].
 #[cfg(unix)]
-fn control_options(dir: Option<&Path>) -> Vec<OsString> {
+fn control_options(dir: Option<&Path>, prefix: Option<&str>) -> Vec<OsString> {
+    use std::os::unix::ffi::OsStrExt;
     /// `%C` expands to this many hash digits in the socket name.
     const HASH: usize = 40;
     let Some(dir) = dir else { return Vec::new() };
-    if dir.as_os_str().len() + 1 + HASH > CONTROL_PATH_MAX {
+    if !is_safe_control_dir(dir) {
+        return Vec::new();
+    }
+    let prefix = prefix.unwrap_or("");
+    let expanded = dir
+        .as_os_str()
+        .as_bytes()
+        .len()
+        .saturating_add(1)
+        .saturating_add(prefix.len())
+        .saturating_add(HASH);
+    if expanded > CONTROL_PATH_MAX {
         return Vec::new();
     }
     let mut path = OsString::from("ControlPath=");
     path.push(dir.as_os_str());
-    path.push("/%C");
+    path.push("/");
+    path.push(prefix);
+    path.push("%C");
     vec![
         OsString::from("-o"),
         OsString::from("ControlMaster=auto"),
@@ -361,8 +413,29 @@ fn control_options(dir: Option<&Path>) -> Vec<OsString> {
 }
 
 #[cfg(not(unix))]
-fn control_options(_: Option<&Path>) -> Vec<OsString> {
+fn control_options(_: Option<&Path>, _: Option<&str>) -> Vec<OsString> {
     Vec::new()
+}
+
+/// Common non-interactive ssh options shared by [`Remote`] and `SshDocker`:
+/// `-T`, batch mode, connect timeout, keepalives, and optional Unix
+/// `ControlMaster=auto` sharing.
+pub(super) fn ssh_base_argv(
+    control_dir: Option<&Path>,
+    control_prefix: Option<&str>,
+) -> Vec<OsString> {
+    let mut argv = vec![OsString::from("-T")];
+    for option in [
+        "BatchMode=yes",
+        "ConnectTimeout=10",
+        "ServerAliveInterval=15",
+        "ServerAliveCountMax=4",
+    ] {
+        argv.push("-o".into());
+        argv.push(option.into());
+    }
+    argv.extend(control_options(control_dir, control_prefix));
+    argv
 }
 
 impl Remote {
@@ -385,17 +458,7 @@ impl Remote {
     /// leaves each open its own login; the user's ssh config may still
     /// share it.
     pub fn argv(&self, control_dir: Option<&Path>) -> Vec<OsString> {
-        let mut argv = vec![OsString::from("-T")];
-        for option in [
-            "BatchMode=yes",
-            "ConnectTimeout=10",
-            "ServerAliveInterval=15",
-            "ServerAliveCountMax=4",
-        ] {
-            argv.push("-o".into());
-            argv.push(option.into());
-        }
-        argv.extend(control_options(control_dir));
+        let mut argv = ssh_base_argv(control_dir, None);
         argv.push(self.target.clone().into());
         argv.push(self.line().into());
         argv

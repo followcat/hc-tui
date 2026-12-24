@@ -115,6 +115,11 @@ impl Backoff {
         self.wake = Some(Instant::now());
     }
 
+    /// Disarms any scheduled reconnect attempt without re-arming it.
+    pub(crate) fn disarm(&mut self) {
+        self.wake = None;
+    }
+
     /// A healthy link: nothing scheduled, delay reset for the next drop.
     pub(crate) fn reset(&mut self) {
         self.wake = None;

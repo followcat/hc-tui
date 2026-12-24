@@ -185,18 +185,19 @@ pub(super) async fn attach_task_paced(
     let attach = match open(params).await {
         Ok(attach) => Arc::new(attach),
         Err(e) => {
-            // Keep `Unsupported` typed through the channel: a missing
-            // `terminal.attach` disables the feature instead of arming
-            // an endless retry.
-            let unsupported = matches!(
+            // Keep non-retryable failures typed through the channel: missing
+            // `terminal.attach` or core-identity mismatch park permanently
+            // instead of arming a retry backoff.
+            let permanent = matches!(
                 e,
                 AttachError::Call(hc_proto::client::CallError::Unsupported { .. })
+                    | AttachError::Open(hc_proto::client::Error::CoreMismatch { .. })
             );
             let _ = ev
                 .send(PaneEv::Failed {
                     generation,
                     why: e.to_string(),
-                    unsupported,
+                    permanent,
                 })
                 .await;
             return;

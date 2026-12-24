@@ -11,6 +11,7 @@ use super::{
     WatchParams,
 };
 use crate::client::{CallError, Client};
+use crate::endpoint::{CoreDrift, CorePin};
 use crate::hello::CoreInfo;
 use crate::inventory::Inventory;
 use crate::machine::{MachineListResult, MachineView};
@@ -85,11 +86,24 @@ pub(crate) struct Actor {
     // Per-facility reconnect backoff.
     pub(super) sub_backoff: Backoff,
     pub(super) rpc_backoff: Backoff,
+    // Optional endpoint core-identity pin & terminal drift state.
+    pub(super) core_pin: Option<CorePin>,
+    pub(super) drift_rx: Option<watch::Receiver<Option<CoreDrift>>>,
+    pub(super) parked_terminal: bool,
     // Publish counter.
     pub(super) version: u64,
 }
 
+pub(super) fn format_drift_reason(drift: &CoreDrift) -> String {
+    crate::client::Error::CoreMismatch {
+        expected: drift.expected.clone(),
+        actual: drift.actual.clone(),
+    }
+    .to_string()
+}
+
 impl Actor {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         params: WatchParams,
         view: Arc<Mutex<View>>,
@@ -98,7 +112,9 @@ impl Actor {
         stop: watch::Receiver<bool>,
         rpc: OpenRpc,
         sub: OpenSub,
+        core_pin: Option<CorePin>,
     ) -> Actor {
+        let drift_rx = core_pin.as_ref().map(CorePin::subscribe_drift);
         Actor {
             sub_backoff: Backoff::new(params.reconnect_initial, params.reconnect_max),
             rpc_backoff: Backoff::new(params.reconnect_initial, params.reconnect_max),
@@ -135,24 +151,60 @@ impl Actor {
             static_enabled: true,
             static_fetch: None,
             docs_enabled: true,
+            core_pin,
+            drift_rx,
+            parked_terminal: false,
             version: 0,
         }
     }
 
-    /// The event loop: both connections' first attempts arm at once,
-    /// then every turn awaits work — never polling.
+    /// The event loop: both connections' first attempts arm at once (unless
+    /// the endpoint's `CorePin` has already drifted), then every turn awaits
+    /// work — never polling.
     pub(crate) async fn run(mut self) {
-        self.sub_backoff.arm_now();
-        self.rpc_backoff.arm_now();
+        if let Some(drift) = self.core_pin.as_ref().and_then(CorePin::drifted) {
+            self.park_terminal(format_drift_reason(&drift));
+        } else {
+            self.sub_backoff.arm_now();
+            self.rpc_backoff.arm_now();
+        }
         loop {
-            self.pump();
-            let wake = self.next_wake();
+            if !self.parked_terminal {
+                self.pump();
+            }
+            let wake = if self.parked_terminal {
+                None
+            } else {
+                self.next_wake()
+            };
             tokio::select! {
                 biased;
                 _ = self.stop.changed() => break,
+                drift = async {
+                    if self.parked_terminal {
+                        std::future::pending::<Option<CoreDrift>>().await
+                    } else if let Some(rx) = self.drift_rx.as_mut() {
+                        if let Some(drift) = rx.borrow().clone() {
+                            return Some(drift);
+                        }
+                        match rx.changed().await {
+                            Ok(()) => rx.borrow().clone(),
+                            Err(_) => std::future::pending::<Option<CoreDrift>>().await,
+                        }
+                    } else {
+                        std::future::pending::<Option<CoreDrift>>().await
+                    }
+                } => {
+                    if let Some(drift) = drift {
+                        self.park_terminal(format_drift_reason(&drift));
+                    }
+                }
                 command = self.commands.recv() => match command {
-                    Some(Command::Refresh) => self.refresh_all(),
-                    Some(Command::RefreshMachines) => self.machines_pending = true,
+                    Some(Command::Refresh) if !self.parked_terminal => self.refresh_all(),
+                    Some(Command::RefreshMachines) if !self.parked_terminal => {
+                        self.machines_pending = true;
+                    }
+                    Some(_) => {}
                     None => break, // the handle is gone
                 },
                 note = async {
@@ -213,6 +265,9 @@ impl Actor {
     /// their bounded in-flight slots. Both facilities arming in the same
     /// pass coalesce into one publish.
     fn pump(&mut self) {
+        if self.parked_terminal {
+            return;
+        }
         let mut opened = false;
         if self.sub_backoff.take_due()
             && self.sub_open.is_none()
@@ -230,7 +285,11 @@ impl Actor {
             self.sub_open = Some(tokio::spawn(async move { open(subscribe).await }));
             opened = true;
         }
-        if self.rpc_backoff.take_due() && self.rpc_open.is_none() && self.client.is_none() {
+        if self.rpc_backoff.take_due()
+            && self.rpc_open.is_none()
+            && self.client.is_none()
+            && !matches!(self.rpc_link, Link::Stopped)
+        {
             self.rpc_backoff.attempts += 1;
             if matches!(self.rpc_link, Link::Connecting { .. }) {
                 self.rpc_link = Link::Connecting {
@@ -352,11 +411,53 @@ impl Actor {
         self.version_tx.send_replace(self.version);
     }
 
+    /// Parks both lanes permanently after a terminal core-identity mismatch:
+    /// tears down live connections and in-flight work, disarms both reconnect
+    /// backoffs, preserves the last inventory marked offline with the drift
+    /// note recorded, and publishes both lanes as `Link::Stopped`.
+    pub(super) fn park_terminal(&mut self, reason: String) {
+        if self.parked_terminal {
+            return;
+        }
+        self.parked_terminal = true;
+        self.abort_pending();
+        self.sub_backoff.disarm();
+        self.rpc_backoff.disarm();
+        self.doc_pending.clear();
+        self.doc_inflight.clear();
+        self.machines_pending = false;
+        self.static_pending = false;
+        if self.docs.values().any(|doc| doc.fetching) {
+            for doc in Arc::make_mut(&mut self.docs).values_mut() {
+                if doc.fetching {
+                    Arc::make_mut(doc).fetching = false;
+                }
+            }
+        }
+        if !self.inventory.is_offline() {
+            Arc::make_mut(&mut self.inventory).set_offline(true);
+        }
+        self.notes.insert("core_drift".into(), reason);
+        self.link = Link::Stopped;
+        self.rpc_link = Link::Stopped;
+        self.publish();
+    }
+
     /// Drops both connections and aborts every in-flight open and
     /// fetch — synchronous drops only, so an aborted task unwinds
     /// through the same field `Drop`s (guard kill, reader/writer
     /// release) instead of a graceful path that could block.
     fn shutdown(&mut self) {
+        if let Some(drift) = self.core_pin.as_ref().and_then(CorePin::drifted)
+            && !self.parked_terminal
+        {
+            self.park_terminal(format_drift_reason(&drift));
+            return;
+        }
+        if self.parked_terminal {
+            self.abort_pending();
+            return;
+        }
         self.abort_pending();
         self.link = Link::Stopped;
         self.rpc_link = Link::Stopped;

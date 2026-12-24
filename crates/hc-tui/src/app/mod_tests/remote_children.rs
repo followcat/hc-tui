@@ -130,6 +130,7 @@ fn remote_app(endpoint: &Endpoint, ssh: &std::ffi::OsString, rpc: OpenRpc) -> Ap
 
 #[tokio::test]
 async fn remote_steady_state_is_three_ssh_children() {
+    let _ = crate::test_support::isolate_ssh_control_dir();
     let fixture = Fixture::new();
     let ssh = fixture.script.clone().into_os_string();
     let endpoint = Endpoint::Remote(Remote {

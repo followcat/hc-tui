@@ -81,6 +81,9 @@ impl App {
     /// visible client state changed (scrolled-back viewport jumped to bottom,
     /// backlog badge changed, or input was rejected).
     pub(super) fn send_pane_mouse(&mut self, hit: &PaneHit, mouse: MouseInput) -> bool {
+        if self.sync_core_drift() {
+            return false;
+        }
         // The source gates pane input on hit.mouse_reporting alone — shell
         // modes (Navigate, Resize) only reroute keyboard input.
         // Source replays an unclaimed Ctrl-click after link activation without

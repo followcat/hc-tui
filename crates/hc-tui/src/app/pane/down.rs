@@ -5,17 +5,20 @@ use super::*;
 
 impl Pane {
     /// The open failed: bounded backoff (carrying prior attempts) before
-    /// the next try. An `unsupported` answer means the core cannot
-    /// attach at all — the pane parks Gone with the reason visible
-    /// instead of retrying forever; the inventory view reconciles it.
-    pub(super) fn on_failed(&mut self, why: String, unsupported: bool, now: Instant) {
+    /// the next try. A `permanent` failure (unsupported attach or core
+    /// mismatch) discards buffered human input and parks Gone with the
+    /// reason visible instead of retrying forever.
+    pub(super) fn on_failed(&mut self, why: String, permanent: bool, now: Instant) {
         let State::Opening { spec, attempts, .. } = &self.state else {
             return;
         };
         let (spec, attempts) = (spec.clone(), *attempts);
         self.state = State::Idle;
         self.wire_lost();
-        if unsupported {
+        if permanent {
+            self.discard_pending_incarnation();
+            self.pending.clear();
+            self.pending_bytes = 0;
             self.state = State::Gone {
                 spec,
                 reason: why,

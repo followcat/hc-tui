@@ -53,6 +53,7 @@ impl App {
                 .projections
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
+        crate::project::apply_primary_core_drift(&mut self.projection, self.core_drift.is_some());
         self.update_tab_status(Instant::now());
         self.update_window_title();
         // The reference's `apply_active_snapshot` copy arms: pane loss
@@ -71,6 +72,11 @@ impl App {
     pub(super) fn on_view(&mut self) {
         self.view = self.watcher.view();
         self.seen = self.view.version;
+        if self.sync_core_drift() {
+            self.view.inventory_mut().set_offline(true);
+            self.view.link = hc_proto::watch::Link::Stopped;
+            self.view.rpc = hc_proto::watch::Link::Stopped;
+        }
         self.retain_confirmed_layout();
         self.reconcile_published_view();
     }
@@ -78,6 +84,13 @@ impl App {
     /// Everything `on_view` does after the view lands — split out so
     /// tests can publish a synthetic `self.view` through the same path.
     pub(super) fn reconcile_published_view(&mut self) {
+        if self.sync_core_drift() {
+            self.view.inventory_mut().set_offline(true);
+            self.view.link = hc_proto::watch::Link::Stopped;
+            self.view.rpc = hc_proto::watch::Link::Stopped;
+            self.refresh_projection();
+            return;
+        }
         self.fence_chrome_core();
         self.sizing
             .fence_core(self.view.core.as_ref().map(|c| c.id.as_str()));
@@ -292,6 +305,9 @@ impl App {
 
     /// Request a surface draw; Source acknowledges only displayed output.
     pub(super) fn mark_active_seen(&mut self) {
+        if self.sync_core_drift() {
+            return;
+        }
         // A focus request alone cannot acknowledge unseen output. Source only
         // acknowledges a matching surface after it has actually been drawn.
         self.sched.mark_dirty(Instant::now());

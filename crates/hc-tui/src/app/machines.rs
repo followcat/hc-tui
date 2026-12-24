@@ -86,7 +86,7 @@ impl App {
     /// attention, so no remote's state says it needs a login.
     fn core_link_online(&self) -> bool {
         use crate::project::cache::{rpc_offline, stream_offline};
-        !stream_offline(&self.view) && !rpc_offline(&self.view)
+        self.core_drift.is_none() && !stream_offline(&self.view) && !rpc_offline(&self.view)
     }
 
     /// What Enter does on `id`. Local, an online machine and any machine
@@ -167,6 +167,10 @@ impl App {
 
     /// Enter in the popup, and Log in in the machine menu.
     pub(super) fn log_in_or_connect(&mut self, machine: String) {
+        if self.sync_core_drift() {
+            self.show_notice("Restart required", "Remote core changed; restart hc-tui.");
+            return;
+        }
         match self.machine_enter_action(&ClientEndpointId::Remote(machine.clone())) {
             EnterAction::LogIn => self.open_machine_login(&machine),
             EnterAction::Connect => self.connect_machine(machine),
@@ -230,7 +234,7 @@ impl App {
         let closed = self
             .machine_login
             .take_if(|login| login.terminal.as_deref() == Some(terminal));
-        if closed.is_some() {
+        if closed.is_some() && !self.sync_core_drift() {
             self.watcher.refresh_machines();
         }
     }

@@ -5,8 +5,9 @@
 //! queues they feed live in `fetch_done.rs`. All `impl Actor` — split
 //! from `mod.rs` at the event-loop/state-application seam.
 
-use super::Actor;
-use crate::client::Client;
+use super::{Actor, format_drift_reason};
+use crate::client::{Client, Error as ClientError};
+use crate::endpoint::CorePin;
 use crate::events::ServerNotification;
 use crate::inventory::Effect;
 use crate::subscribe::SubscribeError;
@@ -135,8 +136,16 @@ impl Actor {
     /// fallback, or a failure that schedules the next backoff.
     pub(super) fn install_sub(&mut self, result: Result<SubAttempt, JoinError>) {
         self.sub_open = None;
+        if self.parked_terminal {
+            return;
+        }
         match result {
             Ok(SubAttempt::Subscribed(sub)) => {
+                if let Some(drift) = self.core_pin.as_ref().and_then(CorePin::drifted) {
+                    drop(sub);
+                    self.park_terminal(format_drift_reason(&drift));
+                    return;
+                }
                 self.generation += 1;
                 self.inventory = Arc::new(sub.inventory());
                 self.core = Some(sub.hello().core.clone());
@@ -157,6 +166,10 @@ impl Actor {
                 self.sub_backoff.reset();
                 self.static_pending = self.static_enabled;
                 self.refresh_all();
+            }
+            Ok(SubAttempt::Failed(SubscribeError::Open(e @ ClientError::CoreMismatch { .. }))) => {
+                self.park_terminal(e.to_string());
+                return;
             }
             Ok(SubAttempt::Failed(e)) => {
                 if matches!(self.link, Link::Static { .. }) {
@@ -190,8 +203,16 @@ impl Actor {
         result: Result<Result<Client, crate::client::Error>, JoinError>,
     ) {
         self.rpc_open = None;
+        if self.parked_terminal {
+            return;
+        }
         match result {
             Ok(Ok(client)) => {
+                if let Some(drift) = self.core_pin.as_ref().and_then(CorePin::drifted) {
+                    drop(client);
+                    self.park_terminal(format_drift_reason(&drift));
+                    return;
+                }
                 self.core = Some(client.core().clone());
                 self.features = client.hello().features.clone();
                 self.client = Some(client);
@@ -212,6 +233,10 @@ impl Actor {
                     self.sub_backoff.arm_now();
                 }
                 self.refresh_all();
+            }
+            Ok(Err(e @ ClientError::CoreMismatch { .. })) => {
+                self.park_terminal(e.to_string());
+                return;
             }
             Ok(Err(e)) => {
                 self.rpc_link = Link::Offline {

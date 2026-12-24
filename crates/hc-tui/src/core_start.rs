@@ -291,6 +291,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_ssh_docker_endpoint_never_starts_a_local_or_remote_core() {
+        let ep = Endpoint::SshDocker(
+            hc_proto::endpoint::ssh_docker("ssh+docker://alice@host-a:2222/dev-box", "scratch")
+                .unwrap(),
+        );
+        let scratch = Scratch::new();
+        let (hc, record) = fake_hc(&scratch.0, "ok");
+        assert!(kick_with(&ep, &env_with(&[]), &hc).is_none());
+        assert!(!record.exists());
+    }
+
+    #[tokio::test]
     async fn a_set_hc_socket_never_starts_a_core() {
         let scratch = Scratch::new();
         let socket = scratch.0.join("missing.sock");

@@ -36,7 +36,7 @@ pub use receipts::ActivityReceipts;
 
 use crate::client::{CallError, Client};
 use crate::doc::DocGetResult;
-use crate::endpoint::Endpoint;
+use crate::endpoint::{CorePin, Endpoint};
 use crate::events::SubscribeParams;
 use crate::hello::CoreInfo;
 use crate::inventory::Inventory;
@@ -319,12 +319,24 @@ impl Watcher {
         params: WatchParams,
     ) -> Watcher {
         let sub = subscription_opener(endpoint, ssh_program, Arc::default());
-        Watcher::with_openers(rpc, sub, params)
+        Watcher::with_openers_and_pin(rpc, sub, params, endpoint.core_pin().cloned())
     }
 
     /// Starts watching over injected openers — tests hand in fake-core
     /// duplex pairs; every call must build a fresh transport.
     pub fn with_openers(rpc: OpenRpc, sub: OpenSub, params: WatchParams) -> Watcher {
+        Watcher::with_openers_and_pin(rpc, sub, params, None)
+    }
+
+    /// Like [`with_openers`](Self::with_openers), attaching a [`CorePin`] so
+    /// tests can deterministically verify terminal post-drift parking.
+    #[doc(hidden)]
+    pub fn with_openers_and_pin(
+        rpc: OpenRpc,
+        sub: OpenSub,
+        params: WatchParams,
+        core_pin: Option<CorePin>,
+    ) -> Watcher {
         let view = Arc::new(Mutex::new(View::default()));
         let (version_tx, _) = watch::channel(0u64);
         let (commands, command_rx) = mpsc::channel(4);
@@ -338,6 +350,7 @@ impl Watcher {
                 stop_rx,
                 rpc,
                 sub,
+                core_pin,
             )
             .run(),
         );

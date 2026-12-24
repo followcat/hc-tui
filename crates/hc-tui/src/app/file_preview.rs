@@ -275,6 +275,10 @@ impl App {
         local_home: Option<String>,
         link: FileLink,
     ) {
+        if self.sync_core_drift() {
+            self.show_notice("Restart required", "Remote core changed; restart hc-tui.");
+            return;
+        }
         self.ensure_file_preview_worker();
         self.file_preview_seq = self.file_preview_seq.wrapping_add(1);
         let seq = self.file_preview_seq;
@@ -314,6 +318,9 @@ impl App {
     }
 
     pub(super) fn on_file_preview_response(&mut self, resp: ReadResponse) {
+        if self.sync_core_drift() {
+            return;
+        }
         let Some(modal) = self.file_preview.as_mut() else {
             return;
         };

@@ -12,6 +12,9 @@ pub(super) fn key() -> DocKey {
 
 impl App {
     pub fn set_operations(&mut self, open: OpenRpc) {
+        if self.sync_core_drift() {
+            return;
+        }
         self.start_seen_worker(open.clone());
         self.start_reap_worker(open.clone());
         self.start_waiting_worker(open.clone());
@@ -28,6 +31,10 @@ impl App {
     /// no outcome ever arrives, so a caller holding busy state must
     /// release it.
     pub(super) fn try_submit_action(&mut self, action: Action) -> bool {
+        if self.sync_core_drift() {
+            self.show_notice("Restart required", "Remote core changed; restart hc-tui.");
+            return false;
+        }
         if !matches!(self.view.link, Link::Online) || !matches!(self.view.rpc, Link::Online) {
             self.show_notice(
                 "Layout unavailable",
@@ -75,6 +82,9 @@ impl App {
 
     pub(super) fn on_operation(&mut self, result: Option<Result<Outcome, String>>) {
         self.pending_actions = self.pending_actions.saturating_sub(1);
+        if self.sync_core_drift() {
+            return;
+        }
         // The store answers in submit order: this result belongs to the
         // action submitted `seq`-th.
         self.actions_completed += 1;

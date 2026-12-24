@@ -845,3 +845,30 @@
   a new upload.
 - Gates: fmt, all-target clippy with denied warnings and the full suite
   pass on every commit (9074eea, merged with docs in 57a0d22).
+
+## Remote Docker over SSH (`ssh+docker://`, branch `feat/ssh+docker`)
+
+- Added `Endpoint::SshDocker` (`ssh+docker://[ssh_user@]ssh_host[:port]/[container_user@]<container>`)
+  for reaching an `hc` core inside a Docker container on a remote SSH host
+  over hc-tui's multiplexed SSH transport.
+- Strict ASCII allowlist parsing validates SSH usernames, aliases/IPv4,
+  canonicalized bracketed IPv6 (rejecting `%` zone IDs), ports `1..=65535`
+  without leading zeros, and Docker container/user identifiers without reading
+  local `DOCKER_CONTEXT` or `DOCKER_HOST`.
+- Transport execution shares non-interactive SSH hardening and opportunistic
+  Unix `ControlMaster=auto` connection sharing (with clean fallback), removes
+  inherited local `DOCKER_HOST`, `DOCKER_CONTEXT`, `DOCKER_CONFIG`,
+  `DOCKER_TLS_VERIFY`, and `DOCKER_CERT_PATH` to prevent `SendEnv` leaks, and
+  runs single-layer `docker exec -i [-u <container_user>] <container> hc connect '--session=<session>'`
+  on POSIX remote login shells without an inner `sh -c`.
+- Added in-negotiation `hello.core.id` pinning (`CorePin` / `Error::CoreMismatch`)
+  across `Client`, `Subscription`, `Watcher`, dedicated `Attach`, and shared
+  `AttachConn`, failing closed before `rpc.discover`, `events.subscribe`, or
+  `terminal.attach` on differing core IDs and waking an idle UI via a one-shot
+  watch arm to show a persistent `"Remote core identity changed"` notice and
+  degrade the primary endpoint to `Attention`.
+- Integrated canonical preference keys, `{machine}` expansion, remote image
+  paste, branch-home / local-core-start / `self_caller` suppression, nesting
+  allowance, and privacy-redacted `"ssh+docker"` diagnostics.
+- Verified with unit, real POSIX shell unquoting, fake-ssh transport/client,
+  isolated scratch-`sshd`, idle `App::run` drift, and diagnostic privacy tests.

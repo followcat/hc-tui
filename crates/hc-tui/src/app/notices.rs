@@ -5,6 +5,12 @@ use super::App;
 use ratatui::{buffer::Buffer, layout::Rect};
 use std::time::{Duration, Instant};
 
+/// Persistent notice title shown when an `ssh+docker://` endpoint observes a
+/// differing `hello.core.id`.
+pub const CORE_DRIFT_TITLE: &str = "Core changed — restart hc-tui";
+/// Persistent notice body instructing the user to restart `hc-tui`.
+pub const CORE_DRIFT_BODY: &str = "Restart hc-tui to connect to the new core.";
+
 pub(super) struct Notice {
     pub(super) title: String,
     pub(super) body: String,
@@ -75,6 +81,9 @@ impl App {
     /// seconds, click opens the modal. Raising it persists
     /// `seen_toast_version` so the same release never toasts twice.
     pub(super) fn maybe_toast_update(&mut self) {
+        if self.sync_core_drift() {
+            return;
+        }
         let Some(latest) = self.update_ready_version().map(str::to_owned) else {
             return;
         };
@@ -84,13 +93,18 @@ impl App {
         let mobile = self.area.0 <= self.shell.mobile_width_threshold;
         let (title, body) =
             crate::update_check::toast(&latest, &self.live.primary_prefix_label(), mobile);
-        self.show_update_toast(&title, &body);
-        self.update_state.seen_toast_version = Some(latest);
-        self.persist_update_state();
+        if self.show_update_toast(&title, &body) {
+            self.update_state.seen_toast_version = Some(latest);
+            self.persist_update_state();
+        }
     }
 
     /// The update toast card: accent dot, five seconds, click-to-open.
-    pub(super) fn show_update_toast(&mut self, title: &str, body: &str) {
+    /// Returns `false` without modifying `self.notice` when core drift is active.
+    pub(super) fn show_update_toast(&mut self, title: &str, body: &str) -> bool {
+        if self.sync_core_drift() {
+            return false;
+        }
         self.notice = Some(Notice {
             title: title.into(),
             body: body.into(),
@@ -98,6 +112,7 @@ impl App {
             update: true,
         });
         self.sched.mark_dirty(Instant::now());
+        true
     }
 
     /// Best effort — a failed write retries on the next mutation.
@@ -114,6 +129,139 @@ impl App {
             return true;
         }
         false
+    }
+
+    /// Wires an endpoint's shared [`CorePin`](hc_proto::endpoint::CorePin) into
+    /// the UI so any `hello.core.id` mismatch (already latched or arriving on
+    /// any stream) surfaces as a persistent notice and degrades the primary
+    /// endpoint status out of `Online`.
+    pub fn set_core_pin(&mut self, pin: Option<hc_proto::endpoint::CorePin>) {
+        self.core_pin = pin.clone();
+        let Some(pin) = pin else {
+            self.core_drift = None;
+            self.core_drift_rx = None;
+            return;
+        };
+        let rx = pin.subscribe_drift();
+        if let Some(drift) = pin.drifted() {
+            self.on_core_drift(drift);
+        } else {
+            self.core_drift_rx = Some(rx);
+        }
+    }
+
+    /// Synchronously checks whether core-identity drift has latched on the
+    /// endpoint's `CorePin` or drift watch receiver and runs [`on_core_drift`]
+    /// immediately before input, action, or RPC dispatch proceeds.
+    pub(super) fn sync_core_drift(&mut self) -> bool {
+        if self.core_drift.is_some() {
+            return true;
+        }
+        if let Some(drift) = self
+            .core_pin
+            .as_ref()
+            .and_then(hc_proto::endpoint::CorePin::drifted)
+        {
+            self.on_core_drift(drift);
+            return true;
+        }
+        let rx_drift = self
+            .core_drift_rx
+            .as_ref()
+            .and_then(|rx| rx.borrow().clone());
+        if let Some(drift) = rx_drift {
+            self.on_core_drift(drift);
+            return true;
+        }
+        false
+    }
+
+    /// `pending()` while no pin receiver is armed; resolves once on the first
+    /// `CoreDrift` (or `None` if all senders dropped).
+    pub(super) async fn core_drift_event(
+        rx: &mut Option<tokio::sync::watch::Receiver<Option<hc_proto::endpoint::CoreDrift>>>,
+    ) -> Option<hc_proto::endpoint::CoreDrift> {
+        match rx {
+            Some(rx) => rx
+                .wait_for(Option::is_some)
+                .await
+                .ok()
+                .and_then(|slot| slot.clone()),
+            None => std::future::pending().await,
+        }
+    }
+
+    /// Latches the first observed core-ID drift, disarms the select arm so no
+    /// repeated wakeups occur, stops the watcher, permanently parks all panes
+    /// (preserving retained VT scrollback), cancels all background RPC workers,
+    /// recomputes the primary endpoint projection, and marks the screen dirty.
+    pub(super) fn on_core_drift(&mut self, drift: hc_proto::endpoint::CoreDrift) {
+        self.core_drift_rx = None;
+        if self.core_drift.is_some() {
+            return;
+        }
+        let reason = hc_proto::client::Error::CoreMismatch {
+            expected: drift.expected.clone(),
+            actual: drift.actual.clone(),
+        }
+        .to_string();
+        self.core_drift = Some(drift);
+
+        self.watcher.stop();
+        self.view.inventory_mut().set_offline(true);
+        self.view.link = hc_proto::watch::Link::Stopped;
+        self.view.rpc = hc_proto::watch::Link::Stopped;
+
+        // Permanently park displayed panes while preserving their retained VTs
+        // for scrollback inspection and Copy mode.
+        self.pane.park_permanent(reason.clone());
+        for observer in self.observers.values_mut() {
+            observer.park_permanent(reason.clone());
+        }
+        if let Some(popup) = self.popup.as_mut() {
+            popup.pane.park_permanent(reason.clone());
+        }
+        if let Some(peek) = self.peek.as_mut() {
+            peek.pane.park_permanent(reason.clone());
+        }
+        self.command_overlay = None;
+        for mut lease in std::mem::take(&mut self.size_leases).into_values() {
+            lease.park_permanent(reason.clone());
+        }
+        self.machine_login = None;
+        self.popup_pending = None;
+        self.worktree_pending = None;
+        self.worktree_remove_wait = None;
+        let _ = self.pane_leases.remove_source(0);
+
+        // Cancel all background async RPC workers and invalidate any in-flight
+        // blocking clipboard/file reader completion.
+        self.operations = None;
+        if let Some(task) = self.seen_task.take() {
+            task.abort();
+        }
+        if let Some(task) = self.reap_task.take() {
+            task.abort();
+        }
+        self.reap_tx = None;
+        if let Some(task) = self.waiting_task.take() {
+            task.abort();
+        }
+        self.waiting_due = None;
+        self.branch.stop();
+        self.branch.due = None;
+        if let Some(task) = self.file_preview_task.take() {
+            task.abort();
+        }
+        if let Some(task) = self.image_read_task.take() {
+            task.abort();
+        }
+        self.image_read = None;
+        self.image_read_seq = self.image_read_seq.wrapping_add(1);
+        self.image_paste_suppress.clear();
+
+        self.refresh_projection();
+        self.sched.mark_dirty(Instant::now());
     }
 
     /// Installs the one-shot `hc server start` report — `cli` calls it
@@ -188,7 +336,19 @@ pub(super) fn render(app: &mut App, buffer: &mut Buffer, area: Rect, card_offset
         hc_proto::watch::Link::Stopped => Some("The inventory connection stopped".into()),
         _ => None,
     };
-    let notice = if let Some(notice) = app.notice.as_ref() {
+    let mobile = area.width <= app.shell.mobile_width_threshold;
+    let notice = if app.core_drift.is_some() {
+        if let Some(notice) = app.notice.as_ref().filter(|n| !n.update) {
+            Some((notice.title.as_str(), notice.body.as_str(), false, false))
+        } else {
+            Some((
+                CORE_DRIFT_TITLE,
+                if mobile { "" } else { CORE_DRIFT_BODY },
+                false,
+                false,
+            ))
+        }
+    } else if let Some(notice) = app.notice.as_ref() {
         Some((
             notice.title.as_str(),
             notice.body.as_str(),
@@ -207,7 +367,6 @@ pub(super) fn render(app: &mut App, buffer: &mut Buffer, area: Rect, card_offset
             .as_ref()
             .map(|error| ("Connection lost", error.as_str(), false, false))
     };
-    let mobile = area.width <= app.shell.mobile_width_threshold;
     let palette = &app.shell.palette;
     // The reference's `if notice else if notification`: the endpoint
     // notice takes precedence; the toast shows only in its absence.
@@ -227,7 +386,7 @@ pub(super) fn render(app: &mut App, buffer: &mut Buffer, area: Rect, card_offset
                 buffer,
                 area,
                 title,
-                Some(body),
+                (!body.is_empty()).then_some(body),
                 dot,
                 false,
                 palette,

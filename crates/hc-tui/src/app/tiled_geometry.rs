@@ -10,6 +10,10 @@ impl App {
         // One shared geometry: the attach allocation IS the paintable
         // inner rect — no clipped last column, row or cursor.
         self.area = (width, height);
+        if self.sync_core_drift() {
+            self.size_leases.clear();
+            return;
+        }
         let layout = self.shell.layout_config().layout(
             width,
             height,

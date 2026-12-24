@@ -65,8 +65,8 @@ impl Pane {
             PaneEv::Failed {
                 generation,
                 why,
-                unsupported,
-            } if generation == self.generation => self.on_failed(why, unsupported, now),
+                permanent,
+            } if generation == self.generation => self.on_failed(why, permanent, now),
             PaneEv::Ended { generation } if generation == self.generation => self.on_ended(now),
             PaneEv::WriterProgress { generation } if generation == self.generation => {
                 // Parked replies retry first — automatic answers the

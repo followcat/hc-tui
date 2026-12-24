@@ -101,7 +101,11 @@ impl App {
     /// fresh-painted observer can hold the screen during reattach.
     /// `true` once scrolled: the key is UI-consumed and never forwards.
     pub(super) fn pane_page_scroll(&mut self, key: &input::TerminalKey) -> bool {
-        let Some(id) = self.pane.target().map(str::to_owned) else {
+        let Some(id) = self
+            .focused
+            .clone()
+            .or_else(|| self.pane.target().map(str::to_owned))
+        else {
             return false;
         };
         self.displayed_pane_mut(&id)
@@ -124,6 +128,9 @@ impl App {
     }
 
     pub(super) fn sync_observers(&mut self) {
+        if self.sync_core_drift() {
+            return;
+        }
         let current = self
             .projection
             .snapshot
@@ -296,6 +303,9 @@ impl App {
     /// `true` when a due retry moved an on-screen pane — the new
     /// attach state paints next.
     pub(super) fn pane_retry(&mut self, now: Instant) -> bool {
+        if self.sync_core_drift() {
+            return false;
+        }
         let mut dirty = self.pane.fire_retry(now);
         if let Some(popup) = self.popup.as_mut() {
             dirty |= popup.pane.fire_retry(now);

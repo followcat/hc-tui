@@ -377,6 +377,9 @@ impl App {
     /// popup; a persistent float demotes, dies only with its owner tab,
     /// or drops when its `rm` terminal is reaped.
     pub(super) fn reconcile_popups(&mut self) {
+        if self.sync_core_drift() {
+            return;
+        }
         let focused_owner = self.focused_owner_key();
         if let Some(popup) = &mut self.popup {
             let seen = self.view.inventory.get(&popup.terminal).is_some();

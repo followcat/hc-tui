@@ -90,6 +90,7 @@ fn fixtures() -> &'static PathBuf {
         unsafe {
             libc::atexit(remove_fixtures);
         }
+        let _ = common::scratch::isolate_ssh_control_dir();
         dir
     })
 }

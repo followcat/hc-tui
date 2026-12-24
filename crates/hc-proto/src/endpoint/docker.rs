@@ -29,7 +29,7 @@ fn bad_docker_target(target: &str) -> RpcError {
     )
 }
 
-fn is_valid_container(s: &str) -> bool {
+pub(super) fn is_valid_container(s: &str) -> bool {
     let mut bytes = s.bytes();
     let Some(first) = bytes.next() else {
         return false;
@@ -38,7 +38,7 @@ fn is_valid_container(s: &str) -> bool {
         && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
 }
 
-fn is_valid_user_seg(s: &str) -> bool {
+pub(super) fn is_valid_user_seg(s: &str) -> bool {
     let mut bytes = s.bytes();
     let Some(first) = bytes.next() else {
         return false;
@@ -47,7 +47,7 @@ fn is_valid_user_seg(s: &str) -> bool {
         && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
 }
 
-fn is_valid_user(s: &str) -> bool {
+pub(super) fn is_valid_user(s: &str) -> bool {
     match s.split_once(':') {
         Some((u, g)) => is_valid_user_seg(u) && is_valid_user_seg(g),
         None => is_valid_user_seg(s),

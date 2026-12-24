@@ -220,10 +220,7 @@ For files on remote machines (or under `--remote`), `file_link_opener` runs only
 references `{machine}` (for example `["code", "--remote", "ssh-remote+{machine}", "--goto", "{path}:{line}"]`);
 otherwise `file_link_action = "external"` falls back to the preview modal.
 
-`{machine}` expands to the `--remote` target as given: an SSH target such as `alice@host-a`, or, under
-`--remote docker://`, `docker://[user@]<container>`. The `ssh-remote+{machine}` example above is SSH-specific and does
-not work for a Docker target. If you use both kinds of target, point `file_link_opener` at a small wrapper script that
-picks the right editor invocation from the `{machine}` value.
+`{machine}` expands to the `--remote` target: an SSH target such as `alice@host-a`, `docker://[user@]<container>` under `--remote docker://`, or the canonical `ssh+docker://[ssh_user@]<host>[:port]/[container_user@]<container>` (with canonicalized bracketed IPv6) under `--remote ssh+docker://`. Panes on linked machines (`host-b/tN`) expand `{machine}` to that linked machine's name (`host-b`). The `ssh-remote+{machine}` example above is SSH-specific and does not work directly for `docker://` or `ssh+docker://` targets. If you use multiple target kinds, point `file_link_opener` at a small wrapper script that picks the right editor invocation from the `{machine}` value.
 
 ## Alt shortcuts
 

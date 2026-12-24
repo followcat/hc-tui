@@ -9,6 +9,7 @@ All notable changes to hc-tui are documented here. The format follows
 ### Added
 
 - Workspaces can be reordered by dragging their rows in the expanded sidebar (default, compact and multi-machine), like herdr 0.9.5. A repository's checkout moves together with its linked worktrees, and a row stays on its own machine. The order is kept in the shared `hc-tui` layout document, so every client shows it; the `herdr-app` document is not written (#173).
+- hc-tui only: `--remote ssh+docker://[user@]host[:port]/[user@]container` connects to an `hc` session inside a remote Docker container through `ssh` and the host's `docker` CLI, using authority-namespaced `ControlPath=<dir>/sd<tag>-%C` sockets to isolate `ssh+docker://` from plain SSH and across distinct SSH config aliases (such as differing `SetEnv DOCKER_CONTEXT` stanzas).
 
 ### Changed
 
@@ -18,6 +19,9 @@ All notable changes to hc-tui are documented here. The format follows
 ### Fixed
 
 - Inline images drawn with Kitty Unicode placeholders, such as Claude Code's thumbnails, now show instead of staying blank. They also work on host terminals without placeholder support, such as WezTerm (#147).
+- Refined the persistent `ssh+docker://` core-drift notice to compact action-first copy (`"Core changed — restart hc-tui"` / `"Restart hc-tui to connect to the new core."`) that renders untruncated at 40, 64, and 80 columns, lets 3-second transient error/input-rejection notices display before automatically returning to the drift notice, and prevents unbounded pane notices and passive update toasts from hiding restart guidance or consuming `seen_toast_version` while drifted.
+- Enforced a terminal post-drift policy once `ssh+docker://` core-identity drift latches: `CorePin` and all `hc-proto` stream entrypoints fail closed permanently, watcher and pane reconnect loops stop, background RPC workers are cancelled, pending human input is discarded, and new input/actions are refused while retaining displayed multi-pane scrollback inspection and `Ctrl+B q` detach until restart.
+- Hardened Unix SSH `ControlPath` handling across both plain SSH and `ssh+docker://`: reserve OpenSSH's 17-byte temporary mux bind suffix (`MAX_SOCKET_PATH - 17`: 90 bytes on Linux, 86 on macOS) and omit `hc-tui`'s control options without creating a control directory whenever the resolved directory is non-absolute, non-UTF-8, or contains whitespace, quotes, `%`, `$`, or control characters.
 
 ## 0.1.56 — 2026-12-24
 

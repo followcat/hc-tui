@@ -87,7 +87,7 @@ impl App {
     /// label written — at most once per turn. Markers for panes that left
     /// the screen are dropped so a revisit sees the pane fresh.
     pub(super) fn share_seen(&mut self) {
-        if self.outer_focused == Some(false) {
+        if self.sync_core_drift() || self.outer_focused == Some(false) {
             return;
         }
         let visible: std::collections::HashSet<String> = self
