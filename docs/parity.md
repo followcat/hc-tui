@@ -1073,6 +1073,28 @@ Everything else on the compared surfaces still diffs normally.
   a core that offers neither `machine.exec` nor `file.read`, or for
   agents with no background work in flight, every rendered cell is
   identical to the reference.
+- **Workspace drag.** herdr moves workspaces in its server's session. hc has no
+  workspace order, so hc-tui keeps its own in the shared layout document and
+  leaves `herdr-app` as it is. These details differ from the reference:
+  - A linked worktree whose checkout is not open is listed on its own and can
+    be dragged.
+  - A release that would move nothing, up to two cells from the press, is
+    still a click.
+  - The end of the list can also be reached when its last row touches the
+    bottom of the list area or the next machine's heading.
+  - A row lands only between its machine's heading and the next one. herdr
+    rejects another machine's rows, but not the blank lines around them.
+  - Losing focus, a resize or folding the sidebar cancels the drag.
+  - Every machine's rows can be dragged, not only the active one's, and doing
+    so does not activate that machine.
+  - When several main checkouts of one repository are open, dragging any of
+    them moves the whole repository with its rows in the order shown. herdr
+    puts the dragged checkout first.
+  - The rows of a machine that is offline or out of date can be dragged while
+    they are listed. The order is written to the connected core's document, not
+    to that machine, so the move takes effect at once. When the connection to
+    the core itself is down, the release changes nothing and shows the
+    `Layout unavailable` notice.
 - **`Shift+left-drag` selection bypass in mouse-reporting tiled panes.**
   Deliberate client usability enhancement (`AD-7`): inside a tiled
   mouse-reporting pane's inner rect, pressing the left button with exact

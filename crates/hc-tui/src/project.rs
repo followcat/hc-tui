@@ -413,6 +413,10 @@ fn app_document<'a>(view: &'a View, machine: Option<&str>) -> &'a serde_json::Va
 mod structure_tests;
 
 #[cfg(test)]
+#[path = "project_space_order_tests.rs"]
+mod space_order_tests;
+
+#[cfg(test)]
 #[path = "project_worker_tests.rs"]
 mod worker_tests;
 

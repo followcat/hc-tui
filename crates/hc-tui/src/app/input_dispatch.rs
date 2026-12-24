@@ -23,6 +23,8 @@ impl App {
         match ev {
             UiEvent::Resize { cols, rows } => {
                 self.area = (cols, rows);
+                // The rows a drag was measured on are gone.
+                self.end_presses();
                 self.sizing.authorize_local_geometry();
                 // Last frame's overlay hit rectangles no longer match
                 // the screen: the next draw rebuilds them, and a stale
@@ -48,6 +50,8 @@ impl App {
                     let _ = (self.host_control)(crate::host::SCHEME_QUERY.as_bytes());
                     self.mark_active_seen();
                 } else {
+                    // The release may go to another window.
+                    self.end_presses();
                     self.release_pane_leases();
                 }
                 self.pane.focused(focused);

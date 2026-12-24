@@ -14,7 +14,9 @@ use super::sidebar_compact_chrome::{
     render_compact_spaces_heading, render_compact_top_search_bar, render_panel_row_chrome,
 };
 use super::sidebar_compact_workspace_row::{CompactWorkspaceFlags, render_compact_workspace_row};
-use super::sidebar_render::{displayed_workspace_status, workspace_entries};
+use super::sidebar_render::{
+    displayed_workspace_status, render_workspace_drop_indicator, workspace_entries,
+};
 use super::snapshot::{ClientEndpointId, ClientShellSnapshot};
 
 /// Render the single-endpoint expanded sidebar in Phase 3 compact layout.
@@ -106,7 +108,8 @@ pub(super) fn render_compact_sidebar(
         let selected = state.selected_workspace_id.is_some_and(|target| {
             target.matches(state.active_endpoint_id, &workspace.workspace_id)
         });
-        let dragged = state.dragged_workspace_id == Some(workspace.workspace_id.as_str());
+        let dragged =
+            state.dragged_workspace == Some((&ClientEndpointId::Local, &workspace.workspace_id));
         let group_toggle = render_compact_workspace_row(
             buffer,
             rect,
@@ -142,19 +145,7 @@ pub(super) fn render_compact_sidebar(
         super::scroll::render_list_scrollbar(buffer, track, metrics, palette);
     }
 
-    if let Some(row) = state
-        .workspace_drop_indicator_row
-        .filter(|row| *row >= body.y && *row < body.bottom())
-    {
-        super::render::put_text(
-            buffer,
-            body.x,
-            row,
-            body.width,
-            &"─".repeat(body.width as usize),
-            ratatui::style::Style::default().fg(palette.accent),
-        );
-    }
+    render_workspace_drop_indicator(buffer, body, state.workspace_drop_indicator_row, palette);
 
     render_compact_footer(buffer, geom.footer, state, config, hits);
     render_compact_agent_panel(

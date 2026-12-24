@@ -6,6 +6,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- Workspaces can be reordered by dragging their rows in the expanded sidebar (default, compact and multi-machine), like herdr 0.9.5. A repository's checkout moves together with its linked worktrees, and a row stays on its own machine. The order is kept in the shared `hc-tui` layout document, so every client shows it; the `herdr-app` document is not written (#173).
+
 ### Changed
 
 - Retired seven always-on hc-tui `[ui]` toggles (`agent_panel_space_headers`, `agent_row_status_message`, `fold_worker_helpers`, `nest_worker_terminals`, `pinned_agents`, `popup_backdrop`, and `popup_shadow`) so these sidebar and modal improvements are built-in behavior. Existing `config.toml` files containing these keys are silently accepted without unknown-key diagnostics.

@@ -321,6 +321,7 @@ pub fn migrate(document: &mut Document, aliases: &[(String, String)]) {
                 .unwrap_or(active);
             document.active.entry(new.clone()).or_insert(mapped);
         }
+        super::space_order::migrate(document, old, new);
     }
 }
 
@@ -364,8 +365,14 @@ pub fn tab_key(machine: Option<&str>, tab: &str) -> String {
 }
 
 pub(super) fn local_key(key: &str) -> Option<&str> {
+    split_key(key).map(|(_, id)| id)
+}
+
+/// The machine (empty for the local one) and the id a layout key names.
+pub(super) fn split_key(key: &str) -> Option<(&str, &str)> {
     let (length, tail) = key.split_once(':')?;
-    tail.get(length.parse::<usize>().ok()?..)?.strip_prefix('/')
+    let (machine, id) = tail.split_at_checked(length.parse().ok()?)?;
+    Some((machine, id.strip_prefix('/')?))
 }
 
 fn tab_key_from_space(space: &str, local_tab: &str) -> String {

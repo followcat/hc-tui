@@ -188,6 +188,25 @@ displays its numeric position. Creation order and terminal-number tie breaks
 provide stable ordering. M3 adds the herdr-app document reader and shared
 layout state.
 
+Dragging a workspace row in the expanded sidebar reorders the workspaces of
+its machine, as in herdr 0.9.5. An accent line shows where the row would land.
+A repository's checkout moves together with the linked worktrees listed under
+it, and nothing lands between them. A row lands only in its own machine's
+section, from the machine's heading down to the next one or the end of the
+list area; a release anywhere else cancels the drag. So does a dialog, popup or
+other overlay opening during it, the terminal losing focus or changing size,
+and folding the sidebar.
+
+The order is stored in the shared layout
+document (see [layout](layout.md)) and wins over creation order and over the
+Herdr app's order. Workspaces that are not in it follow at the end, in their
+usual order. A closed workspace keeps its place in the stored order, so a
+folder's workspace that is opened again returns there. Numbers, next/previous
+workspace, the navigator and the agents panel sorted by space all follow the
+same order. A move stores a repository's checkouts next to each other, so after
+it they agree with the rows even when the worktrees were opened between other
+workspaces.
+
 Identity uses the raw endpoint, space and tab values. Sanitizing or clipping
 display text must not merge identities or change focus. Every API string
 that reaches the display is control-sanitized and fitted using the ported

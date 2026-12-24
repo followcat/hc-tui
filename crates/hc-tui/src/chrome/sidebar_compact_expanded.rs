@@ -12,7 +12,9 @@ use super::sidebar_compact_chrome::{
     render_compact_top_search_bar,
 };
 use super::sidebar_compact_workspace_row::{CompactWorkspaceFlags, render_compact_workspace_row};
-use super::sidebar_render::{displayed_workspace_status, workspace_entries};
+use super::sidebar_render::{
+    displayed_workspace_status, render_workspace_drop_indicator, workspace_entries,
+};
 use super::snapshot::{ClientEndpointStatus, ClientShellSnapshot};
 use super::workspace::WorkspaceEntry;
 
@@ -197,7 +199,8 @@ pub(super) fn render_compact_expanded_sidebar(
                         focused: endpoint_active && workspace.focused,
                         selected,
                         navigating: state.selected_workspace_id.is_some(),
-                        dragged: false,
+                        dragged: state.dragged_workspace
+                            == Some((&endpoint.endpoint_id, &workspace.workspace_id)),
                         stale: endpoint.status != ClientEndpointStatus::Online,
                     },
                     config.status_indicators,
@@ -221,6 +224,7 @@ pub(super) fn render_compact_expanded_sidebar(
         hits.workspace_scrollbar = track;
         super::scroll::render_list_scrollbar(buffer, track, metrics, palette);
     }
+    render_workspace_drop_indicator(buffer, body, state.workspace_drop_indicator_row, palette);
 
     render_compact_footer(buffer, geom.footer, state, config, hits);
     super::endpoint_agents::render_expanded_with_compact(

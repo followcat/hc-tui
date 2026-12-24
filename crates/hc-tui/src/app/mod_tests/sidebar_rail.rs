@@ -366,7 +366,7 @@ pub(super) fn draw_rail_dragged(
         tab_drag_insert_index: None,
         selected_workspace_id: None,
         reveal_navigation_workspace: &mut app.shell_state.reveal_navigation_workspace,
-        dragged_workspace_id: Some(dragged_id),
+        dragged_workspace: Some((&ClientEndpointId::Local, dragged_id)),
         workspace_drop_indicator_row: None,
         update_badge: crate::chrome::render::UpdateBadge::None,
         compact: crate::chrome::sidebar_compact::CompactRenderContext::default(),

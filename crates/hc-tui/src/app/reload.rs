@@ -119,11 +119,7 @@ impl App {
         }
         self.prefix.reset();
         self.release_pane_mouse();
-        self.chrome_drag = None;
-        self.tab_press = None;
-        self.workspace_press = None;
-        self.tab_dragged = false;
-        self.tab_drag_index = None;
+        self.end_presses();
         self.shell_state.reveal_focused_tab = true;
         self.shell_state.reveal_focused_workspace = true;
         self.last_window_title = None;

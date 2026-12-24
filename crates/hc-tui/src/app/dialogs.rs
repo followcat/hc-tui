@@ -49,7 +49,7 @@ pub(super) struct Dialog {
 impl App {
     pub(super) fn open_dialog(&mut self, target: Target, body: Body) {
         self.release_pane_mouse();
-        self.chrome_drag = None;
+        self.end_presses();
         self.dialog = Some(Dialog {
             core: self
                 .view

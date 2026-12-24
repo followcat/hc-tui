@@ -184,7 +184,7 @@ fn render_with_drag(
         tab_drag_insert_index: None,
         selected_workspace_id: None,
         reveal_navigation_workspace: &mut app.shell_state.reveal_navigation_workspace,
-        dragged_workspace_id: Some(dragged_id),
+        dragged_workspace: Some((&ClientEndpointId::Local, dragged_id)),
         workspace_drop_indicator_row: None,
         update_badge: crate::chrome::render::UpdateBadge::new(None, None),
         compact: app

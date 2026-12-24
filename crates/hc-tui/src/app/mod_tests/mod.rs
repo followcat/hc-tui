@@ -108,6 +108,8 @@ mod worker_popup_life;
 mod worker_popup_nav;
 mod worker_popup_open;
 mod worker_status;
+mod workspace_drag;
+mod workspace_drag_section;
 mod workspace_rename_dialog;
 mod worktree;
 mod worktree_modal;
