@@ -8,6 +8,14 @@ use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[cfg(unix)]
+#[path = "test_path.rs"]
+mod test_path;
+// The library's own tests use it on Linux only.
+#[cfg(unix)]
+#[allow(unused_imports)]
+pub use test_path::system_path;
+
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// A unique directory under the system temp dir, removed when dropped —

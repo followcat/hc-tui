@@ -5,6 +5,7 @@
 
 #[path = "common/pty_io.rs"]
 mod pty_io;
+mod support;
 
 use pty_io::PtyIo;
 
@@ -30,7 +31,7 @@ fn spawn_sh(script: &str, reap_timeout: Duration) -> ManagedPty {
     let mut cmd = Command::new("/bin/sh");
     cmd.args(["-c", script])
         .env_clear()
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", support::system_path())
         .env("LC_ALL", "C");
     let (io, child) = PtyIo::spawn(120, 34, &mut cmd).expect("spawn sh in pty");
     ManagedPty {
@@ -95,7 +96,7 @@ fn inherited_tty_fds() -> BTreeSet<u32> {
             "i=3; while [ \"$i\" -lt 64 ]; do if [ -t \"$i\" ]; then echo \"$i\"; fi; i=$((i + 1)); done",
         ])
         .env_clear()
-        .env("PATH", "/usr/bin:/bin")
+        .env("PATH", support::system_path())
         .output()
         .expect("probe inherited tty fds");
     assert!(out.status.success(), "tty probe exited with {}", out.status);

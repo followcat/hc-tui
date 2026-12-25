@@ -314,7 +314,14 @@ mod stub_tools {
         pub(super) fn env(&self) -> crate::clipboard::ClipboardEnv {
             crate::clipboard::ClipboardEnv {
                 wayland: true,
-                path: Some(format!("{}:/usr/bin:/bin", self.0.display()).into()),
+                path: Some(
+                    format!(
+                        "{}:{}",
+                        self.0.display(),
+                        crate::test_support::system_path()
+                    )
+                    .into(),
+                ),
                 ..Default::default()
             }
         }

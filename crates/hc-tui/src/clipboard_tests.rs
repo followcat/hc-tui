@@ -74,7 +74,11 @@ impl StubDir {
     }
     #[cfg(target_os = "linux")]
     fn env(&self) -> ClipboardEnv {
-        let path = format!("{}:/usr/bin:/bin", self.0.display());
+        let path = format!(
+            "{}:{}",
+            self.0.display(),
+            crate::test_support::system_path()
+        );
         ClipboardEnv {
             path: Some(path.into()),
             ..ClipboardEnv::default()
