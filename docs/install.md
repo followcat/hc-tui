@@ -46,6 +46,17 @@ mise use -g github:followcat/hc-tui
 mise installs hc-tui from this repository's GitHub releases. It does not install the `hc` core; use the script above
 when `hc` is missing. To move an existing pin, see [Upgrade](#upgrade).
 
+## Nix
+
+```sh
+nix run github:followcat/hc-tui             # try it
+nix profile add github:followcat/hc-tui     # install it
+```
+
+Linux only, x86_64 and aarch64: the flake has no macOS package yet, so use another way to install there. It builds
+hc-tui from source, which takes a few minutes. Append a tag, such as `github:followcat/hc-tui/v0.1.58`, to stay on one
+release. It does not install the `hc` core; nixpkgs has it as `herdr-core`.
+
 ## Manual install
 
 From the [Releases page](https://github.com/followcat/hc-tui/releases), download
@@ -99,7 +110,8 @@ prints `brew upgrade hc-tui`.
 
 ### Nix
 
-Update hc-tui through the Nix configuration that installed it; there is no single upgrade command.
+`nix profile upgrade hc-tui` for a profile. In a flake of your own, `nix flake update hc-tui`, or whatever you named
+the input.
 
 ### cargo
 
