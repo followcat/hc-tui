@@ -187,6 +187,7 @@ fn render_with_drag(
         dragged_workspace: Some((&ClientEndpointId::Local, dragged_id)),
         workspace_drop_indicator_row: None,
         update_badge: crate::chrome::render::UpdateBadge::new(None, None),
+        mouse_badge: None,
         compact: app
             .shell_state
             .agent_status_clock

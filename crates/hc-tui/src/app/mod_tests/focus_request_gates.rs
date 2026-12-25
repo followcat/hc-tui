@@ -96,6 +96,8 @@ fn context_menu(app: &mut App) {
             workspace_id,
             source_pane_id: None,
             has_manual_label: false,
+            mouse_tracking_active: false,
+            mouse_tracking_bypassed: false,
             right_click_passthrough: false,
             select_reporting_panes: false,
         },

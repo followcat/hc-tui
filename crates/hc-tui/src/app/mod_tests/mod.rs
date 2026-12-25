@@ -57,6 +57,7 @@ mod machines_login;
 mod machines_network;
 mod machines_popup;
 mod mouse_selection;
+mod mouse_tracking;
 mod narrow;
 mod navigator_waiting;
 mod observer_policy_tests;

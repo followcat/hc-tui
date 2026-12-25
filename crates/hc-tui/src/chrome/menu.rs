@@ -31,6 +31,7 @@ pub(crate) enum ContextMenuAction {
     SplitRight,
     SplitDown,
     Zoom,
+    ToggleMouseTracking,
     ToggleRightClickPassthrough,
     ToggleSelectReportingPanes,
     ClosePane,
@@ -70,6 +71,8 @@ pub(crate) enum ContextMenuTarget {
         workspace_id: String,
         source_pane_id: Option<String>,
         has_manual_label: bool,
+        mouse_tracking_active: bool,
+        mouse_tracking_bypassed: bool,
         right_click_passthrough: bool,
         select_reporting_panes: bool,
     },
@@ -174,6 +177,8 @@ impl ContextMenu {
             ContextMenuTarget::Pane {
                 source_pane_id,
                 has_manual_label,
+                mouse_tracking_active,
+                mouse_tracking_bypassed,
                 right_click_passthrough,
                 select_reporting_panes,
                 ..
@@ -189,6 +194,18 @@ impl ContextMenu {
                     item("Split right", Action::SplitRight),
                     item("Split down", Action::SplitDown),
                     item("Zoom", Action::Zoom),
+                ]);
+                if *mouse_tracking_active || *mouse_tracking_bypassed {
+                    items.push(item(
+                        if *mouse_tracking_bypassed {
+                            "Resume pane mouse tracking"
+                        } else {
+                            "Pause pane mouse tracking"
+                        },
+                        Action::ToggleMouseTracking,
+                    ));
+                }
+                items.extend([
                     item(
                         if *right_click_passthrough {
                             "Use Herdr right-click menu"

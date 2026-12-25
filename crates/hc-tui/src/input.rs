@@ -85,6 +85,7 @@ pub enum KeybindAction {
     Update,
     Machines,
     ToggleLock,
+    ToggleMouseTracking,
     OpenNotificationTarget,
     Detach,
     OpenNavigator,
@@ -182,6 +183,10 @@ pub fn resolve_non_indexed_action(
         (&keybinds.update, KeybindAction::Update),
         (&keybinds.machines, KeybindAction::Machines),
         (&keybinds.toggle_lock, KeybindAction::ToggleLock),
+        (
+            &keybinds.toggle_mouse_tracking,
+            KeybindAction::ToggleMouseTracking,
+        ),
     ] {
         if action_matches(bindings, key, dispatch) {
             return Some(action);

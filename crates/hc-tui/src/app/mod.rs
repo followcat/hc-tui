@@ -61,6 +61,7 @@ mod layout_actions;
 pub(crate) mod layout_mouse;
 mod machines;
 mod mouse;
+mod mouse_tracking;
 mod multipane;
 mod navigation;
 mod navigator;
@@ -291,6 +292,10 @@ pub struct App {
     /// Panes whose bare right-click goes to the program instead of the
     /// context menu — the per-pane `right_click_passthrough` toggle.
     right_click_panes: std::collections::HashSet<String>,
+    /// Panes or popup terminals whose child VT mouse tracking is locally paused
+    /// so drag selection, wheel scrollback, and primary-screen PageUp/PageDown
+    /// stay local while hc-tui chrome remains clickable.
+    mouse_tracking_bypassed_panes: std::collections::HashSet<String>,
     help: bool,
     mobile_switcher_suspended: bool,
     help_state: crate::chrome::help::HelpState,

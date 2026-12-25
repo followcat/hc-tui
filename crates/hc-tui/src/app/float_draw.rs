@@ -43,9 +43,21 @@ impl App {
         // fit; the title is then ellipsized into what remains, always
         // leaving a cell clear before ╮.
         let inner_w = usize::from(border.width.saturating_sub(2));
+        let badge_reserved = self
+            .pane_mouse_badge_state(&popup.terminal)
+            .and_then(|state| {
+                let max_badge = border.width.saturating_sub(4).min(14);
+                crate::chrome::mouse_badge::pick_compact_label(state, max_badge)
+            })
+            .map_or(0, |label| UnicodeWidthStr::width(label) + 1);
+        let usable_w = inner_w.saturating_sub(badge_reserved);
         let full_title = self.float_title(popup);
-        let hint = self.float_hint(popup, inner_w, &full_title);
-        let title_budget = inner_w.saturating_sub(3).saturating_sub(
+        let hint = if badge_reserved > 0 {
+            None
+        } else {
+            self.float_hint(popup, usable_w, &full_title)
+        };
+        let title_budget = usable_w.saturating_sub(3).saturating_sub(
             hint.as_ref()
                 .map_or(0, |h| UnicodeWidthStr::width(h.as_str()) + 2),
         );

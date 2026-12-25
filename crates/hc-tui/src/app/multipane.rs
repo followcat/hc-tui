@@ -108,8 +108,9 @@ impl App {
         else {
             return false;
         };
+        let bypass = self.pane_mouse_tracking_bypassed(&id);
         self.displayed_pane_mut(&id)
-            .is_some_and(|pane| pane.page_scroll(key))
+            .is_some_and(|pane| pane.page_scroll_with_bypass(key, bypass))
     }
     pub(super) fn visible_panes(&self) -> Vec<String> {
         let Some(tab) = self

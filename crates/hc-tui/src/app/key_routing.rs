@@ -214,11 +214,21 @@ impl App {
                     self.popup_key_suppress.insert(press.identity());
                     self.run_custom_command(&command);
                 }
+                Some(crate::input::KeybindMatch::Action(
+                    crate::input::KeybindAction::ToggleMouseTracking,
+                )) if !self.keyboard_locked => {
+                    self.popup_key_suppress.insert(press.identity());
+                    self.toggle_focused_mouse_tracking();
+                }
                 _ => {
+                    let bypass = self
+                        .popup
+                        .as_ref()
+                        .is_some_and(|popup| self.pane_mouse_tracking_bypassed(&popup.terminal));
                     if self
                         .popup
                         .as_mut()
-                        .is_some_and(|popup| popup.pane.page_scroll(key))
+                        .is_some_and(|popup| popup.pane.page_scroll_with_bypass(key, bypass))
                     {
                         self.popup_key_suppress.insert(press.identity());
                         self.sched.mark_dirty(Instant::now());

@@ -252,6 +252,10 @@ pub(crate) fn keybind_help_groups(
         vec![
             entry(binding_label(&keybinds.update), "update"),
             entry(binding_label(&keybinds.machines), "machines"),
+            entry(
+                binding_label(&keybinds.toggle_mouse_tracking),
+                "toggle pane mouse tracking",
+            ),
         ],
     ));
     groups

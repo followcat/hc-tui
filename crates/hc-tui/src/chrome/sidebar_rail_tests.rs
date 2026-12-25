@@ -192,6 +192,7 @@ pub(super) fn with_render_state<R>(
         dragged_workspace: None,
         workspace_drop_indicator_row: None,
         update_badge,
+        mouse_badge: None,
         compact: CompactRenderContext::default(),
     })
 }

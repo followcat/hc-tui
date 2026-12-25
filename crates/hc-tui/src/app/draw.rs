@@ -91,6 +91,13 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
     let restart_ready = app.restart_ready.clone();
     let update_badge =
         crate::chrome::render::UpdateBadge::new(update_latest.as_deref(), restart_ready.as_deref());
+    let mouse_shortcut = crate::chrome::mouse_badge::compact_shortcut_label(&app.live);
+    let focused_mouse_badge =
+        app.focused_mouse_badge_state()
+            .map(|state| crate::chrome::mouse_badge::MouseBadgeSpec {
+                state,
+                shortcut: mouse_shortcut.as_deref(),
+            });
     let active_worker_popup = app
         .popup
         .as_ref()
@@ -136,6 +143,7 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
         dragged_workspace,
         workspace_drop_indicator_row,
         update_badge,
+        mouse_badge: focused_mouse_badge,
         compact: app
             .shell_state
             .agent_status_clock
@@ -172,6 +180,19 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
         },
         &app.shell.palette,
     );
+    let pane_badge_hits = crate::chrome::panes_draw::render_pane_mouse_badges(
+        buf,
+        &pane_infos,
+        &border_titles,
+        &|id| app.pane_mouse_badge_state(id),
+        &app.shell.palette,
+    );
+    let focused_has_border_badge = app
+        .focused_tiled_pane_id()
+        .is_some_and(|focused_id| pane_badge_hits.iter().any(|(_, id)| id == focused_id));
+    if app.shell.mouse_capture {
+        app.hit_map.extra.pane_mouse_badges = pane_badge_hits;
+    }
     if app.shell.mouse_capture
         && let Some(tab) = app.projection.snapshot.focused_tab_id.as_ref()
         && let Some(root) = app
@@ -367,6 +388,45 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
         .filter_map(|(x, y)| buf.cell((x, y)).map(|c| (x, y, c.clone())))
         .collect();
     super::notices::active_machine_placeholder(app, buf, layout.pane_surface);
+    // Fallback when both tab bar and mobile header are hidden (e.g.
+    // `hide_tab_bar_when_single_tab = true` on a borderless single pane):
+    // paint the clickable badge in the top-right corner of the pane surface
+    // so mouse-tracking mode is never invisible.
+    let mut fallback_mouse_badge = None;
+    if layout.tab_bar.is_empty()
+        && layout.mobile_header.is_empty()
+        && !focused_has_border_badge
+        && !super::notices::machine_placeholder_shows(app)
+        && let Some(spec) = focused_mouse_badge
+        && !layout.pane_surface.is_empty()
+    {
+        let right_edge = app
+            .focused_tiled_pane_id()
+            .and_then(|id| app.hit_map.panes.iter().find(|hit| hit.pane_id == id))
+            .map_or(layout.pane_surface.right(), |hit| hit.inner_rect.right());
+        let max_width = right_edge.saturating_sub(layout.pane_surface.x);
+        if let Some(label) = crate::chrome::mouse_badge::pick_tab_bar_label(spec, max_width) {
+            let width =
+                unicode_width::UnicodeWidthStr::width(label.as_str()).min(u16::MAX as usize) as u16;
+            let x = right_edge.saturating_sub(width);
+            let rect = crate::chrome::mouse_badge::render_badge(
+                buf,
+                x,
+                layout.pane_surface.y,
+                &label,
+                spec.state,
+                &app.shell.palette,
+                true,
+            );
+            if !rect.is_empty() {
+                occlusion.cover(rect);
+                fallback_mouse_badge = Some(rect);
+                if app.shell.mouse_capture {
+                    app.hit_map.extra.mouse_badge = Some(rect);
+                }
+            }
+        }
+    }
     let (mode_bar, overlay_painted) = draw_overlays::render_overlays_and_cursor(
         app,
         buf,
@@ -412,6 +472,9 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
         if let Some(bar) = mode_bar {
             frame_links.clear_rect(bar);
         }
+        if let Some(rect) = fallback_mouse_badge {
+            frame_links.clear_rect(rect);
+        }
         if let Some(hit) = app.hit_map.popup.as_ref()
             && app.menu.is_none()
             && app.global_menu.is_none()
@@ -427,7 +490,7 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
     // Any overlay composited over a pane surface may have written over a
     // wide-tail slot — a full rescan is required. Without overlays the
     // cache-blitted interiors are already marked and the walk skips them.
-    if overlay_painted {
+    if overlay_painted || fallback_mouse_badge.is_some() {
         mark_wide_tail_slots(buf);
     } else {
         mark_wide_tail_slots_skipping(buf, &cached_rects, mode_bar);

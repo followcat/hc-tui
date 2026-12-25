@@ -116,11 +116,7 @@ fn visible_selection(
 /// `hit.mouse_reporting`, read live since the popup hit is rebuilt each
 /// frame before the flag matters.
 fn popup_mouse_reporting(app: &App, hit: &PaneHit) -> bool {
-    app.popup
-        .as_ref()
-        .filter(|popup| popup.terminal == hit.pane_id)
-        .and_then(|popup| popup.pane.vt_ref())
-        .is_some_and(|vt| vt.mouse_tracking())
+    app.pane_mouse_tracking_effective(&hit.pane_id)
 }
 
 /// The reference's extraction loop: emit the clipped cells row by row —

@@ -95,6 +95,7 @@ pub(super) fn render_overlays_and_cursor(
         app.hit_map.new_tab = Rect::default();
         app.hit_map.tab_scroll_left = Rect::default();
         app.hit_map.tab_scroll_right = Rect::default();
+        app.hit_map.extra.mouse_badge = None;
     }
     // The mobile switcher IS the Navigate surface under the threshold —
     // `composition.rs` renders it over the whole frame, rebuilding the

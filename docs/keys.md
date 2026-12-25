@@ -16,6 +16,7 @@ The defaults you'll use most:
 | `Alt+PageUp`, `Alt+PageDown` | Switch to previous / next workspace (hc-tui default; configurable via `keys.previous_workspace` / `keys.next_workspace`) |
 | `Ctrl+B g` | Jump to a space, tab, or agent (`goto`) |
 | `Ctrl+B m` | Machines popup: see each machine's state, log in or connect (hc-tui only) |
+| `Ctrl+B M` | Pause or resume child VT mouse tracking on the focused pane or popup (hc-tui only) |
 | `Ctrl+B b` | Show or hide the sidebar |
 | `Ctrl+B ?` | Search the key bindings |
 | `Ctrl+B s` | Settings |
@@ -125,13 +126,30 @@ Drag with the left button in a tiled pane to select text across visible cells an
 highlight stays visible until cleared and `Ctrl+C` copies it once.
 
 When the program inside a tiled pane reports mouse events (`1000`, `1002`, `1003`, `1006`, or
-`1016`), plain clicks and drags go to the program. Hold exact `Shift` (`Mods::SHIFT`) with
-left-press (`Shift+left-drag`) to focus the pane if unfocused and select locally without sending
-mouse packets to the child program, even if `Shift` is lifted before the drag ends. The pane context
-menu can enable plain left-drag selection as a client-local preference. A plain click still goes to
-the child and only a drag switches to local selection. This opt-in is useful for the herdr 0.9.5-style
-drag-to-copy workflow. Modified clicks, other buttons, wheel events, and floating or popup terminals
-keep their normal behavior.
+`1016`), plain clicks and drags go to the program and a highlighted `MOUSE` badge appears on the
+right side of the tab bar (as well as split pane top borders, floating/worker popup borders, the
+mobile header, or the pane's top-right corner when the tab bar is hidden).
+
+To pause or resume program mouse tracking for that pane or popup without affecting hc-tui's own
+sidebar, tabs, or chrome clicks:
+
+- Click the `MOUSE` / `LOCAL` badge directly;
+- Press `Ctrl+B M` (`keys.toggle_mouse_tracking`, default `"prefix+shift+m"`); or
+- Choose **Pause pane mouse tracking** / **Resume pane mouse tracking** in the pane right-click menu.
+
+While paused (`LOCAL`), plain left-drag selects and copies text, the mouse wheel and primary-screen
+`PageUp`/`PageDown` scroll local scrollback, hover motion stops forwarding, and right-click opens
+the context menu. The toggle is per pane and clears nothing in the child terminal's own state, so
+clicking the badge or pressing `Ctrl+B M` again restores program mouse tracking immediately.
+
+For one-off escapes without toggling, hold exact `Shift` (`Mods::SHIFT`) with left-press
+(`Shift+left-drag`) to focus the pane if unfocused and select locally without sending mouse packets
+to the child program, even if `Shift` is lifted before the drag ends (`Shift+wheel` and
+`Shift+PageUp`/`Shift+PageDown` also scroll local scrollback on the primary screen). The pane
+context menu can also enable plain left-drag selection as a client-local preference. A plain click
+still goes to the child and only a drag switches to local selection. This opt-in is useful for the
+herdr 0.9.5-style drag-to-copy workflow. Modified clicks, other buttons, wheel events, and floating
+or popup terminals keep their normal behavior.
 
 ## Hyperlinks
 

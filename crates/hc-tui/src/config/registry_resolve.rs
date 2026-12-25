@@ -47,6 +47,7 @@ impl Config {
             update: ActionKeybinds::default(),
             machines: ActionKeybinds::default(),
             toggle_lock: ActionKeybinds::default(),
+            toggle_mouse_tracking: ActionKeybinds::default(),
             open_notification_target: ActionKeybinds::default(),
             previous_workspace: ActionKeybinds::default(),
             next_workspace: ActionKeybinds::default(),
@@ -186,6 +187,11 @@ impl Config {
                     source,
                 );
             }
+            apply_action!(
+                keybinds.toggle_mouse_tracking,
+                toggle_mouse_tracking,
+                source
+            );
             apply_action!(
                 keybinds.open_notification_target,
                 open_notification_target,

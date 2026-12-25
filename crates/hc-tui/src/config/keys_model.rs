@@ -42,6 +42,7 @@ pub struct KeysConfigOverlay {
     pub update: Option<BindingConfig>,
     pub machines: Option<BindingConfig>,
     pub toggle_lock: Option<BindingConfig>,
+    pub toggle_mouse_tracking: Option<BindingConfig>,
     pub open_notification_target: Option<BindingConfig>,
     pub previous_workspace: Option<BindingConfig>,
     pub next_workspace: Option<BindingConfig>,
@@ -120,6 +121,8 @@ pub struct KeysConfig {
     /// Locks the keyboard so every key goes to the program. A prefix binding
     /// unlocks with its key alone, because a locked prefix is typed through.
     pub toggle_lock: BindingConfig,
+    /// Pauses or resumes child VT mouse tracking on the focused pane or popup.
+    pub toggle_mouse_tracking: BindingConfig,
     pub open_notification_target: BindingConfig,
     pub previous_workspace: BindingConfig,
     pub next_workspace: BindingConfig,
@@ -196,6 +199,7 @@ impl Default for KeysConfig {
             update: BindingConfig::one("prefix+u"),
             machines: BindingConfig::one("prefix+m"),
             toggle_lock: BindingConfig::one("prefix+ctrl+g"),
+            toggle_mouse_tracking: BindingConfig::one("prefix+shift+m"),
             open_notification_target: BindingConfig::one("prefix+o"),
             previous_workspace: BindingConfig::one("alt+pageup"),
             next_workspace: BindingConfig::one("alt+pagedown"),
@@ -312,6 +316,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(update);
         apply_field!(machines);
         apply_field!(toggle_lock);
+        apply_field!(toggle_mouse_tracking);
         apply_field!(open_notification_target);
         apply_field!(previous_workspace);
         apply_field!(next_workspace);

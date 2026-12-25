@@ -25,11 +25,16 @@ impl MouseOutcome {
 
 impl App {
     pub(super) fn sync_pixel_mouse(&mut self) {
-        let child_capture = self.pane.vt().is_some_and(|vt| vt.mouse_tracking());
+        let focused_bypassed = self
+            .focused_tiled_pane_id()
+            .is_some_and(|id| self.pane_mouse_tracking_bypassed(id));
+        let child_capture =
+            !focused_bypassed && self.pane.vt().is_some_and(|vt| vt.mouse_tracking());
         let enabled = self.shell.mouse_capture || child_capture;
         let desired = self.host_sgr_pixel_mouse == Some(true)
             && self.host_facts.cell_px.is_some()
             && enabled
+            && !focused_bypassed
             && self
                 .pane
                 .vt()

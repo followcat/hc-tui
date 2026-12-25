@@ -218,6 +218,32 @@ impl App {
             self.sched.mark_dirty(std::time::Instant::now());
             return MouseOutcome::Changed;
         }
+        // Clickable mouse-tracking indicator pills (tab bar, mobile header,
+        // hidden-tab-bar fallback, and split pane top borders) run before pane
+        // mouse routing so a fallback pill inside `pane_surface` never leaks
+        // into the child program.
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
+            if self
+                .hit_map
+                .extra
+                .mouse_badge
+                .is_some_and(|rect| contains(rect, (mouse.col, mouse.row)))
+            {
+                self.toggle_focused_mouse_tracking();
+                return MouseOutcome::Changed;
+            }
+            if let Some(pane_id) = self
+                .hit_map
+                .extra
+                .pane_mouse_badges
+                .iter()
+                .find(|(rect, _)| contains(*rect, (mouse.col, mouse.row)))
+                .map(|(_, id)| id.clone())
+            {
+                self.toggle_mouse_tracking_for(&pane_id);
+                return MouseOutcome::Changed;
+            }
+        }
         if self.pressed_row_mouse(mouse) {
             self.sched.mark_dirty(Instant::now());
             return MouseOutcome::Changed;

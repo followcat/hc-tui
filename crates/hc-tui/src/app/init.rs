@@ -186,6 +186,7 @@ impl App {
             machines: None,
             machine_login: None,
             right_click_panes: Default::default(),
+            mouse_tracking_bypassed_panes: Default::default(),
             help: false,
             mobile_switcher_suspended: false,
             help_state: crate::chrome::help::HelpState::default(),

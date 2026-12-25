@@ -214,6 +214,64 @@ pub(crate) fn render_pane_borders_cached(
     }
 }
 
+/// Paint per-pane mouse-tracking badges on the right edge of visible top
+/// borders and return their clickable rects paired with pane ids.
+pub(crate) fn render_pane_mouse_badges(
+    buffer: &mut Buffer,
+    pane_infos: &[PaneInfo],
+    titles: &[Option<String>],
+    badge_for: &dyn Fn(&str) -> Option<super::mouse_badge::MouseBadgeState>,
+    palette: &Palette,
+) -> Vec<(Rect, String)> {
+    let area = buffer.area;
+    let mut hits = Vec::new();
+    for (index, info) in pane_infos.iter().enumerate() {
+        if !info.borders.contains(Borders::TOP) || info.rect.width <= 4 {
+            continue;
+        }
+        let Some(state) = badge_for(&info.id) else {
+            continue;
+        };
+        let y = info.rect.y;
+        if y < area.y || y >= area.bottom() {
+            continue;
+        }
+        let start_x = info.rect.x.saturating_add(1);
+        let end_x = info
+            .rect
+            .x
+            .saturating_add(info.rect.width)
+            .saturating_sub(1)
+            .min(area.right());
+        if start_x >= end_x {
+            continue;
+        }
+        let span_width = end_x.saturating_sub(start_x);
+        let title_width = titles
+            .get(index)
+            .and_then(|label| label.as_deref())
+            .and_then(|label| pane_border_title(label, info.rect.width))
+            .map_or(0, |title| super::render::display_width(&title));
+        let reserved_title = if title_width > 0 {
+            title_width.saturating_add(1)
+        } else {
+            0
+        };
+        let available = span_width.saturating_sub(reserved_title);
+        let Some(label) = super::mouse_badge::pick_compact_label(state, available) else {
+            continue;
+        };
+        let width = super::render::display_width(label);
+        let x = end_x.saturating_sub(width);
+        let rect =
+            super::mouse_badge::render_badge(buffer, x, y, label, state, palette, info.is_focused);
+        if !rect.is_empty() {
+            hits.push((rect, info.id.clone()));
+        }
+    }
+    hits
+}
+
 /// `render_pane_scrollbar` split from runtime access.
 pub(crate) fn render_pane_scrollbar(
     buffer: &mut Buffer,

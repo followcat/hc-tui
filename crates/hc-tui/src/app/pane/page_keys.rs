@@ -18,7 +18,7 @@ impl Pane {
     /// the reference still pages its own scrollback. Unknown mode
     /// state fails closed like the reference's `.ok()?` chain, so the
     /// key forwards like it did before.
-    pub(crate) fn plain_page_keys_use_host_scrollback(&self) -> bool {
+    pub(crate) fn plain_page_keys_use_host_scrollback(&self, bypass_mouse_tracking: bool) -> bool {
         let Some(vt) = self.vt.as_ref() else {
             return false;
         };
@@ -31,7 +31,9 @@ impl Pane {
         let Ok(bracketed_paste) = vt.mode(2004) else {
             return false;
         };
-        !alternate_screen && !vt.mouse_tracking() && (!application_cursor || bracketed_paste)
+        !alternate_screen
+            && (bypass_mouse_tracking || !vt.mouse_tracking())
+            && (!application_cursor || bracketed_paste)
     }
 
     /// Primary-screen check for Shift+PageUp/PageDown: bypasses child mouse
@@ -51,7 +53,16 @@ impl Pane {
     /// Other modified keys, releases, alternate-screen keys and
     /// program-eligible plain page keys report `false` and forward
     /// normally.
+    #[allow(dead_code)]
     pub(crate) fn page_scroll(&mut self, key: &crate::app::input::TerminalKey) -> bool {
+        self.page_scroll_with_bypass(key, false)
+    }
+
+    pub(crate) fn page_scroll_with_bypass(
+        &mut self,
+        key: &crate::app::input::TerminalKey,
+        bypass_mouse_tracking: bool,
+    ) -> bool {
         if !matches!(
             key.input.action,
             hc_vt::Action::Press | hc_vt::Action::Repeat
@@ -59,7 +70,7 @@ impl Pane {
             return false;
         }
         let allowed = match key.input.mods {
-            hc_vt::Mods::NONE => self.plain_page_keys_use_host_scrollback(),
+            hc_vt::Mods::NONE => self.plain_page_keys_use_host_scrollback(bypass_mouse_tracking),
             hc_vt::Mods::SHIFT => self.shift_page_keys_use_host_scrollback(),
             _ => false,
         };

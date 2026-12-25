@@ -159,6 +159,8 @@ pub(crate) struct ShellRenderState<'a> {
     /// The badge's update hint: a newer release's ` ↑v…` or a
     /// verified install's ` ↻v…` while it awaits its restart.
     pub update_badge: UpdateBadge<'a>,
+    /// Focused pane's VT mouse-tracking badge (`None` when tracking is off).
+    pub mouse_badge: Option<super::mouse_badge::MouseBadgeSpec<'a>>,
     pub compact: super::sidebar_compact::CompactRenderContext<'a>,
 }
 
@@ -189,6 +191,7 @@ pub(crate) fn render_shell(
             config,
             &mut hits,
             state.update_badge,
+            state.mouse_badge,
         );
     }
     if layout.sidebar.width > 0 {
@@ -254,6 +257,7 @@ pub(crate) fn render_shell(
             state.tab_scroll,
             state.reveal_focused_tab,
             state.tab_drag_insert_index,
+            state.mouse_badge,
             &mut hits,
         );
     }
@@ -274,6 +278,9 @@ pub(crate) fn render_shell(
         hits.update_badge = Rect::default();
         hits.extra.sidebar_search = None;
         hits.extra.workspace_children.clear();
+        hits.extra.mouse_badge = None;
+        hits.extra.pane_mouse_badges.clear();
+        hits.extra.popup_mouse_badge = None;
     }
     // The reveal belongs to the frame that armed it: whichever agents list
     // drew consumed it, and a sidebar that scrolls no agent list at all

@@ -45,6 +45,7 @@ pub mod mobile;
 pub mod mobile_items;
 pub mod mobile_switcher;
 pub mod modebar;
+pub(crate) mod mouse_badge;
 pub mod navigate;
 pub(crate) mod navigator;
 pub(crate) mod navigator_render;

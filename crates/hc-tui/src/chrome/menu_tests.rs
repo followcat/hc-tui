@@ -96,6 +96,8 @@ fn pane_items_match_reference() {
         workspace_id: "s".into(),
         source_pane_id: None,
         has_manual_label: false,
+        mouse_tracking_active: false,
+        mouse_tracking_bypassed: false,
         right_click_passthrough: false,
         select_reporting_panes: false,
     });
@@ -116,6 +118,8 @@ fn pane_items_match_reference() {
         workspace_id: "s".into(),
         source_pane_id: Some("q".into()),
         has_manual_label: true,
+        mouse_tracking_active: false,
+        mouse_tracking_bypassed: false,
         right_click_passthrough: true,
         select_reporting_panes: true,
     });
@@ -133,6 +137,37 @@ fn pane_items_match_reference() {
             "Close pane",
         ]
     );
+    let tracking = menu(ContextMenuTarget::Pane {
+        pane_id: "p".into(),
+        workspace_id: "s".into(),
+        source_pane_id: None,
+        has_manual_label: false,
+        mouse_tracking_active: true,
+        mouse_tracking_bypassed: false,
+        right_click_passthrough: false,
+        select_reporting_panes: false,
+    });
+    assert!(labels(&tracking).contains(&"Pause pane mouse tracking"));
+    assert_eq!(
+        tracking
+            .items()
+            .iter()
+            .find(|item| item.label == "Pause pane mouse tracking")
+            .unwrap()
+            .action,
+        ContextMenuAction::ToggleMouseTracking
+    );
+    let paused = menu(ContextMenuTarget::Pane {
+        pane_id: "p".into(),
+        workspace_id: "s".into(),
+        source_pane_id: None,
+        has_manual_label: false,
+        mouse_tracking_active: true,
+        mouse_tracking_bypassed: true,
+        right_click_passthrough: false,
+        select_reporting_panes: false,
+    });
+    assert!(labels(&paused).contains(&"Resume pane mouse tracking"));
 }
 
 #[test]

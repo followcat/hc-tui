@@ -153,6 +153,8 @@ impl App {
                     .filter(|focused| *focused != pane_id)
                     .map(str::to_owned),
                 has_manual_label: pane.label.is_some(),
+                mouse_tracking_active: self.pane_requests_mouse_tracking(pane_id),
+                mouse_tracking_bypassed: self.pane_mouse_tracking_bypassed(pane_id),
                 right_click_passthrough: self.right_click_panes.contains(pane_id),
                 select_reporting_panes: self.shell.select_reporting_panes,
             },
@@ -321,6 +323,9 @@ impl App {
                                 Change::Zoom(pane_id.clone()),
                             );
                         }
+                    }
+                    ContextMenuAction::ToggleMouseTracking => {
+                        self.toggle_mouse_tracking_for(pane_id);
                     }
                     ContextMenuAction::ToggleRightClickPassthrough
                         if !self.right_click_panes.remove(pane_id) =>

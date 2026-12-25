@@ -8,6 +8,7 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
+- hc-tui only: clear clickable mouse-tracking indicator (`◉ MOUSE · app` / `○ MOUSE · local`) on the tab bar right edge — with matching badges on split pane top borders, floating/worker popup borders, the mobile header, and a top-right pane fallback when the tab bar is hidden — whenever the focused terminal enables VT mouse tracking (`1000`/`1002`/`1003`). Click the badge, press `Ctrl+B M` (`keys.toggle_mouse_tracking`, default `"prefix+shift+m"`), or use **Pause/Resume pane mouse tracking** in the pane right-click menu to toggle per-pane local mode (plain left-drag selection, wheel scrollback, primary-screen `PageUp`/`PageDown`, and context menu) while keeping hc-tui chrome clickable.
 - hc-tui only: a Nix flake that builds hc-tui from source on Linux: `nix run github:followcat/hc-tui` (#183).
 
 ## 0.1.57 — 2026-12-25

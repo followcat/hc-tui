@@ -590,6 +590,18 @@ impl App {
         if self.popup_pending.is_some() {
             return true;
         }
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+            && self
+                .hit_map
+                .extra
+                .popup_mouse_badge
+                .is_some_and(|rect| super::mouse::contains(rect, (mouse.col, mouse.row)))
+        {
+            if let Some(terminal) = self.popup.as_ref().map(|p| p.terminal.clone()) {
+                self.toggle_mouse_tracking_for(&terminal);
+            }
+            return true;
+        }
         if let Some(handled) = self.worker_popup_mouse(mouse) {
             return handled;
         }
@@ -619,28 +631,21 @@ impl App {
                     }
                     return true;
                 }
+                let bypassed = self.pane_mouse_tracking_bypassed(&hit.pane_id);
+                let reporting = self.pane_mouse_tracking_effective(&hit.pane_id);
                 match mouse.kind {
                     MouseEventKind::Down(button) => {
-                        self.send_popup_mouse(&hit, *mouse);
-                        if self
-                            .popup
-                            .as_ref()
-                            .and_then(|popup| popup.pane.vt_ref())
-                            .is_some_and(|vt| vt.mouse_tracking())
-                        {
+                        if !bypassed {
+                            self.send_popup_mouse(&hit, *mouse);
+                        }
+                        if reporting {
                             self.popup_gesture = Some(PopupGesture {
                                 button,
                                 hit: hit.clone(),
                             });
                         }
                     }
-                    MouseEventKind::Moved
-                        if self
-                            .popup
-                            .as_ref()
-                            .and_then(|popup| popup.pane.vt_ref())
-                            .is_some_and(|vt| vt.mouse_tracking()) =>
-                    {
+                    MouseEventKind::Moved if reporting => {
                         self.send_popup_mouse(&hit, *mouse);
                     }
                     MouseEventKind::ScrollUp
@@ -654,7 +659,7 @@ impl App {
                         let mut report = true;
                         let mut key = None;
                         let mut delta = 0isize;
-                        if persistent {
+                        if persistent || bypassed {
                             report = false;
                             if let Some(vt) = self
                                 .popup
@@ -664,9 +669,10 @@ impl App {
                             {
                                 let shift_primary = super::pane_mouse::is_shift_scroll(*mouse)
                                     && matches!(vt.alt_screen(), Ok(false));
-                                if !shift_primary && vt.mouse_tracking() {
+                                if !shift_primary && reporting {
                                     report = true;
                                 } else if !shift_primary
+                                    && !bypassed
                                     && vt.alt_screen().unwrap_or(false)
                                     && vt.mode(1007).unwrap_or(false)
                                 {
@@ -764,6 +770,7 @@ impl App {
         use ratatui::style::{Modifier, Style};
         use ratatui::widgets::{Block, BorderType, Borders, Paragraph, Widget};
         self.hit_map.popup = None;
+        self.hit_map.extra.popup_mouse_badge = None;
         if self.popup.is_none() && self.peek.is_none() {
             return;
         }
@@ -943,6 +950,27 @@ impl App {
             self.render_popup_selection(buf, inner);
         }
         self.draw_worker_titlebar(buf, geometry.frame);
+        if self.worker_popup_terminal().is_none()
+            && let Some(state) = self.pane_mouse_badge_state(&popup_terminal)
+        {
+            let max_badge = geometry.frame.width.saturating_sub(4).min(14);
+            if let Some(label) = crate::chrome::mouse_badge::pick_compact_label(state, max_badge) {
+                let width = unicode_width::UnicodeWidthStr::width(label) as u16;
+                let badge_x = geometry.frame.right().saturating_sub(1 + width);
+                let rect = crate::chrome::mouse_badge::render_badge(
+                    buf,
+                    badge_x,
+                    geometry.frame.y,
+                    label,
+                    state,
+                    &self.shell.palette,
+                    true,
+                );
+                if self.shell.mouse_capture && !rect.is_empty() {
+                    self.hit_map.extra.popup_mouse_badge = Some(rect);
+                }
+            }
+        }
         // The returned wish is surface-relative; shift into frame cells.
         self.want_cursor = super::draw::CursorWish {
             pos: wish.pos.map(|(x, y)| (surface.x + x, surface.y + y)),

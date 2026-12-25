@@ -37,4 +37,11 @@ pub(crate) struct ExtraHits {
     /// `workspace_tab_rows`: each tab, agent and `+N more` row under a
     /// workspace in the expanded sidebar, with its machine.
     pub workspace_children: Vec<(Rect, ClientEndpointId, WorkspaceChild)>,
+    /// Clickable mouse-tracking badge in the tab bar, mobile header, or
+    /// hidden-tab-bar fallback (toggles the focused tiled pane).
+    pub mouse_badge: Option<Rect>,
+    /// Clickable per-pane mouse-tracking badges rendered on split pane top borders.
+    pub pane_mouse_badges: Vec<(Rect, String)>,
+    /// Clickable mouse-tracking badge on the open popup's top border.
+    pub popup_mouse_badge: Option<Rect>,
 }

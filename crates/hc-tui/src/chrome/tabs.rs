@@ -24,6 +24,7 @@ pub(crate) fn render_tab_bar(
     tab_scroll: &mut usize,
     reveal_focused_tab: &mut bool,
     tab_drag_insert_index: Option<usize>,
+    mouse_badge: Option<super::mouse_badge::MouseBadgeSpec<'_>>,
     hits: &mut ShellHitMap,
 ) {
     let palette = &config.palette;
@@ -40,7 +41,11 @@ pub(crate) fn render_tab_bar(
             display_width(&label).saturating_add(4).max(MIN_TAB_WIDTH)
         })
         .collect::<Vec<_>>();
-    let content = tab_bar_content_area(snapshot, area);
+    let right_layout = tab_bar_right_layout(snapshot, area, mouse_badge);
+    let content = Rect {
+        width: area.width.saturating_sub(right_layout.reserved),
+        ..area
+    };
     let mouse_chrome = config.mouse_capture;
     let new_tab_width = if mouse_chrome { NEW_TAB_WIDTH } else { 0 };
     let desired_total = desired_widths
@@ -232,7 +237,59 @@ pub(crate) fn render_tab_bar(
             Style::default().fg(palette.accent),
         );
     }
-    render_tab_bar_status(buffer, area, snapshot, palette);
+    if let Some(status) = right_layout.status {
+        render_tab_bar_status_in(buffer, status, snapshot, palette);
+    }
+    if let Some((x, label, state)) = right_layout.badge {
+        let rect =
+            super::mouse_badge::render_badge(buffer, x, area.y, &label, state, palette, true);
+        hits.extra.mouse_badge = (!rect.is_empty()).then_some(rect);
+    }
+}
+
+struct TabBarRightLayout {
+    reserved: u16,
+    status: Option<Rect>,
+    badge: Option<(u16, String, super::mouse_badge::MouseBadgeState)>,
+}
+
+fn tab_bar_right_layout(
+    snapshot: &ClientShellSnapshot,
+    area: Rect,
+    mouse_badge: Option<super::mouse_badge::MouseBadgeSpec<'_>>,
+) -> TabBarRightLayout {
+    let right_budget = area.width.saturating_sub(MIN_TAB_STRIP_WIDTH);
+    let mut reserved = 0u16;
+    let badge = mouse_badge.and_then(|spec| {
+        let max_badge = right_budget.saturating_sub(1);
+        let label = super::mouse_badge::pick_tab_bar_label(spec, max_badge)?;
+        let width = display_width(&label);
+        let x = area.right().saturating_sub(width);
+        reserved = width.saturating_add(1);
+        Some((x, label, spec.state))
+    });
+    let status_width = tab_bar_status_width(snapshot);
+    let status = if status_width > 0
+        && area
+            .width
+            .saturating_sub(reserved)
+            .saturating_sub(status_width.saturating_add(1))
+            >= MIN_TAB_STRIP_WIDTH
+    {
+        let x = area
+            .right()
+            .saturating_sub(reserved)
+            .saturating_sub(status_width);
+        reserved = reserved.saturating_add(status_width.saturating_add(1));
+        Some(Rect::new(x, area.y, status_width, 1))
+    } else {
+        None
+    };
+    TabBarRightLayout {
+        reserved,
+        status,
+        badge,
+    }
 }
 
 pub(crate) fn tab_bar_status_width(snapshot: &ClientShellSnapshot) -> u16 {
@@ -246,35 +303,12 @@ pub(crate) fn tab_bar_status_width(snapshot: &ClientShellSnapshot) -> u16 {
     )
 }
 
-fn tab_bar_status_area(snapshot: &ClientShellSnapshot, area: Rect) -> Option<Rect> {
-    let width = tab_bar_status_width(snapshot);
-    if width == 0 {
-        return None;
-    }
-    let reserved = width.saturating_add(1);
-    (area.width.saturating_sub(reserved) >= MIN_TAB_STRIP_WIDTH)
-        .then(|| Rect::new(area.right().saturating_sub(width), area.y, width, 1))
-}
-
-fn tab_bar_content_area(snapshot: &ClientShellSnapshot, area: Rect) -> Rect {
-    let reserved = tab_bar_status_area(snapshot, area)
-        .map(|status| status.width.saturating_add(1))
-        .unwrap_or(0);
-    Rect {
-        width: area.width.saturating_sub(reserved),
-        ..area
-    }
-}
-
-fn render_tab_bar_status(
+fn render_tab_bar_status_in(
     buffer: &mut Buffer,
-    area: Rect,
+    status: Rect,
     snapshot: &ClientShellSnapshot,
     palette: &super::palette::Palette,
 ) {
-    let Some(status) = tab_bar_status_area(snapshot, area) else {
-        return;
-    };
     let separator_width = display_width(&snapshot.tab_bar_right_separator);
     let mut x = status.x;
     for (index, segment) in snapshot.tab_bar_right.iter().enumerate() {
@@ -282,7 +316,7 @@ fn render_tab_bar_status(
             put_text(
                 buffer,
                 x,
-                area.y,
+                status.y,
                 separator_width,
                 &snapshot.tab_bar_right_separator,
                 Style::default().fg(palette.overlay0).bg(palette.panel_bg),
@@ -298,7 +332,7 @@ fn render_tab_bar_status(
         } else {
             Style::default().fg(palette.overlay1).bg(palette.panel_bg)
         };
-        put_text(buffer, x, area.y, width, &segment.text, style);
+        put_text(buffer, x, status.y, width, &segment.text, style);
         x = x.saturating_add(width);
     }
 }

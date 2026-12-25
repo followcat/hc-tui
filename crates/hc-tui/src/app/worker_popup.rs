@@ -252,6 +252,16 @@ impl App {
                 self.popup_key_suppress.insert(identity);
                 self.keep_worker_popup();
             }
+            _ if !locked
+                && self
+                    .live
+                    .keybinds
+                    .toggle_mouse_tracking
+                    .matches_prefix_key(&crate::input::terminal_key_of(press)) =>
+            {
+                self.popup_key_suppress.insert(identity);
+                self.toggle_focused_mouse_tracking();
+            }
             _ if is_prefix => {
                 // A second, distinct press: its release belongs to the worker.
                 self.popup_key_suppress.remove(&identity);
@@ -308,7 +318,11 @@ impl App {
         }
         match crate::input::resolve_direct_binding(&self.live.keybinds, combo) {
             Some(KeybindMatch::Action(
-                action @ (A::PreviousTab | A::NextTab | A::PreviousAgent | A::NextAgent),
+                action @ (A::PreviousTab
+                | A::NextTab
+                | A::PreviousAgent
+                | A::NextAgent
+                | A::ToggleMouseTracking),
             )) => {
                 self.popup_key_suppress.insert(press.identity());
                 self.on_action(action, width);

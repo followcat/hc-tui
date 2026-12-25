@@ -16,6 +16,7 @@ impl App {
             A::Update => self.open_update(),
             A::Machines => self.open_machines(),
             A::ToggleLock => self.toggle_keyboard_lock(),
+            A::ToggleMouseTracking => self.toggle_focused_mouse_tracking(),
             A::Settings => self.open_settings_overlay(),
             A::ToggleSidebar => {
                 self.end_presses();

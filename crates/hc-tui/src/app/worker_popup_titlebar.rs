@@ -92,8 +92,24 @@ impl App {
         spans.push(Span::styled(" ", base));
         let strip = KEEP_WIDTH + CLOSE_WIDTH;
         let keep_x = outer.right().saturating_sub(1 + strip).max(outer.x + 1);
-        let room = keep_x.saturating_sub(outer.x + 1);
+        let mouse_badge = self.pane_mouse_badge_state(&terminal).and_then(|state| {
+            let max_badge = keep_x.saturating_sub(outer.x + 1 + 10 + 1);
+            let label = crate::chrome::mouse_badge::pick_compact_label(state, max_badge)?;
+            let width = unicode_width::UnicodeWidthStr::width(label) as u16;
+            let badge_x = keep_x.saturating_sub(width + 1);
+            Some((badge_x, label, state))
+        });
+        let title_right = mouse_badge.map_or(keep_x, |(badge_x, _, _)| badge_x);
+        let room = title_right.saturating_sub(outer.x + 1);
         buf.set_line(outer.x + 1, outer.y, &Line::from(spans), room);
+        if let Some((badge_x, label, state)) = mouse_badge {
+            let rect = crate::chrome::mouse_badge::render_badge(
+                buf, badge_x, outer.y, label, state, palette, true,
+            );
+            if self.shell.mouse_capture && !rect.is_empty() {
+                self.hit_map.extra.popup_mouse_badge = Some(rect);
+            }
+        }
         let accent = base.fg(palette.accent);
         buf.set_line(
             keep_x,

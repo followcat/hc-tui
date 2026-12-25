@@ -20,6 +20,12 @@ pub(super) struct Gesture {
     deferred_local_selection: bool,
 }
 
+impl Gesture {
+    pub(super) fn pane_id(&self) -> &str {
+        &self.hit.pane_id
+    }
+}
+
 impl App {
     #[cfg(test)]
     pub(super) fn invalidate_pending_pane_gesture_for_test(&mut self) {
@@ -134,10 +140,8 @@ impl App {
         else {
             return MouseOutcome::Unhandled;
         };
-        let reporting = self
-            .displayed_pane(&hit.pane_id)
-            .and_then(|p| p.vt_ref())
-            .is_some_and(|vt| vt.mouse_tracking());
+        let bypassed = self.pane_mouse_tracking_bypassed(&hit.pane_id);
+        let reporting = self.pane_mouse_tracking_effective(&hit.pane_id);
         // Right-click: the pane owns it only while reporting AND (the pane's
         // passthrough toggle is on with a bare click OR the click matches the
         // configured modifier set exactly). Otherwise the context menu opens.
@@ -296,12 +300,13 @@ impl App {
                     }
                 } else if reporting {
                     changed |= self.send_pane_mouse(&hit, mouse);
-                } else if self
-                    .displayed_pane(&hit.pane_id)
-                    .and_then(|p| p.vt_ref())
-                    .is_some_and(|vt| {
-                        vt.alt_screen().unwrap_or(false) && vt.mode(1007).unwrap_or(false)
-                    })
+                } else if !bypassed
+                    && self
+                        .displayed_pane(&hit.pane_id)
+                        .and_then(|p| p.vt_ref())
+                        .is_some_and(|vt| {
+                            vt.alt_screen().unwrap_or(false) && vt.mode(1007).unwrap_or(false)
+                        })
                 {
                     let key = match mouse.kind {
                         MouseEventKind::ScrollUp => Some(hc_vt::Key::ArrowUp),

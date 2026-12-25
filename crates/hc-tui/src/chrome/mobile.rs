@@ -64,6 +64,7 @@ pub(crate) fn render_mobile_header(
     config: &super::ClientShellConfig,
     hits: &mut ShellHitMap,
     update_badge: super::render::UpdateBadge<'_>,
+    mouse_badge: Option<super::mouse_badge::MouseBadgeSpec<'_>>,
 ) {
     if area.is_empty() {
         return;
@@ -79,32 +80,77 @@ pub(crate) fn render_mobile_header(
     );
     hits.mobile_switch = button;
     let status_width = button.x.saturating_sub(area.x).saturating_sub(1);
+    let row0_mouse = (area.height == 1)
+        .then_some(mouse_badge)
+        .flatten()
+        .and_then(|spec| {
+            let label = super::mouse_badge::pick_compact_label(
+                spec.state,
+                status_width.saturating_sub(MOBILE_STATUS_MIN + 1),
+            )?;
+            Some((label, spec.state))
+        });
+    let row0_mouse_w = row0_mouse.map_or(0, |(label, _)| display_width(label));
+    let row0_after_mouse = status_width.saturating_sub(if row0_mouse_w > 0 {
+        row0_mouse_w + 1
+    } else {
+        0
+    });
     // The version badge claims a right slot only when the status keeps
     // a readable width — the hint drops first, then the whole badge.
     let full = super::render::version_badge_width(update_badge);
     let bare = super::render::version_badge_width(super::render::UpdateBadge::None);
     let badge_w = [full, bare]
         .into_iter()
-        .find(|w| status_width >= w + 1 + MOBILE_STATUS_MIN)
+        .find(|w| row0_after_mouse >= w + 1 + MOBILE_STATUS_MIN)
         .unwrap_or(0);
     let status = Rect::new(
         area.x,
         area.y,
-        status_width.saturating_sub(if badge_w > 0 { badge_w + 1 } else { 0 }),
+        row0_after_mouse.saturating_sub(if badge_w > 0 { badge_w + 1 } else { 0 }),
         area.height,
     );
-    render_header_status(buffer, status, snapshot, config);
+    let row1_mouse = (area.height > 1)
+        .then_some(mouse_badge)
+        .flatten()
+        .and_then(|spec| {
+            let label =
+                super::mouse_badge::pick_compact_label(spec.state, status_width.saturating_sub(4))?;
+            Some((label, spec.state))
+        });
+    let row1_summary_width = match row1_mouse {
+        Some((label, _)) => status_width.saturating_sub(display_width(label).saturating_add(1)),
+        None => status.width,
+    };
+    render_header_status(buffer, status, row1_summary_width, snapshot, config);
     render_header_button(buffer, button, snapshot, config);
     if badge_w > 0 {
         let slot = Rect::new(status.right().saturating_add(1), area.y, badge_w, 1);
         hits.update_badge =
             super::render::put_version_badge(buffer, slot, slot.x, update_badge, palette);
     }
+    if let Some((label, state)) = row1_mouse {
+        let x = area
+            .x
+            .saturating_add(status_width)
+            .saturating_sub(display_width(label));
+        let rect =
+            super::mouse_badge::render_badge(buffer, x, area.y + 1, label, state, palette, true);
+        hits.extra.mouse_badge = (!rect.is_empty()).then_some(rect);
+    } else if let Some((label, state)) = row0_mouse {
+        let x = area
+            .x
+            .saturating_add(status_width)
+            .saturating_sub(display_width(label));
+        let rect = super::mouse_badge::render_badge(buffer, x, area.y, label, state, palette, true);
+        hits.extra.mouse_badge = (!rect.is_empty()).then_some(rect);
+    }
 }
 
 fn render_header_status(
     buffer: &mut Buffer,
     area: Rect,
+    row1_width: u16,
     snapshot: &ClientShellSnapshot,
     config: &super::ClientShellConfig,
 ) {
@@ -163,10 +209,10 @@ fn render_header_status(
         &tab_status,
         Style::default().fg(palette.overlay1).bg(palette.panel_bg),
     );
-    if area.height > 1 {
+    if area.height > 1 && row1_width > 0 {
         render_agent_summary(
             buffer,
-            Rect::new(area.x, area.y + 1, area.width, 1),
+            Rect::new(area.x, area.y + 1, row1_width, 1),
             snapshot,
             config,
         );

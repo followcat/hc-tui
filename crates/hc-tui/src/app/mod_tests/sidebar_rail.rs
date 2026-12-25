@@ -369,6 +369,7 @@ pub(super) fn draw_rail_dragged(
         dragged_workspace: Some((&ClientEndpointId::Local, dragged_id)),
         workspace_drop_indicator_row: None,
         update_badge: crate::chrome::render::UpdateBadge::None,
+        mouse_badge: None,
         compact: crate::chrome::sidebar_compact::CompactRenderContext::default(),
     };
     let hits = crate::chrome::render::render_shell(
