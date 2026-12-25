@@ -6,10 +6,20 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+## 0.1.58 — 2026-12-25
+
 ### Added
 
 - hc-tui only: clear clickable mouse-tracking indicator (`◉ MOUSE · app` / `○ MOUSE · local`) on the tab bar right edge — with matching badges on split pane top borders, floating/worker popup borders, the mobile header, and a top-right pane fallback when the tab bar is hidden — whenever the focused terminal enables VT mouse tracking (`1000`/`1002`/`1003`). Click the badge, press `Ctrl+B M` (`keys.toggle_mouse_tracking`, default `"prefix+shift+m"`), or use **Pause/Resume pane mouse tracking** in the pane right-click menu to toggle per-pane local mode (plain left-drag selection, wheel scrollback, primary-screen `PageUp`/`PageDown`, and context menu) while keeping hc-tui chrome clickable.
-- hc-tui only: a Nix flake that builds hc-tui from source on Linux: `nix run github:followcat/hc-tui` (#183).
+- hc-tui only: a Nix flake that builds hc-tui from source on Linux: `nix run github:followcat/hc-tui` (#183, #184).
+
+### Changed
+
+- Expanded the built-in `hc-tui` agent skill (`hc-tui --skill` / `skills/hc-tui/SKILL.md`) with clear workspace placement, topology, lifetime, and handoff rules for opening another agent in a new tab in the same workspace.
+
+### Fixed
+
+- Tests that pin a child's `PATH` now discover host tools on `PATH` when `/usr/bin` omits them (such as on NixOS) (#182).
 
 ## 0.1.57 — 2026-12-25
 
