@@ -1,0 +1,36 @@
+name: nix
+
+# Every merge, since any crate may come to need a newer Rust than the locked
+# nixpkgs has. Pull requests only when they touch what the flake is made of.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/nix.yml
+      - flake.nix
+      - flake.lock
+      - nix/**
+      - tools/check-flake-ghostty.sh
+      - vendor/ghostty
+      - crates/hc-vt/build.rs
+      - Cargo.toml
+      - Cargo.lock
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh tools/check-flake-ghostty.sh
+      - uses: cachix/install-nix-action@v32
+      # Fails when flake.lock does not follow flake.nix.
+      - run: nix build -L --no-update-lock-file

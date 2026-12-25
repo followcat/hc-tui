@@ -6,6 +6,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- hc-tui only: a Nix flake that builds hc-tui from source on Linux: `nix run github:followcat/hc-tui` (#183).
+
 ## 0.1.57 — 2026-12-25
 
 ### Added

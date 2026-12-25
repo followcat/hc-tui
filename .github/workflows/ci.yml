@@ -39,6 +39,7 @@ jobs:
       - run: python3 -m unittest discover -s scripts/parity -p 'test_*.py'
       - run: sh scripts/test-install.sh
       - run: sh tools/test-fetch-zig-deps.sh
+      - run: sh tools/check-flake-ghostty.sh
 
   macos:
     runs-on: macos-latest
