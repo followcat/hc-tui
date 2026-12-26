@@ -346,6 +346,8 @@ pub struct CustomCommandKeybind {
     /// `--remote`, that is the SSH/core host, not the computer running the
     /// hc-tui client.
     pub local: bool,
+    /// hc-tui only, `action == Pane`: zoom the new split over the tab.
+    pub zoom: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

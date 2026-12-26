@@ -451,6 +451,14 @@ fn append_custom_command_bindings(
                 "invalid machine {other:?} on keys.command[{index}]; expected \"focused\" or \"local\""
             )),
         }
+        let mut zoom = true;
+        if action == CustomCommandAction::Pane {
+            zoom = command.zoom.unwrap_or(true);
+        } else if command.zoom.is_some() {
+            diagnostics.push(format!(
+                "zoom on non-pane custom command: keys.command[{index}]; ignoring zoom"
+            ));
+        }
         let label = bindings.label().unwrap_or_else(|| "unset".to_string());
         keybinds.custom_commands.push(CustomCommandKeybind {
             bindings,
@@ -462,6 +470,7 @@ fn append_custom_command_bindings(
             height,
             persistent,
             local,
+            zoom,
         });
     }
 }

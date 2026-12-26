@@ -141,7 +141,7 @@ pub(super) fn command(persistent: bool) -> CustomCommandKeybind {
     CustomCommandKeybind {
         bindings: Default::default(), label: "alt+f".into(), command: "exec \"${SHELL:-sh}\"".into(),
         action: CustomCommandAction::Popup, description: None, width: Some(PopupSize::Percent(80)),
-        height: Some(PopupSize::Percent(80)), persistent, local: false, }
+        height: Some(PopupSize::Percent(80)), persistent, local: false, zoom: true, }
 }
 
 /// Show a persistent float on the focused tab, as a `Ran` answer would.

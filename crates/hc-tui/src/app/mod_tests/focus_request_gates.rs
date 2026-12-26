@@ -107,6 +107,15 @@ fn context_menu(app: &mut App) {
     });
 }
 
+fn command_pane(app: &mut App, zoomed: bool) {
+    app.command_overlays.push(popup::CommandOverlay {
+        terminal: "t9".into(),
+        created_ms: None,
+        seen: false,
+        zoomed,
+    });
+}
+
 /// Opens one blocking UI state.
 type Opener = fn(&mut App);
 
@@ -139,12 +148,21 @@ fn blockers() -> Vec<(&'static str, Opener)> {
             a.global_menu = Some(GlobalMenu { highlighted: 0 })
         }),
         ("context menu", context_menu),
+        ("zoomed command pane", |a| command_pane(a, true)),
     ]
 }
 
 #[tokio::test]
 async fn a_request_applies_when_nothing_blocks_it() {
     let mut app = ready();
+    request_t2(&mut app, "req-1", 2);
+    assert_eq!(app.focused.as_deref(), Some("t2"));
+}
+
+#[tokio::test]
+async fn an_unzoomed_command_pane_does_not_block_a_request() {
+    let mut app = ready();
+    command_pane(&mut app, false);
     request_t2(&mut app, "req-1", 2);
     assert_eq!(app.focused.as_deref(), Some("t2"));
 }

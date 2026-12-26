@@ -19,6 +19,7 @@ fn command_labeled(label: &str) -> CustomCommandKeybind {
         height: Some(PopupSize::Percent(80)),
         persistent: true,
         local: false,
+        zoom: true,
     }
 }
 

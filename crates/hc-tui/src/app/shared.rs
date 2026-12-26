@@ -143,6 +143,13 @@ impl App {
                     .as_ref()
                     .is_some_and(|c| c.id == written.core) =>
             {
+                // Read before the document moves into the view below.
+                let zoomed = written.created.is_some()
+                    && written
+                        .document
+                        .tabs
+                        .values()
+                        .any(|tab| tab.zoomed.is_some() && tab.zoomed == written.created);
                 let current = self
                     .view
                     .documents
@@ -162,10 +169,11 @@ impl App {
                     .record_written(seq, written.core, written.local_effect);
                 if let Some(terminal) = written.created {
                     let observed = self.view.inventory.get(&terminal);
-                    self.command_overlay = Some(popup::CommandOverlay {
+                    self.command_overlays.push(popup::CommandOverlay {
                         terminal,
                         created_ms: observed.map(|t| t.created_ms),
                         seen: observed.is_some(),
+                        zoomed,
                     });
                 }
                 if let Some(warning) = written.herdr_app_warning {

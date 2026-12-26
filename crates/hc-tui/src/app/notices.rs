@@ -224,7 +224,7 @@ impl App {
         if let Some(peek) = self.peek.as_mut() {
             peek.pane.park_permanent(reason.clone());
         }
-        self.command_overlay = None;
+        self.command_overlays.clear();
         for mut lease in std::mem::take(&mut self.size_leases).into_values() {
             lease.park_permanent(reason.clone());
         }

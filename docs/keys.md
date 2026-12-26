@@ -353,6 +353,23 @@ terminal was focused. `machine = "local"` on a `pane`, `plugin_action` or persis
 a diagnostic, as is any value other than `"focused"` or `"local"`. Explicit `machine = "focused"` is the default
 and is accepted silently.
 
+#### `zoom = false`: open a pane command beside the focused pane
+
+A `pane` command opens in a new split of the focused pane, zoomed over the whole tab, and the split closes when the
+command exits. hc-tui only: set `zoom = false` (default `true`) to skip the zoom, so a tool that should stay visible,
+such as a log tail or a diff, opens as a normal split on the right:
+
+```toml
+[[keys.command]]
+key = "alt+a"
+type = "pane"
+command = "my-tool"
+zoom = false
+```
+
+Several of these panes can be open at once; each one closes with its own command. `zoom` on any other command type is
+ignored with a diagnostic.
+
 ### Floating terminal
 
 A `[[keys.command]]` entry binds a key to a command. With `type = "popup"`, the command runs in a floating terminal over

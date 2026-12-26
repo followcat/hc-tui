@@ -195,6 +195,7 @@ impl App {
             height: Some(PopupSize::Percent(80)),
             persistent: false,
             local: true,
+            zoom: true,
         };
         // Set first: it sizes the terminal the command asks for.
         self.machine_login = Some(Login { terminal: None });

@@ -20,6 +20,7 @@ pub(super) fn command_labeled(label: &str, line: &str) -> CustomCommandKeybind {
         height: Some(PopupSize::Percent(80)),
         persistent: true,
         local: false,
+        zoom: true,
     }
 }
 
@@ -32,6 +33,7 @@ pub(super) fn ephemeral(line: &str) -> CustomCommandKeybind {
         label: "alt+h".into(),
         persistent: false,
         local: false,
+        zoom: true,
         ..command(line)
     }
 }

@@ -26,6 +26,9 @@ pub struct CommandKeybindConfig {
     /// the connected core. Under `--remote`, that is the SSH/core host, not
     /// the computer running the hc-tui client.
     pub machine: Option<String>,
+    /// hc-tui only, `type = "pane"`: open the pane zoomed over the tab.
+    /// Default: true. `false` keeps it a plain split.
+    pub zoom: Option<bool>,
 }
 
 impl CommandKeybindConfig {}
@@ -41,6 +44,7 @@ impl Default for CommandKeybindConfig {
             height: None,
             persistent: None,
             machine: None,
+            zoom: None,
         }
     }
 }

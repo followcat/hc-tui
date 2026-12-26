@@ -6,6 +6,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- hc-tui only: `zoom = false` on a `[[keys.command]]` entry with `type = "pane"` opens the command as a normal right-hand split instead of zooming it over the tab (default `true`). Several command panes can be open at once, and each closes when its own command exits (#186).
+
 ## 0.1.59 — 2026-12-26
 
 ### Added

@@ -90,11 +90,11 @@ impl<W: Write> Write for HostOutput<W> {
 
 impl App {
     /// Records the panes the loop holds by role. A floating pane (popup,
-    /// peek, command overlay or persistent float) counts as `popup`.
+    /// peek, zoomed command pane or persistent float) counts as `popup`.
     pub(super) fn publish_panes(&self) {
         let floating = self.popup.is_some() as u64
             + self.peek.is_some() as u64
-            + self.command_overlay.is_some() as u64
+            + self.command_overlays.iter().filter(|o| o.zoomed).count() as u64
             + self.floats.len() as u64;
         let roles = [
             self.pane.target().is_some() as u64,

@@ -320,9 +320,9 @@ pub struct App {
     /// Hidden persistent floats, keyed by owner tab + binding — each
     /// entry's program runs on behind a `size_leases` attach.
     floats: std::collections::BTreeMap<float::FloatKey, float::FloatEntry>,
-    /// The `pane` command's zoomed overlay — the reference's
-    /// `overlay_panes` entry for a spawned command pane.
-    command_overlay: Option<popup::CommandOverlay>,
+    /// The open `pane` commands — the reference's `overlay_panes`. With
+    /// `zoom = false` several can be open side by side.
+    command_overlays: Vec<popup::CommandOverlay>,
     /// The worker-peek overlay — herdr-app's `terminal-peek`.
     peek: Option<popup::PeekState>,
     sched: sched::Scheduler,

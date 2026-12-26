@@ -74,8 +74,8 @@ does nothing until a request with a new `id` arrives:
 - **Dropped, never deferred:** a request whose target is not in the view when it
   arrives, and any request that arrives while the keyboard is locked, outside
   Normal mode, during an armed prefix chord, or while a dialog, overlay,
-  unmatched popup, peek or menu is open. Its `id` still counts as seen, so it
-  never replays.
+  unmatched popup, peek, zoomed command pane or menu is open. Its `id` still
+  counts as seen, so it never replays.
 - **Startup and reconnects:** a request already stored when `hc-tui` starts, or
   when it switches to a different core, becomes the baseline and is not applied.
   The last applied `id` survives reconnects to the same core.

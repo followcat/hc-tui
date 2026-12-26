@@ -26,6 +26,7 @@ fn command(action: CustomCommandAction, line: &str) -> CustomCommandKeybind {
         height: Some(PopupSize::Percent(80)),
         persistent: false,
         local: false,
+        zoom: true,
     }
 }
 
@@ -252,8 +253,9 @@ async fn pane_command_runs_zoomed_overlay_and_restores_on_exit() {
     app.run_custom_command(&command(CustomCommandAction::Pane, "echo hi"));
     settle(&mut app).await;
     // The written creation registers the overlay for its terminal.
-    let overlay = app.command_overlay.as_ref().expect("pane overlay tracked");
+    let overlay = app.command_overlays.first().expect("pane overlay tracked");
     assert_eq!(overlay.terminal, "t9");
+    assert!(overlay.zoomed);
     // The run lands in the inventory, then the program exits and `rm`
     // drops it — the reconcile forgets it from the layout.
     let mut t9 = crate::sidebar::fixture::term("t9");
@@ -265,11 +267,14 @@ async fn pane_command_runs_zoomed_overlay_and_restores_on_exit() {
     t1.labels.insert("herdr.tab".into(), "tab".into());
     app.view.inventory_mut().replace(2, vec![t1.clone(), t9]);
     app.reconcile_published_view();
-    assert!(app.command_overlay.is_some(), "live overlay terminal keeps");
+    assert!(
+        !app.command_overlays.is_empty(),
+        "live overlay terminal keeps"
+    );
     app.view.inventory_mut().replace(3, vec![t1]);
     app.reconcile_published_view();
     assert!(
-        app.command_overlay.is_none(),
+        app.command_overlays.is_empty(),
         "the exited overlay submits Forget"
     );
     settle(&mut app).await;

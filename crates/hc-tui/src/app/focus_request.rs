@@ -198,7 +198,7 @@ impl App {
             && self.navigator.is_none()
             && self.update_modal.is_none()
             && self.settings.is_none()
-            && self.command_overlay.is_none()
+            && !self.command_overlays.iter().any(|o| o.zoomed)
     }
 
     fn apply_focus_terminal(

@@ -25,6 +25,10 @@ mod rail_tests;
 mod machines_key_tests;
 
 #[cfg(test)]
+#[path = "command_zoom_tests.rs"]
+mod command_zoom_tests;
+
+#[cfg(test)]
 #[path = "lock_key_tests.rs"]
 mod lock_key_tests;
 

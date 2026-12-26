@@ -21,6 +21,7 @@ fn command(action: CustomCommandAction, line: &str) -> CustomCommandKeybind {
         height: None,
         persistent: false,
         local: false,
+        zoom: true,
     }
 }
 

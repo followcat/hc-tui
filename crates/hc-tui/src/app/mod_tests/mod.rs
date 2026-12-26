@@ -63,6 +63,7 @@ mod navigator_waiting;
 mod observer_policy_tests;
 mod page_keys;
 mod pane_cache;
+mod pane_commands;
 mod pane_exit_focus;
 mod peek_keep;
 mod popup_text_commit;

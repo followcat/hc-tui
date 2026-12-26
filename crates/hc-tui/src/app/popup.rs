@@ -106,8 +106,8 @@ pub(super) struct PopupGesture {
     pub hit: crate::chrome::render::PaneHit,
 }
 
-/// The `pane` command's zoomed overlay: when its one-shot terminal exits,
-/// the split collapses and focus/zoom return — the reference's
+/// A `pane` command's split: when its one-shot terminal exits, the split
+/// collapses and focus/zoom return — the reference's
 /// `overlay_panes` + `restore_overlay_after_exit`.
 pub(super) struct CommandOverlay {
     pub terminal: String,
@@ -118,6 +118,9 @@ pub(super) struct CommandOverlay {
     /// Same inventory-lag guard as `PopupState.seen` — the run must be
     /// observed once before disappearance counts as "exited".
     pub seen: bool,
+    /// Opened zoomed over the tab. A `zoom = false` pane is a plain split
+    /// that may stay open for long, so it blocks nothing.
+    pub zoomed: bool,
 }
 
 /// A peek overlay: an observe-only attach over a running terminal plus its
@@ -160,10 +163,11 @@ impl App {
                 });
             }
             // The reference splits horizontally then zooms the new pane
-            // over the whole tab (`spawn_pane_command` + `zoomed = true`).
+            // over the whole tab (`spawn_pane_command` + `zoomed = true`);
+            // `zoom = false` keeps the plain split.
             // Its command is one-shot: `rm` removes the exited terminal
             // and the overlay reconcile collapses the split back.
-            CustomCommandAction::Pane => match self.creation(Some(false), true) {
+            CustomCommandAction::Pane => match self.creation(Some(false), command.zoom) {
                 Ok(mut creation) => {
                     creation.params.argv = Vec::new();
                     creation.params.line = Some(command.command.clone());
@@ -422,25 +426,31 @@ impl App {
                 self.close_peek();
             }
         }
-        // A `keys.command` pane is one-shot (`rm`): when its program ends
+        // Every `keys.command` pane is one-shot (`rm`): when its program ends
         // the split collapses and prior focus/zoom return — the
         // reference's `restore_overlay_after_exit` in `app/api.rs`.
-        if let Some(overlay) = &mut self.command_overlay {
-            let term = self.view.inventory.get(&overlay.terminal);
+        let online = matches!(self.view.link, hc_proto::watch::Link::Online);
+        let inventory = &self.view.inventory;
+        let mut ended = Vec::new();
+        self.command_overlays.retain_mut(|overlay| {
+            let term = inventory.get(&overlay.terminal);
             if let Some(term) = term {
                 overlay.seen = true;
                 overlay.created_ms = Some(term.created_ms);
             }
-            let ended = overlay.seen
-                && matches!(self.view.link, hc_proto::watch::Link::Online)
-                && term.is_none_or(|t| t.state != "live" || t.finished_ms.is_some());
-            if ended {
-                let overlay = self.command_overlay.take().expect("checked above");
-                self.submit_action(Action::Forget {
-                    terminal: overlay.terminal,
+            let live = !overlay.seen
+                || !online
+                || term.is_some_and(|t| t.state == "live" && t.finished_ms.is_none());
+            if !live {
+                ended.push(Action::Forget {
+                    terminal: overlay.terminal.clone(),
                     created_ms: overlay.created_ms.unwrap_or_default(),
                 });
             }
+            live
+        });
+        for forget in ended {
+            self.submit_action(forget);
         }
     }
 
