@@ -279,3 +279,22 @@ async fn reload_keeps_plain_drag_selection_while_applying_ui_changes() {
     assert!(!app.shell.copy_on_select);
     assert!(app.shell.select_reporting_panes);
 }
+
+#[tokio::test]
+async fn reload_toggles_show_terminal_id() {
+    let mut app = app();
+    assert!(!app.shell.show_terminal_id);
+    let _root = config(&mut app, "[ui]\nshow_terminal_id = true\n");
+    reload(&mut app);
+    assert!(app.shell.show_terminal_id);
+    assert!(app.shell.startup_config_diagnostic.is_none());
+
+    std::fs::write(
+        &app.shell.local_config_path,
+        "[ui]\nshow_terminal_id = false\n",
+    )
+    .unwrap();
+    reload(&mut app);
+    assert!(!app.shell.show_terminal_id);
+    assert!(app.shell.startup_config_diagnostic.is_none());
+}

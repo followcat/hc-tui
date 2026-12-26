@@ -192,6 +192,7 @@ fn render_with_drag(
             .shell_state
             .agent_status_clock
             .compact_context(true, now),
+        layouts: Some(&app.projection.layouts),
     };
     let hits = crate::chrome::render::render_shell(
         &mut buf,

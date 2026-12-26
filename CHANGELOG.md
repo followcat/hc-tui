@@ -6,6 +6,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- hc-tui only: opt-in `[ui] show_terminal_id = true` (default `false`, live-reloaded) displays each pane's machine-local `hc` terminal ID (`t1`, `t3p`, stripping any `<machine>/` prefix) purely in client chrome without writing `herdr.title`: single-pane tabs append `·(<id>)` in the desktop tab bar (keeping `rename tab` clean), and multi-pane tabs show `<id>` or `<title>·(<id>)` at the top-left of every visible top pane border wider than 4 cells (including zoomed, mobile, and hidden-tab-bar layouts), with suffix-preserving truncation, overflow-ellipsis reservation, and mouse badge clearance.
+
 ## 0.1.58 — 2026-12-25
 
 ### Added

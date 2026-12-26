@@ -148,6 +148,7 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
             .shell_state
             .agent_status_clock
             .compact_context(app.shell.compact_sidebar, now),
+        layouts: Some(&app.projection.layouts),
     };
     app.hit_map = crate::chrome::render::render_shell(
         buf,
@@ -161,9 +162,10 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
     // Resolved before the cache borrow: the border/title lookups read
     // `app` while `border_cache` mutably borrows `shell_state`.
     let pane_splits = split_borders(app, layout.pane_surface);
+    let multi_pane_tab = super::pane_geometry::focused_tab_is_multi_pane(app);
     let border_titles = pane_infos
         .iter()
-        .map(|info| super::pane_geometry::border_label(app, &info.id))
+        .map(|info| super::pane_geometry::border_title(app, &info.id, multi_pane_tab))
         .collect::<Vec<_>>();
     crate::chrome::panes_draw::render_pane_borders_cached(
         &mut app.shell_state.border_cache,
@@ -172,12 +174,7 @@ pub fn draw(app: &mut App, frame: &mut ratatui::Frame, now: Instant) {
         app.shell.pane_gaps,
         &pane_infos,
         &pane_splits,
-        &|id| {
-            pane_infos
-                .iter()
-                .position(|info| info.id == id)
-                .and_then(|index| border_titles[index].clone())
-        },
+        &border_titles,
         &app.shell.palette,
     );
     let pane_badge_hits = crate::chrome::panes_draw::render_pane_mouse_badges(

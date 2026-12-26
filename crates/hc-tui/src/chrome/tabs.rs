@@ -12,7 +12,7 @@ use super::render::{
 use super::snapshot::{ClientShellSnapshot, ClientShellTab};
 use super::status::panel_contrast_fg;
 
-const MIN_TAB_STRIP_WIDTH: u16 =
+pub(super) const MIN_TAB_STRIP_WIDTH: u16 =
     MIN_TAB_WIDTH + NEW_TAB_WIDTH + TAB_SCROLL_BUTTON_WIDTH.saturating_mul(2);
 
 #[allow(clippy::too_many_arguments)]
@@ -25,6 +25,7 @@ pub(crate) fn render_tab_bar(
     reveal_focused_tab: &mut bool,
     tab_drag_insert_index: Option<usize>,
     mouse_badge: Option<super::mouse_badge::MouseBadgeSpec<'_>>,
+    layouts: Option<&std::collections::BTreeMap<String, crate::structure::TabLayout>>,
     hits: &mut ShellHitMap,
 ) {
     let palette = &config.palette;
@@ -34,14 +35,17 @@ pub(crate) fn render_tab_bar(
         .iter()
         .filter(|tab| Some(tab.workspace_id.as_str()) == snapshot.focused_workspace_id.as_deref())
         .collect::<Vec<_>>();
-    let desired_widths = tabs
+    let labels = tabs
         .iter()
         .map(|tab| {
-            let label = tab_label(tab);
-            display_width(&label).saturating_add(4).max(MIN_TAB_WIDTH)
+            super::terminal_id::tab_display_label(tab, snapshot, layouts, config.show_terminal_id)
         })
         .collect::<Vec<_>>();
-    let right_layout = tab_bar_right_layout(snapshot, area, mouse_badge);
+    let desired_widths = labels
+        .iter()
+        .map(|(label, _)| display_width(label).saturating_add(4).max(MIN_TAB_WIDTH))
+        .collect::<Vec<_>>();
+    let right_layout = super::tabs_right::tab_bar_right_layout(snapshot, area, mouse_badge);
     let content = Rect {
         width: area.width.saturating_sub(right_layout.reserved),
         ..area
@@ -106,10 +110,16 @@ pub(crate) fn render_tab_bar(
         content.right().saturating_sub(new_tab_width)
     };
 
+    let (left_ellipsis_x, right_ellipsis_x) = overflow_ellipsis_xs(
+        content,
+        tab_right,
+        hits.tab_scroll_left,
+        overflow && mouse_chrome,
+    );
     let mut first_visible = None;
     let mut last_visible = None;
     for (index, tab) in tabs.iter().enumerate().skip(*tab_scroll) {
-        let name = tab_label(tab);
+        let (name, single_id) = &labels[index];
         let desired = desired_widths[index];
         let remaining = tab_right.saturating_sub(x);
         let width = desired.min(remaining);
@@ -131,14 +141,42 @@ pub(crate) fn render_tab_bar(
         } else {
             Style::default().fg(palette.overlay0).bg(palette.surface0)
         };
-        let padding = width.saturating_sub(display_width(&name));
-        let left = padding / 2;
-        let text = format!(
-            "{empty:left$}{name}{empty:right_padding$}",
-            empty = "",
-            left = left as usize,
-            right_padding = padding.saturating_sub(left) as usize,
-        );
+        let text = if let Some(short_id) = single_id.as_deref() {
+            let left_reserved = u16::from(
+                *tab_scroll > 0
+                    && left_ellipsis_x < content.right()
+                    && left_ellipsis_x >= rect.x
+                    && left_ellipsis_x < rect.right(),
+            );
+            let is_last_visible = width < desired
+                || index + 1 == tabs.len()
+                || x.saturating_add(width + 1) >= tab_right;
+            let right_reserved = u16::from(
+                is_last_visible
+                    && index + 1 < tabs.len()
+                    && right_ellipsis_x >= content.x
+                    && right_ellipsis_x < content.right()
+                    && right_ellipsis_x >= rect.x
+                    && right_ellipsis_x < rect.right(),
+            );
+            super::terminal_id::format_single_pane_tab_cell(
+                tab,
+                name,
+                short_id,
+                width,
+                left_reserved,
+                right_reserved,
+            )
+        } else {
+            let padding = width.saturating_sub(display_width(name));
+            let left = padding / 2;
+            format!(
+                "{empty:left$}{name}{empty:right_padding$}",
+                empty = "",
+                left = left as usize,
+                right_padding = padding.saturating_sub(left) as usize,
+            )
+        };
         put_text(buffer, rect.x, rect.y, rect.width, &text, style);
         hits.tabs.push((rect, tab.tab_id.clone()));
         first_visible.get_or_insert(index);
@@ -195,31 +233,21 @@ pub(crate) fn render_tab_bar(
     }
 
     if first_visible.is_some_and(|index| index > 0) {
-        let ellipsis_x = if hits.tab_scroll_left.width > 0 {
-            hits.tab_scroll_left.right()
-        } else {
-            content.x
-        };
         put_text(
             buffer,
-            ellipsis_x,
+            left_ellipsis_x,
             area.y,
-            u16::from(ellipsis_x < content.right()),
+            u16::from(left_ellipsis_x < content.right()),
             "…",
             Style::default().fg(palette.overlay0),
         );
     }
     if last_visible.is_some_and(|index| index + 1 < tabs.len()) {
-        let ellipsis_x = if hits.tab_scroll_right.width > 0 {
-            hits.tab_scroll_right.x.saturating_sub(1)
-        } else {
-            content.right().saturating_sub(1)
-        };
         put_text(
             buffer,
-            ellipsis_x,
+            right_ellipsis_x,
             area.y,
-            u16::from(ellipsis_x >= content.x && ellipsis_x < content.right()),
+            u16::from(right_ellipsis_x >= content.x && right_ellipsis_x < content.right()),
             "…",
             Style::default().fg(palette.overlay0),
         );
@@ -238,102 +266,12 @@ pub(crate) fn render_tab_bar(
         );
     }
     if let Some(status) = right_layout.status {
-        render_tab_bar_status_in(buffer, status, snapshot, palette);
+        super::tabs_right::render_tab_bar_status_in(buffer, status, snapshot, palette);
     }
     if let Some((x, label, state)) = right_layout.badge {
         let rect =
             super::mouse_badge::render_badge(buffer, x, area.y, &label, state, palette, true);
         hits.extra.mouse_badge = (!rect.is_empty()).then_some(rect);
-    }
-}
-
-struct TabBarRightLayout {
-    reserved: u16,
-    status: Option<Rect>,
-    badge: Option<(u16, String, super::mouse_badge::MouseBadgeState)>,
-}
-
-fn tab_bar_right_layout(
-    snapshot: &ClientShellSnapshot,
-    area: Rect,
-    mouse_badge: Option<super::mouse_badge::MouseBadgeSpec<'_>>,
-) -> TabBarRightLayout {
-    let right_budget = area.width.saturating_sub(MIN_TAB_STRIP_WIDTH);
-    let mut reserved = 0u16;
-    let badge = mouse_badge.and_then(|spec| {
-        let max_badge = right_budget.saturating_sub(1);
-        let label = super::mouse_badge::pick_tab_bar_label(spec, max_badge)?;
-        let width = display_width(&label);
-        let x = area.right().saturating_sub(width);
-        reserved = width.saturating_add(1);
-        Some((x, label, spec.state))
-    });
-    let status_width = tab_bar_status_width(snapshot);
-    let status = if status_width > 0
-        && area
-            .width
-            .saturating_sub(reserved)
-            .saturating_sub(status_width.saturating_add(1))
-            >= MIN_TAB_STRIP_WIDTH
-    {
-        let x = area
-            .right()
-            .saturating_sub(reserved)
-            .saturating_sub(status_width);
-        reserved = reserved.saturating_add(status_width.saturating_add(1));
-        Some(Rect::new(x, area.y, status_width, 1))
-    } else {
-        None
-    };
-    TabBarRightLayout {
-        reserved,
-        status,
-        badge,
-    }
-}
-
-pub(crate) fn tab_bar_status_width(snapshot: &ClientShellSnapshot) -> u16 {
-    let content = snapshot.tab_bar_right.iter().fold(0u16, |width, segment| {
-        width.saturating_add(display_width(&segment.text))
-    });
-    let separators = snapshot.tab_bar_right.len().saturating_sub(1);
-    content.saturating_add(
-        display_width(&snapshot.tab_bar_right_separator)
-            .saturating_mul(separators.min(u16::MAX as usize) as u16),
-    )
-}
-
-fn render_tab_bar_status_in(
-    buffer: &mut Buffer,
-    status: Rect,
-    snapshot: &ClientShellSnapshot,
-    palette: &super::palette::Palette,
-) {
-    let separator_width = display_width(&snapshot.tab_bar_right_separator);
-    let mut x = status.x;
-    for (index, segment) in snapshot.tab_bar_right.iter().enumerate() {
-        if index > 0 && separator_width > 0 {
-            put_text(
-                buffer,
-                x,
-                status.y,
-                separator_width,
-                &snapshot.tab_bar_right_separator,
-                Style::default().fg(palette.overlay0).bg(palette.panel_bg),
-            );
-            x = x.saturating_add(separator_width);
-        }
-        let width = display_width(&segment.text);
-        let style = if segment.accent {
-            Style::default()
-                .fg(panel_contrast_fg(palette))
-                .bg(palette.accent)
-                .add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(palette.overlay1).bg(palette.panel_bg)
-        };
-        put_text(buffer, x, status.y, width, &segment.text, style);
-        x = x.saturating_add(width);
     }
 }
 
@@ -417,10 +355,21 @@ fn max_tab_scroll(widths: &[u16], available: u16) -> usize {
     start
 }
 
-fn tab_label(tab: &ClientShellTab) -> String {
-    if tab.zoomed {
-        format!("{} Z", tab.label)
+fn overflow_ellipsis_xs(
+    content: Rect,
+    tab_right: u16,
+    tab_scroll_left: Rect,
+    has_scroll_right: bool,
+) -> (u16, u16) {
+    let left_x = if tab_scroll_left.width > 0 {
+        tab_scroll_left.right()
     } else {
-        tab.label.clone()
-    }
+        content.x
+    };
+    let right_x = if has_scroll_right {
+        tab_right.saturating_sub(1)
+    } else {
+        content.right().saturating_sub(1)
+    };
+    (left_x, right_x)
 }

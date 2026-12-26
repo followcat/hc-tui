@@ -371,6 +371,7 @@ pub(super) fn draw_rail_dragged(
         update_badge: crate::chrome::render::UpdateBadge::None,
         mouse_badge: None,
         compact: crate::chrome::sidebar_compact::CompactRenderContext::default(),
+        layouts: Some(&app.projection.layouts),
     };
     let hits = crate::chrome::render::render_shell(
         &mut buf,

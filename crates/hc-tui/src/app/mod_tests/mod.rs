@@ -97,6 +97,8 @@ mod ssh_docker_drift_wake;
 mod ssh_docker_endpoint;
 mod startup_sign_in_alerts;
 mod sync_output;
+mod terminal_id;
+mod terminal_id_borders;
 mod update_card;
 mod update_source;
 mod version_badge;
