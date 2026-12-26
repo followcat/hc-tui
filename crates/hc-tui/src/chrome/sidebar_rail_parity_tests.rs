@@ -24,7 +24,7 @@ fn buf_with_only_tab_bar(
     let mut buf = Buffer::empty(Rect::new(0, 0, width, height));
     let (mut ts, mut rt, mut hits) = (0, false, ShellHitMap::default());
     super::tabs::render_tab_bar(
-        &mut buf, tab_bar, snap, cfg, &mut ts, &mut rt, None, None, &mut hits,
+        &mut buf, tab_bar, snap, cfg, &mut ts, &mut rt, None, None, None, &mut hits,
     );
     buf
 }
@@ -69,6 +69,7 @@ fn baseline_compact_and_hidden_modes_keep_cell_for_cell_parity() {
             &explicit_cfg,
             &mut ts,
             &mut rt,
+            None,
             None,
             None,
             &mut direct_hits,
@@ -154,6 +155,7 @@ fn baseline_compact_and_hidden_modes_keep_cell_for_cell_parity() {
                     &explicit_cfg,
                     &mut 0,
                     &mut false,
+                    None,
                     None,
                     None,
                     &mut hits,

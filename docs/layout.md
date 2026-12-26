@@ -92,6 +92,38 @@ surgically registered in the target machine's `herdr-app` document via CAS
 temporary panes untouched.
 Placement and method/schema compatibility are checked before spawning.
 
+**Terminal ID display (hc-tui only).** With `[ui] show_terminal_id = true`
+(opt-in, default `false`, live-reloaded), `hc-tui` renders each pane's
+machine-local `hc` terminal ID (`$HC_TERMINAL_ID`, stripping any `<machine>/`
+prefix such as `host-b/t3p` to `t3p`) purely in client chrome without writing
+`herdr.title` or issuing extra RPC calls:
+- **Single-pane tabs:** the desktop tab bar appends `·(<id>)` to the rendered
+  tab label (for example `zsh·(t1)`, or `zsh·(t1) Z` when zoomed) while keeping
+  the stored tab name clean for `rename tab` and without duplicating the ID on
+  pane borders even when `ui.pane_borders = "always"`. No single-pane ID is
+  drawn when the desktop tab bar is not rendered (mobile layout
+  `cols <= ui.mobile_width_threshold`, `ui.hide_tab_bar_when_single_tab = true`
+  on a single-tab workspace, or `rows <= 1`).
+- **Multi-pane tabs:** the desktop tab bar stays clean, and every pane with a
+  visible top border wider than 4 cells—across desktop, mobile, and
+  hidden-tab-bar layouts, including zoomed multi-pane tabs—shows `<id>` when it
+  has no border label or `<title>·(<id>)` (for example `fix login·(t3p)`) when a
+  manual `herdr.title`, OSC 7501 status title, or agent border label is present.
+  Panes without a top border (`ui.pane_borders = "off"`, or top-row panes under
+  `ui.pane_outer_borders = false`) and panes with `width <= 4` omit border IDs
+  rather than overwriting terminal viewport cells.
+- **Narrow truncation and remote targeting:** narrow borders and clipped desktop
+  tabs (reserving edge cells painted by tab-bar overflow `…` markers) truncate
+  the leading title while keeping `·(<id>)` (and `" Z"` when zoomed) intact as
+  long as at least one title character fits before `…`, falling back to `<id>`
+  (or `<id> Z`) otherwise. Right-aligned pane mouse-tracking badges reserve space
+  for the full formatted border title. Because remote workspaces show the
+  machine-local ID (`t3p`), commands issued from the local core against a remote
+  terminal combine the workspace's machine name from the sidebar heading as
+  `<machine>/<id>` (for example `host-b/t3p`; full addresses are also available
+  from `hc ls` and, when popup size and label lengths permit, the configurable
+  `[keys] goto` jump navigator, default `prefix+g`).
+
 The [default workspace](parity.md) of an empty core is created by one client.
 It first writes a `default_workspace` claim to the document by CAS, then lists
 the terminals again, and only then spawns; the layout write that follows drops

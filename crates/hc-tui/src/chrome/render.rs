@@ -162,6 +162,9 @@ pub(crate) struct ShellRenderState<'a> {
     /// Focused pane's VT mouse-tracking badge (`None` when tracking is off).
     pub mouse_badge: Option<super::mouse_badge::MouseBadgeSpec<'a>>,
     pub compact: super::sidebar_compact::CompactRenderContext<'a>,
+    /// Authoritative tab layout trees for single-pane vs. multi-pane tab
+    /// classification (shared with pane border rendering).
+    pub layouts: Option<&'a std::collections::BTreeMap<String, crate::structure::TabLayout>>,
 }
 
 pub(crate) fn render_sidebar_background(buffer: &mut Buffer, area: Rect, palette: &Palette) {
@@ -258,6 +261,7 @@ pub(crate) fn render_shell(
             state.reveal_focused_tab,
             state.tab_drag_insert_index,
             state.mouse_badge,
+            state.layouts,
             &mut hits,
         );
     }

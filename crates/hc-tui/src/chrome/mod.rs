@@ -90,6 +90,10 @@ mod space_marks_tests;
 pub mod spans;
 pub mod status;
 pub mod tabs;
+mod tabs_right;
+#[cfg(test)]
+mod tabs_terminal_id_tests;
+pub(crate) mod terminal_id;
 pub mod text;
 pub(crate) mod text_editor;
 pub(crate) mod title_text;
@@ -192,6 +196,9 @@ pub struct ClientShellConfig {
     pub pane_outer_borders: bool,
     pub pane_scrollbars: bool,
     pub show_agent_labels_on_pane_borders: bool,
+    /// `ui.show_terminal_id` — display each pane's herdr-core terminal id in
+    /// single-pane desktop tabs and multi-pane top-left borders.
+    pub show_terminal_id: bool,
     pub startup_config_diagnostic: Option<String>,
     pub local_config_path: PathBuf,
     /// `keys.remote_image_paste` resolved once — `None` disables the
@@ -302,6 +309,7 @@ impl ClientShellConfig {
             pane_outer_borders: ui.pane_outer_borders,
             pane_scrollbars: ui.pane_scrollbars,
             show_agent_labels_on_pane_borders: ui.show_agent_labels_on_pane_borders,
+            show_terminal_id: ui.show_terminal_id,
             startup_config_diagnostic: diagnostic,
             local_config_path,
             remote_image_paste_key: config.remote_image_paste_key().ok().flatten(),

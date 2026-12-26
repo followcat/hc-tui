@@ -10,6 +10,7 @@ use ratatui::{
 use super::palette::Palette;
 use super::panes::{LineCell, PaneInfo, SplitBorder};
 use super::scroll::{ScrollMetrics, render_pane_scrollbar_buffer};
+use super::terminal_id::PaneBorderTitle;
 use crate::config::PaneBordersConfig;
 
 fn line_touches_pane(x: u16, y: u16, info: &PaneInfo, pane_gaps: bool) -> bool {
@@ -76,8 +77,8 @@ pub(crate) struct PaneBorderCache {
     cells: Vec<(u16, u16, &'static str, bool)>,
 }
 
-/// `render_pane_borders` + `render_pane_border_titles` combined. `titles` maps
-/// pane id → raw border label, formatted with the reference title helper.
+/// `render_pane_borders` + `render_pane_border_titles` combined. `titles` is
+/// aligned 1:1 with `pane_infos`.
 /// The draw path uses `render_pane_borders_cached`; this stays as the
 /// stateless wrapper for callers that hold no cache.
 #[allow(dead_code)]
@@ -87,7 +88,7 @@ pub(crate) fn render_pane_borders(
     pane_gaps: bool,
     pane_infos: &[PaneInfo],
     split_borders: &[SplitBorder],
-    titles: &dyn Fn(&str) -> Option<String>,
+    titles: &[PaneBorderTitle],
     palette: &Palette,
 ) {
     render_pane_borders_cached(
@@ -112,7 +113,7 @@ pub(crate) fn render_pane_borders_cached(
     pane_gaps: bool,
     pane_infos: &[PaneInfo],
     split_borders: &[SplitBorder],
-    titles: &dyn Fn(&str) -> Option<String>,
+    titles: &[PaneBorderTitle],
     palette: &Palette,
 ) {
     if !pane_borders.draws_borders() || pane_infos.iter().all(|info| info.borders.is_empty()) {
@@ -171,14 +172,14 @@ pub(crate) fn render_pane_borders_cached(
         cell.set_style(Style::default().fg(color));
     }
 
-    for info in pane_infos {
+    for (index, info) in pane_infos.iter().enumerate() {
         if !info.borders.contains(Borders::TOP) || info.rect.width <= 4 {
             continue;
         }
-        let Some(label) = titles(&info.id) else {
-            continue;
-        };
-        let Some(title) = pane_border_title(&label, info.rect.width) else {
+        let Some(title) = titles
+            .get(index)
+            .and_then(|title| title.format(info.rect.width))
+        else {
             continue;
         };
         let y = info.rect.y;
@@ -219,7 +220,7 @@ pub(crate) fn render_pane_borders_cached(
 pub(crate) fn render_pane_mouse_badges(
     buffer: &mut Buffer,
     pane_infos: &[PaneInfo],
-    titles: &[Option<String>],
+    titles: &[PaneBorderTitle],
     badge_for: &dyn Fn(&str) -> Option<super::mouse_badge::MouseBadgeState>,
     palette: &Palette,
 ) -> Vec<(Rect, String)> {
@@ -249,8 +250,7 @@ pub(crate) fn render_pane_mouse_badges(
         let span_width = end_x.saturating_sub(start_x);
         let title_width = titles
             .get(index)
-            .and_then(|label| label.as_deref())
-            .and_then(|label| pane_border_title(label, info.rect.width))
+            .and_then(|title| title.format(info.rect.width))
             .map_or(0, |title| super::render::display_width(&title));
         let reserved_title = if title_width > 0 {
             title_width.saturating_add(1)
@@ -286,27 +286,32 @@ pub(crate) fn render_pane_scrollbar(
     render_pane_scrollbar_buffer(buffer, metrics, track, palette, focused);
 }
 
-fn pane_border_title(label: &str, pane_width: u16) -> Option<String> {
-    let label = label.trim();
-    if label.is_empty() || pane_width <= 4 {
-        return None;
-    }
-    Some(format!(
-        " {} ",
-        super::text::truncate_end(label, pane_width.saturating_sub(4) as usize)
-    ))
-}
 #[cfg(test)]
 mod title_tests {
     use super::*;
     #[test]
     fn reference_border_labels_have_padding_and_display_width_truncation() {
         assert_eq!(
-            pane_border_title(" pane-b ", 20).as_deref(),
+            PaneBorderTitle::from_label(Some(" pane-b ".into()))
+                .format(20)
+                .as_deref(),
             Some(" pane-b ")
         );
-        assert_eq!(pane_border_title("abcdef", 8).as_deref(), Some(" abc… "));
-        assert_eq!(pane_border_title("模块组织", 8).as_deref(), Some(" 模… "));
-        assert_eq!(pane_border_title("x", 4), None);
+        assert_eq!(
+            PaneBorderTitle::from_label(Some("abcdef".into()))
+                .format(8)
+                .as_deref(),
+            Some(" abc… ")
+        );
+        assert_eq!(
+            PaneBorderTitle::from_label(Some("模块组织".into()))
+                .format(8)
+                .as_deref(),
+            Some(" 模… ")
+        );
+        assert_eq!(
+            PaneBorderTitle::from_label(Some("x".into())).format(4),
+            None
+        );
     }
 }

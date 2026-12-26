@@ -194,6 +194,7 @@ pub(super) fn with_render_state<R>(
         update_badge,
         mouse_badge: None,
         compact: CompactRenderContext::default(),
+        layouts: None,
     })
 }
 

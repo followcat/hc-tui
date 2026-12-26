@@ -175,6 +175,40 @@ pub(super) fn border_label(app: &App, id: &str) -> Option<String> {
         })
 }
 
+pub(super) fn focused_tab_is_multi_pane(app: &App) -> bool {
+    let snapshot = &app.projection.snapshot;
+    let (Some(workspace_id), Some(tab_id)) = (
+        snapshot.focused_workspace_id.as_deref(),
+        snapshot.focused_tab_id.as_deref(),
+    ) else {
+        return false;
+    };
+    matches!(
+        crate::chrome::terminal_id::tab_pane_membership(
+            snapshot,
+            Some(&app.projection.layouts),
+            workspace_id,
+            tab_id,
+        ),
+        crate::chrome::terminal_id::TabPaneMembership::Multi
+    )
+}
+
+pub(super) fn border_title(
+    app: &App,
+    id: &str,
+    multi_pane_tab: bool,
+) -> crate::chrome::terminal_id::PaneBorderTitle {
+    let terminal_id = (app.shell.show_terminal_id && multi_pane_tab)
+        .then(|| crate::chrome::terminal_id::short_terminal_id(id))
+        .filter(|short| !short.is_empty())
+        .map(str::to_owned);
+    crate::chrome::terminal_id::PaneBorderTitle {
+        label: border_label(app, id),
+        terminal_id,
+    }
+}
+
 #[cfg(test)]
 #[path = "pane_geometry_selection_tests.rs"]
 mod selection_tests;
