@@ -79,6 +79,7 @@ pub struct UiConfig {
     pub agent_panel_sort: AgentPanelSortConfig,
     /// Move all-Idle agent rows and subtrees into a collapsible trailing `idle` group. Default: false.
     pub fold_idle_agents: bool,
+    pub open_no_parent_workers_as_popup: bool,
     /// hc-tui's own key: list each workspace's tabs, and the agents of a tab
     /// holding two or more, as child rows under the workspace in the expanded
     /// sidebar. Default: false.
@@ -137,6 +138,7 @@ impl Default for UiConfig {
             window_title: super::window_title::default_window_title(),
             agent_panel_sort: AgentPanelSortConfig::Priority,
             fold_idle_agents: false,
+            open_no_parent_workers_as_popup: false,
             workspace_tab_rows: false,
             compact_sidebar: false,
             sidebar_search_bar: false,

@@ -9,6 +9,13 @@ use hc_proto::watch::{Document, View};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
+pub(crate) fn orphan(address: &str, created_ms: u64) -> Terminal {
+    let mut orphan = agent(address, "working");
+    orphan.argv = vec!["claude".into()];
+    orphan.created_ms = created_ms;
+    orphan
+}
+
 /// A worker of `parent`, in creation order `created_ms`, reporting `word`
 /// as program `app`, or with no reporter when `word` is `None`.
 #[rustfmt::skip]

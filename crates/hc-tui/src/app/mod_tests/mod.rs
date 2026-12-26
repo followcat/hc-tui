@@ -63,6 +63,7 @@ mod mouse_tracking;
 mod narrow;
 mod navigator_waiting;
 mod observer_policy_tests;
+mod orphan_popup;
 mod page_keys;
 mod pane_cache;
 mod pane_commands;

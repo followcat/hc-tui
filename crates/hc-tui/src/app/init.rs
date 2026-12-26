@@ -59,6 +59,7 @@ impl App {
             .map(|split| split.clamp(0.1, 0.9))
             .unwrap_or(0.5);
         let mut shell = shell;
+        let popup_orphans = shell.open_no_parent_workers_as_popup;
         let select_reporting_panes_manual = preferences.select_reporting_panes.is_some();
         if let Some(select_reporting_panes) = preferences.select_reporting_panes {
             shell.select_reporting_panes = select_reporting_panes;
@@ -295,7 +296,7 @@ impl App {
             pane_leases: KeyLeases::default(),
             next_dispatch_id: 1,
             view,
-            project_cache: Default::default(),
+            project_cache: crate::project::cache::ProjectCache::with_popup_orphans(popup_orphans),
             seen: 0,
             area: (80, 24),
             want_cursor: draw::CursorWish {

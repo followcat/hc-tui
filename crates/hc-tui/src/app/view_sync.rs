@@ -199,11 +199,37 @@ impl App {
         self.ensure_default_workspace();
     }
 
+    fn focus_orphan_anchor(&mut self) {
+        if !self.shell.open_no_parent_workers_as_popup {
+            return;
+        }
+        let Some(focused) = self.focused.clone() else {
+            return;
+        };
+        let orphan = self.view.inventory.get(&focused);
+        if !orphan.is_some_and(crate::structure::is_orphan_agent) {
+            return;
+        }
+        let projection = self.project_cache.preview(&self.view, Some(&focused));
+        let snapshot = &projection.snapshot;
+        let anchor = snapshot
+            .agents
+            .iter()
+            .find(|agent| agent.pane_id == focused && agent.worker_popup)
+            .and_then(|row| snapshot.panes.iter().find(|pane| pane.tab_id == row.tab_id))
+            .map(|pane| pane.pane_id.clone());
+        if anchor.is_some() {
+            self.sizing.mark_passive_focus();
+            self.focused = anchor;
+        }
+    }
+
     /// Move focus off a live unplaced worker that nesting hides, climbing
     /// a worker chain to its nearest visible ancestor. The projection, not
     /// the bare parent link, decides visibility: a worker created before
     /// its parent can still be a visible fallback tab.
     pub(super) fn focus_visible_worker_parent(&mut self) {
+        self.focus_orphan_anchor();
         let Some(original) = self.focused.clone() else {
             return;
         };

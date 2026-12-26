@@ -140,7 +140,12 @@ impl App {
             })
             .map(|d| d.value.clone())
             .unwrap_or_default();
-        let spaces = crate::structure::read(&terms, &app, machine);
+        let spaces = crate::structure::read_with(
+            &terms,
+            &app,
+            machine,
+            self.shell.open_no_parent_workers_as_popup,
+        );
         let snapshot = &self.projection.snapshot;
         let wanted = match target {
             Some((workspace, _)) => Some(workspace),

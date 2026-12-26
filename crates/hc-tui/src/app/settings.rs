@@ -46,6 +46,7 @@ impl App {
             SettingsSection::Sound => usize::from(!self.shell.sound.enabled),
             SettingsSection::Toast => toast_index(self.shell.toast_delivery),
             SettingsSection::Integrations => 0,
+            SettingsSection::Agents => usize::from(self.shell.open_no_parent_workers_as_popup),
         }
     }
 
@@ -77,7 +78,7 @@ impl App {
         match self.settings.as_ref() {
             Some(settings) => match settings.section {
                 SettingsSection::Theme => crate::config::THEME_NAMES.len(),
-                SettingsSection::Indicators | SettingsSection::Sound => 2,
+                SettingsSection::Indicators | SettingsSection::Sound | SettingsSection::Agents => 2,
                 SettingsSection::Toast => 4,
                 SettingsSection::Integrations => settings.integrations.len(),
             },
@@ -198,6 +199,11 @@ impl App {
             }
             // No `integration.install` method exists — Enter is inert.
             SettingsSection::Integrations => {}
+            SettingsSection::Agents => {
+                self.save_settings_edit(crate::config::write::ConfigEdit::NoParentAgentsAsPopup(
+                    selected == 1,
+                ));
+            }
         }
     }
 
@@ -276,7 +282,8 @@ impl App {
                 Some(SettingsOverlay {
                     section: SettingsSection::Indicators
                         | SettingsSection::Sound
-                        | SettingsSection::Toast,
+                        | SettingsSection::Toast
+                        | SettingsSection::Agents,
                     ..
                 })
             );

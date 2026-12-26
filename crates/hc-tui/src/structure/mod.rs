@@ -9,7 +9,9 @@ pub(crate) mod workers;
 pub(crate) use reader::is_app_space_id;
 pub(crate) use reader::is_opaque_id;
 pub use reader::read;
+pub(crate) use reader::read_with;
 pub use tree::Tree;
+pub(crate) use workers::is_orphan_agent;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -33,7 +35,8 @@ pub struct Space {
 pub struct HiddenWorker {
     pub address: String,
     /// The address of the terminal it was started from, which is placed in
-    /// the same space (or is itself a hidden worker of it).
+    /// the same space (or is itself a hidden worker of it). For an agent with
+    /// no parent, the terminal its row follows, which did not start it.
     pub parent: String,
 }
 

@@ -14,6 +14,7 @@ pub(crate) enum ConfigEdit<'a> {
     StatusIndicators(super::StatusIndicatorStyle),
     Sound(bool),
     ToastDelivery(super::ToastDelivery),
+    NoParentAgentsAsPopup(bool),
 }
 
 impl ConfigEdit<'_> {
@@ -23,6 +24,7 @@ impl ConfigEdit<'_> {
             Self::StatusIndicators(_) => "status indicators",
             Self::Sound(_) => "sound setting",
             Self::ToastDelivery(_) => "toast setting",
+            Self::NoParentAgentsAsPopup(_) => "agents setting",
         }
     }
 
@@ -49,6 +51,9 @@ impl ConfigEdit<'_> {
                 };
                 let content = upsert_section_value(content, "ui.toast", "delivery", value);
                 remove_section_key(&content, "ui.toast", "enabled")
+            }
+            Self::NoParentAgentsAsPopup(enabled) => {
+                upsert_section_bool(content, "ui", "open_no_parent_workers_as_popup", enabled)
             }
         }
     }

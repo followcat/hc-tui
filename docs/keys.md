@@ -67,7 +67,7 @@ default, like Herdr) opens a confirmation on a linked worktree: it warns about u
 and unpushed submodule commits, refuses a locked worktree, closes the workspace's terminals and
 waits for them to exit, then removes the checkout folder. The branch is not deleted.
 
-Settings changed with `Ctrl+B s` (theme, status indicators, sound, toast delivery) are saved to your Herdr config.
+Settings changed with `Ctrl+B s` (theme, status indicators, sound, toast delivery, where agents with no parent open) are saved to your Herdr config.
 Nothing else in that file changes. [Runtime](runtime.md) covers the prefix, lock and navigation in more detail,
 and `goto` under `[keys]` configures the jump shortcut shown by the [compact sidebar](sidebar.md#compact-sidebar) search bar.
 

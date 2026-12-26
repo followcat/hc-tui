@@ -13,7 +13,7 @@ use hc_vt::{Action as KeyAction, Key, Mods};
 /// What a worker popup knows about the worker beyond its terminal.
 pub(super) struct WorkerPopup {
     /// The address of the terminal the worker was started from, for the
-    /// title bar.
+    /// title bar; empty for an agent with no parent.
     pub parent: String,
     /// Under the keyboard lock, the prefix press held back until the next
     /// key says whether it was the chord's first key: anything but `Esc`

@@ -135,6 +135,7 @@ pub struct ClientShellConfig {
     pub agents: AgentsSidebarConfig,
     pub agent_panel_sort: AgentPanelSortConfig,
     pub fold_idle_agents: bool,
+    pub open_no_parent_workers_as_popup: bool,
     /// `ui.workspace_tab_rows` — tab and agent child rows under each
     /// workspace in the expanded sidebar.
     pub workspace_tab_rows: bool,
@@ -250,6 +251,7 @@ impl ClientShellConfig {
             agents: ui.sidebar.agents.with_default_status_message(),
             agent_panel_sort: ui.agent_panel_sort,
             fold_idle_agents: ui.fold_idle_agents,
+            open_no_parent_workers_as_popup: ui.open_no_parent_workers_as_popup,
             workspace_tab_rows: ui.workspace_tab_rows,
             compact_sidebar: ui.compact_sidebar,
             sidebar_search_bar: ui.sidebar_search_bar,

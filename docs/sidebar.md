@@ -178,6 +178,23 @@ agents list (`parity.md`):
 A worker whose parent is gone, closed, a popup or on another machine falls
 back to its folder space instead.
 
+With `[ui] open_no_parent_workers_as_popup = true` (off by default), an agent
+with no parent, as `hc run --no-parent` starts one, opens in the same popup
+instead of a tab. The `agents` section of Settings (`Ctrl+B s`) switches it
+live and saves it:
+
+- It applies to a live terminal that reports a status and has neither a parent
+  nor a `herdr.space` label. The core does not record `--no-parent`, so an
+  agent started outside any terminal counts too. An interactive shell keeps
+  its tab, also while an agent runs inside it.
+- The row follows the first tab of the space with the agent's folder, else of
+  the machine's first space, and is not nested. With no other tab on its
+  machine the agent keeps a tab. Before its first status report it shows as a
+  tab.
+- It still reports to you: `done` shows as on any tab's agent, and it alerts
+  unless its popup is open.
+- `↗ keep` gives it a tab in the space its row is in.
+
 ## Spaces, tabs and titles
 
 M2 groups terminals by `herdr.space`, falling back to endpoint plus full cwd.

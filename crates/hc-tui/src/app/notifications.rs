@@ -311,6 +311,11 @@ impl App {
         else {
             return false;
         };
+        if let Some(pane_id) = event.pane_id.as_deref()
+            && self.worker_popup_agent(pane_id)
+        {
+            return self.worker_popup_terminal() == Some(pane_id);
+        }
         if let Some(tab_id) = event.tab_id.as_deref() {
             return snapshot.focused_tab_id.as_deref() == Some(tab_id);
         }

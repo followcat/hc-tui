@@ -108,6 +108,8 @@ impl App {
             || previous.pane_outer_borders != next.pane_outer_borders
             || previous.pane_scrollbars != next.pane_scrollbars;
         self.shell = next;
+        self.project_cache
+            .set_popup_orphans(self.shell.open_no_parent_workers_as_popup);
         if chrome_geometry_changed {
             self.sizing.authorize_local_geometry();
         }

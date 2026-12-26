@@ -114,6 +114,15 @@ fn app_node(
 /// Foreign document versions and malformed individual entries are tolerated.
 /// Only terminal membership matters: never execute mod data or rewrite it.
 pub fn read(terms: &[&Terminal], document: &Value, machine: Option<&str>) -> Vec<Space> {
+    read_with(terms, document, machine, false)
+}
+
+pub(crate) fn read_with(
+    terms: &[&Terminal],
+    document: &Value,
+    machine: Option<&str>,
+    popup_orphans: bool,
+) -> Vec<Space> {
     let allowed = terms.iter().map(|t| t.address.as_str()).collect();
     let mut used = BTreeSet::new();
     let mut ids = BTreeSet::new();
@@ -178,6 +187,9 @@ pub fn read(terms: &[&Terminal], document: &Value, machine: Option<&str>) -> Vec
             t.address.as_str(),
         )
     });
+    if popup_orphans {
+        rest = workers::orphans_last(rest);
+    }
     let mut positions = spaces
         .iter()
         .enumerate()
@@ -191,6 +203,9 @@ pub fn read(terms: &[&Terminal], document: &Value, machine: Option<&str>) -> Vec
     let mut pending = BTreeMap::<(usize, String), Vec<String>>::new();
     for terminal in rest {
         if workers::hide_worker(terminal, &mut spaces, &mut placed) {
+            continue;
+        }
+        if popup_orphans && workers::hide_orphan(terminal, &mut spaces, &mut placed) {
             continue;
         }
         let (key, label) = crate::project::space_of(terminal);

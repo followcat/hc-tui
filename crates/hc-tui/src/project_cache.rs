@@ -61,6 +61,7 @@ pub(crate) struct ProjectCache {
     last: Option<LastState>,
     own: Option<OwnCache>,
     endpoints: BTreeMap<Option<String>, EndpointEntry>,
+    popup_orphans: bool,
 }
 
 pub(crate) fn stream_offline(view: &View) -> bool {
@@ -143,6 +144,19 @@ fn relevant_documents_equal(old: &BTreeMap<DocKey, Arc<WatchDocument>>, view: &V
 }
 
 impl ProjectCache {
+    pub(crate) fn with_popup_orphans(popup_orphans: bool) -> Self {
+        Self {
+            popup_orphans,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn set_popup_orphans(&mut self, popup_orphans: bool) {
+        if self.popup_orphans != popup_orphans {
+            *self = Self::with_popup_orphans(popup_orphans);
+        }
+    }
+
     /// True when `view` + `selected` project to what `project` last returned
     /// — equal `Arc`s are kept, equal-by-value ones are swapped in so the
     /// next check hits `Arc::ptr_eq`.
@@ -207,9 +221,18 @@ impl ProjectCache {
     /// marking the publish already installed when `fallback == focused`.
     pub(crate) fn preview(&mut self, view: &View, selected: Option<&str>) -> Projection {
         let own = self.own_document(view);
+        let popup_orphans = self.popup_orphans;
         let endpoints = &mut self.endpoints;
         let projection = project_with(view, selected, &own, |machine, terms, selected_here| {
-            endpoint(endpoints, view, &own, machine, terms, selected_here)
+            endpoint(
+                endpoints,
+                view,
+                &own,
+                machine,
+                terms,
+                selected_here,
+                popup_orphans,
+            )
         });
         // Drop entries for machines that left `machine.list` and whose
         // terminals are gone — `None` (local) always stays.
@@ -260,6 +283,7 @@ fn endpoint(
     machine: Option<&str>,
     terms: &[&Terminal],
     selected: Option<&str>,
+    popup_orphans: bool,
 ) -> EndpointSnapshot {
     let key = machine.map(str::to_owned);
     let app = app_doc_of(view, machine);
@@ -276,7 +300,8 @@ fn endpoint(
             Arc::ptr_eq(&entry.inventory, &view.inventory) || terms_equal(&entry.terms, terms);
         // Display-only edits keep the structure: the same `Space`s drive
         // a fresh snapshot built from the current terminals.
-        let same_spaces = same_terms || terms_structurally_equal(&entry.terms, terms);
+        let same_spaces =
+            same_terms || terms_structurally_equal(&entry.terms, terms, popup_orphans);
         if same_spaces && app_docs_match(&entry.app, &app) && entry.closed == own.closed {
             let mut builds = entry.snapshot_builds;
             let (mut snapshot, layouts) = if same_terms
@@ -311,10 +336,11 @@ fn endpoint(
             return (snapshot, layouts);
         }
     }
-    let spaces = Arc::new(structure::read(
+    let spaces = Arc::new(structure::read_with(
         terms,
         app.as_ref().map(|d| &d.value).unwrap_or(&super::NULL_DOC),
         machine,
+        popup_orphans,
     ));
     let (snapshot, layouts) = structured_snapshot_from_spaces(
         &spaces,
