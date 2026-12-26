@@ -223,6 +223,9 @@ impl Pane {
             self.vt_current = true;
             if let State::Live(live) = &mut self.state {
                 resize_to_core_grid(&mut self.vt, live);
+                if let Some(vt) = self.vt.as_mut() {
+                    vt.end_hyperlink();
+                }
                 outcome = sync_output::feed(
                     &mut self.sync_output,
                     live,
@@ -289,6 +292,10 @@ impl Pane {
                     self.vt_current = true;
                     resize_to_core_grid(&mut self.vt, live);
                     if let Some(vt) = self.vt.as_mut() {
+                        // A warm attach reuses the cached VT; close any OSC 8
+                        // hyperlink left open by the previous wire before the
+                        // replacement screen replay lands.
+                        vt.end_hyperlink();
                         // The replay carries no pixels: erase around the
                         // images the program is still showing.
                         warm_images::feed_keeping_images(vt, &bytes);

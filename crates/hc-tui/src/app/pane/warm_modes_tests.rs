@@ -158,3 +158,73 @@ async fn a_resize_that_interrupts_a_mode_reset_repaint_still_keeps_the_images() 
     assert_eq!(placements(&mut observer), 1);
     assert_eq!(screen_modes(&mut observer), (false, false, true));
 }
+
+#[tokio::test]
+async fn a_warm_replay_closes_dangling_hyperlinks_on_primary_and_alternate_screens() {
+    // Primary-screen warm attach with an unclosed OSC 8 link before handoff.
+    let (mut active, mut rx, mut accept) = rig();
+    active.want(Some(spec(Role::Active)));
+    let mut core = serve(&mut accept, true).await;
+    step(&mut active, &mut rx).await;
+    paint(
+        &mut active,
+        &mut rx,
+        &mut core,
+        b"\x1b]8;;https://leaked.example\x1b\\partial",
+    )
+    .await;
+
+    let retained = active.take_retained().expect("a screen to hand over");
+    let (mut observer, mut orx, mut oaccept) = rig();
+    observer.want_retained(Some(spec(Role::Observe)), Some(retained));
+    let (mut ocore, params) = timeout(T, oaccept.recv()).await.unwrap().unwrap();
+    assert_eq!(params.history, 0);
+    ocore
+        .serve_attach(testcore::attach_result(
+            CH,
+            testcore::minimal_terminal(),
+            true,
+        ))
+        .await;
+    step_until_live(&mut observer, &mut orx).await;
+    paint(
+        &mut observer,
+        &mut orx,
+        &mut ocore,
+        b"\x18\x1b[!p\x1b[?1049l\x1b[?1047l\x1b[?47l\x1b[H\x1b[2Jreplayed line 1\r\nreplayed line 2",
+    )
+    .await;
+    assert!(
+        observer
+            .vt()
+            .unwrap()
+            .viewport_hyperlinks(80, 24)
+            .unwrap()
+            .is_empty(),
+        "primary warm replay must not stamp cells with the prior open link"
+    );
+
+    // Alternate-screen with Kitty graphics: both in-place `?1049h` and
+    // leave-then-reenter replays must close dangling hyperlinks while keeping images.
+    let mut screen = alt_screen_with_image(b"\x1b[?1049h");
+    screen.extend_from_slice(b"\x1b]8;;https://alt-leak.example\x1b\\dangling");
+    let (mut alt_obs, mut arx, mut acore, _aaccept) = warm_observer(&screen).await;
+    paint(
+        &mut alt_obs,
+        &mut arx,
+        &mut acore,
+        &replay(b"\x1b]8;;https://primary-leak.example\x1b\\open"),
+    )
+    .await;
+    assert!(alt_obs.vt().unwrap().alt_screen().unwrap());
+    assert_eq!(placements(&mut alt_obs), 1);
+    assert!(
+        alt_obs
+            .vt()
+            .unwrap()
+            .viewport_hyperlinks(80, 24)
+            .unwrap()
+            .is_empty(),
+        "alt warm replay must not inherit hyperlinks from either screen"
+    );
+}

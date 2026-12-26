@@ -23,6 +23,7 @@
 
 mod cursor;
 mod data;
+mod decstr;
 mod ffi;
 mod graphics;
 mod hooks;

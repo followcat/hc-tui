@@ -26,16 +26,17 @@ const HOME_ERASE_DISPLAY: &[u8] = b"\x1b[H\x1b[2J";
 const HOME_ERASE_BELOW: &[u8] = b"\x1b[H\x1b[0J";
 /// Enter the alternate screen, clearing it and saving the cursor.
 const ENTER_ALT_CLEARING: &[u8] = b"\x1b[?1049h";
-/// The cursor save alone, when already on the alternate screen.
-const SAVE_CURSOR: &[u8] = b"\x1b7";
+/// End any active OSC 8 hyperlink and save the cursor, when already on the
+/// alternate screen (matching `?1049h`'s screen-switch hyperlink reset).
+const SAVE_CURSOR: &[u8] = b"\x1b]8;;\x1b\\\x1b7";
 /// Leave the alternate screen without clearing it or restoring the cursor.
 const LEAVE_ALT_KEEPING: &[u8] = b"\x1b[?47l";
 /// Return to the alternate screen the replay left: save the cursor like
 /// `?1049h` and switch without clearing. `?47h` copies the primary screen's
-/// pen, origin mode and margins, so a soft reset comes before the home and
-/// erase; the erase then reaches every row with the default background and
-/// spares the images.
-const REENTER_ALT_KEEPING: &[u8] = b"\x1b7\x1b[?47h\x1b[!p\x1b[H\x1b[0J";
+/// pen, origin mode and margins, so a soft reset (and explicit OSC 8 close)
+/// comes before the home and erase; the erase then reaches every row with the
+/// default background and spares the images.
+const REENTER_ALT_KEEPING: &[u8] = b"\x1b7\x1b[?47h\x1b[!p\x1b]8;;\x1b\\\x1b[H\x1b[0J";
 const PATTERNS: [&[u8]; 5] = [
     HOME_ERASE_DISPLAY,
     ENTER_ALT_CLEARING,
@@ -180,7 +181,7 @@ mod tests {
         vt.feed(b"\x1b[?1049h");
         assert_eq!(
             keep_images(&vt, b"\x1b[?1049h\x1b[H\x1b[2J"),
-            b"\x1b7\x1b[H\x1b[0J"
+            b"\x1b]8;;\x1b\\\x1b7\x1b[H\x1b[0J"
         );
     }
 

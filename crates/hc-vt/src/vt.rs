@@ -54,6 +54,7 @@ pub struct Vt {
     id: u64,
     pub(crate) raw: ffi::Terminal,
     pub(crate) cursor_tracker: crate::cursor::DecscusrTracker,
+    decstr_tracker: crate::decstr::DecstrTracker,
     pub(crate) render: ffi::RenderState,
     pub(crate) rows: ffi::RowIterator,
     pub(crate) cells: ffi::RowCells,
@@ -107,6 +108,7 @@ impl Vt {
             id: NEXT_VT_ID.fetch_add(1, Ordering::Relaxed),
             raw,
             cursor_tracker: crate::cursor::DecscusrTracker::default(),
+            decstr_tracker: crate::decstr::DecstrTracker::default(),
             render,
             rows: row_iter,
             cells,
@@ -185,10 +187,45 @@ impl Vt {
 
     /// Feed arbitrary bytes; mid-sequence splits are fine.
     /// `ghostty_terminal_vt_write` cannot fail.
+    ///
+    /// `libghostty-vt`'s `Terminal.softReset` (`DECSTR`, `CSI ! p`) resets
+    /// styles and modes without clearing `cursor.hyperlink`, so an explicit
+    /// `OSC 8;; ST` is injected immediately after each `DECSTR` in the stream.
     pub fn feed(&mut self, bytes: &[u8]) {
+        const END_HYPERLINK: &[u8] = b"\x1b]8;;\x1b\\";
         self.cursor_tracker.observe(bytes);
         self.content_revision = self.content_revision.saturating_add(1);
-        unsafe { ffi::ghostty_terminal_vt_write(self.raw, bytes.as_ptr(), bytes.len()) };
+        let mut rest = bytes;
+        while !rest.is_empty() {
+            match self.decstr_tracker.next_decstr_end(rest) {
+                Some(end) => {
+                    let (head, tail) = rest.split_at(end);
+                    unsafe {
+                        ffi::ghostty_terminal_vt_write(self.raw, head.as_ptr(), head.len());
+                        ffi::ghostty_terminal_vt_write(
+                            self.raw,
+                            END_HYPERLINK.as_ptr(),
+                            END_HYPERLINK.len(),
+                        );
+                    }
+                    rest = tail;
+                }
+                None => {
+                    unsafe {
+                        ffi::ghostty_terminal_vt_write(self.raw, rest.as_ptr(), rest.len());
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Cancels any in-progress escape sequence and closes any active OSC 8
+    /// hyperlink on the active screen. Used before replaying a screen snapshot
+    /// into a reused VT so a hyperlink left open by a previous wire can never
+    /// stamp the replayed cells.
+    pub fn end_hyperlink(&mut self) {
+        self.feed(b"\x18\x1b]8;;\x1b\\");
     }
 
     /// `keyboard_negotiated_nothing` from herdr src/pane/input.rs

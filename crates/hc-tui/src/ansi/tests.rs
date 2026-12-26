@@ -428,3 +428,55 @@ fn hyperlink_only_change_repaints_the_cell_with_updated_osc8() {
     assert!(s.contains("\x1b[1;1H") && s.contains("X"), "{s:?}");
     assert!(!s.contains("https://one.example"), "{s:?}");
 }
+
+#[test]
+fn cursor_jump_closes_active_osc8_before_cup_while_contiguous_cells_stay_joined() {
+    let mut bytes = Vec::new();
+    let mut a = Cell::default();
+    a.set_symbol("a");
+    let mut b = Cell::default();
+    b.set_symbol("b");
+    let mut c = Cell::default();
+    c.set_symbol("c");
+    let mut links = crate::hyperlinks::ScreenHyperlinks::default();
+    links.insert_span(
+        ratatui::layout::Rect::new(0, 0, 10, 4),
+        &hc_vt::ViewportHyperlink {
+            row: 0,
+            start_col: 1,
+            end_col: 3,
+            uri: "https://same.example".into(),
+        },
+    );
+    links.insert_span(
+        ratatui::layout::Rect::new(0, 0, 10, 4),
+        &hc_vt::ViewportHyperlink {
+            row: 2,
+            start_col: 1,
+            end_col: 2,
+            uri: "https://same.example".into(),
+        },
+    );
+    {
+        let mut backend = AnsiBackend::new(&mut bytes);
+        backend.set_frame_hyperlinks(links, Vec::new());
+        // Contiguous (1,0)+(2,0) stay inside one OSC 8 open; jumping to (1,2)
+        // must close OSC 8 before CUP and open a fresh one for row 2.
+        backend
+            .draw([(1u16, 0u16, &a), (2, 0, &b), (1, 2, &c)].into_iter())
+            .unwrap();
+        backend.set_frame_cursor(cursor(0, 3, false));
+        Backend::flush(&mut backend).unwrap();
+    }
+    let s = String::from_utf8_lossy(&bytes);
+    assert_eq!(
+        s.matches("\x1b]8;;https://same.example\x1b\\").count(),
+        2,
+        "expected one OSC 8 open per contiguous run, got: {s:?}"
+    );
+    let cup = s.find("\x1b[3;2H").expect("jump to row 2");
+    assert!(
+        s[..cup].ends_with("\x1b]8;;\x1b\\"),
+        "expected OSC 8 close immediately before CUP: {s:?}"
+    );
+}

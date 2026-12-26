@@ -18,6 +18,8 @@ pub(super) struct Repaint {
     deadline: Instant,
     /// Keeps the VT's images through the repaint; `None` without images.
     images: Option<ReplayRewriter>,
+    /// Close any dangling OSC 8 hyperlink before feeding this repaint's bytes.
+    reset_hyperlink: bool,
 }
 
 /// How a repaint wait resolved after a DATA chunk.
@@ -46,6 +48,7 @@ impl Repaint {
             bytes: 0,
             deadline: now + PAINT_FALLBACK_DELAY,
             images: ReplayRewriter::for_vt(vt),
+            reset_hyperlink: true,
         })
     }
 
@@ -66,6 +69,7 @@ impl Repaint {
         vt.feed(&std::mem::take(&mut self.tail));
         self.bytes = 0;
         self.deadline = now + PAINT_FALLBACK_DELAY;
+        self.reset_hyperlink = true;
     }
 
     /// Releases without `?9001`: the held tail is live bytes, fed now.
@@ -76,12 +80,22 @@ impl Repaint {
     }
 
     fn flush_tail(&mut self, vt: &mut Vt) {
+        let tail = std::mem::take(&mut self.tail);
+        if !tail.is_empty() && std::mem::take(&mut self.reset_hyperlink) {
+            vt.end_hyperlink();
+        }
         self.end_replay(vt);
-        vt.feed(&std::mem::take(&mut self.tail));
+        vt.feed(&tail);
     }
 
     /// Replay bytes before the marker, rewritten to spare the VT's images.
     fn replay(&mut self, vt: &mut Vt, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
+        if std::mem::take(&mut self.reset_hyperlink) {
+            vt.end_hyperlink();
+        }
         match &mut self.images {
             Some(images) => vt.feed(&images.push(bytes)),
             None => vt.feed(bytes),
@@ -272,5 +286,39 @@ mod error_tests {
                 .collect::<String>();
             assert!(text.contains("tail"));
         }
+    }
+
+    #[test]
+    fn repaint_and_interrupt_close_dangling_hyperlinks_before_replaying() {
+        let now = Instant::now();
+        let mut vt = Vt::new(40, 4, 0);
+        vt.feed(b"\x1b]8;;https://leaked.example\x1b\\old");
+        let mut paint = Repaint::new(&mut vt, now).unwrap();
+        // Even a repaint omitting DECSTR must close the prior link.
+        assert_eq!(
+            paint
+                .feed(&mut vt, b"\x1b[H\x1b[2Jfresh screen\x1b[?9001l", now)
+                .unwrap(),
+            Release::Marker
+        );
+        assert!(vt.viewport_hyperlinks(40, 4).unwrap().is_empty());
+
+        // An interrupted repaint that opened a link must not leak it into the
+        // replacement repaint that follows.
+        let mut paint = Repaint::new(&mut vt, now).unwrap();
+        assert_eq!(
+            paint
+                .feed(&mut vt, b"\x1b]8;;https://mid.example\x1b\\partial", now)
+                .unwrap(),
+            Release::Waiting
+        );
+        paint.interrupt(&mut vt, now);
+        assert_eq!(
+            paint
+                .feed(&mut vt, b"\x1b[H\x1b[2Jsecond screen\x1b[?9001l", now)
+                .unwrap(),
+            Release::Marker
+        );
+        assert!(vt.viewport_hyperlinks(40, 4).unwrap().is_empty());
     }
 }

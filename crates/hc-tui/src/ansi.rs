@@ -369,6 +369,13 @@ fn write_cell<'a>(
     cell: &Cell,
 ) {
     if *next != Some((x, y)) {
+        // Close any active OSC 8 link before jumping the cursor so host
+        // terminals (such as Kitty) never merge disjoint cells/rows across
+        // skipped unchanged cells into one shared implicit hyperlink ID.
+        if active_link.is_some() {
+            frame.extend_from_slice(b"\x1b]8;;\x1b\\");
+            *active_link = None;
+        }
         let _ = write!(frame, "\x1b[{};{}H", y + 1, x + 1);
     }
     if *active_link != link {
