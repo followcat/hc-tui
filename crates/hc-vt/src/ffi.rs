@@ -7,8 +7,13 @@
 
 mod kitty;
 mod mouse;
+mod snapshot;
 pub use kitty::*;
 pub use mouse::*;
+pub use snapshot::{
+    SnapshotDecoder, ghostty_snapshot_decoder_free, ghostty_snapshot_decoder_new_buf,
+    ghostty_snapshot_decoder_ready, ghostty_snapshot_encode_alloc,
+};
 
 use std::ffi::c_void;
 

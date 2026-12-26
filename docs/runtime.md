@@ -58,7 +58,10 @@ always asks for none.
 
 A tab switch reuses the screen the client already has. Leaving a tab hands
 the focused pane's VT to the observer that inherits the terminal, and that
-observer's attach asks the core for the screen only. Switching back keeps
+observer's attach asks the core for the screen only. A press that still waits
+for its release keeps the old wire open, and that wire then gets a twin of the
+VT with the same modes. The twin starts without scrollback and without
+pictures, which is enough to encode the release. Switching back keeps
 the observer's wire feeding the VT until the new active wire's first paint
 arrives, then adopts the VT and applies that paint to it: the cached
 scrollback survives, the paint never scrolls the old screen into it, and

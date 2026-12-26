@@ -6,6 +6,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Fixed
+
+- Pictures no longer disappear when you leave a pane after typing in it. When a press was still waiting for its release, the whole screen stayed with the old connection and the pane was rebuilt from the core, which keeps no pictures. Text committed by an input method never gets a release, so typing Chinese, Japanese or Korean once was enough. A picture still being sent at the moment you leave such a pane is lost as before.
+
 ## 0.1.59 — 2026-12-26
 
 ### Added

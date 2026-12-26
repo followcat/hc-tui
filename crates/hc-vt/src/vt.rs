@@ -80,7 +80,11 @@ impl Vt {
         let rc =
             unsafe { ffi::ghostty_terminal_new(ptr::null(), &mut raw, cols.max(1), rows.max(1)) };
         assert_eq!(rc, ffi::SUCCESS, "ghostty_terminal_new failed ({rc})");
+        Self::wrap(raw, scrollback)
+    }
 
+    /// Takes ownership of `raw` and installs this crate's hooks and options.
+    pub(crate) fn wrap(raw: ffi::Terminal, scrollback: usize) -> Vt {
         let mut render = ptr::null_mut();
         let mut row_iter = ptr::null_mut();
         let mut cells = ptr::null_mut();

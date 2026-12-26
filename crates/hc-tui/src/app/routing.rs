@@ -68,6 +68,9 @@ impl App {
                 // input/releases before its close instead of aborting the writer.
                 self.pane.unpark(route);
             }
+            if let Some(route) = parked {
+                self.pane.reclaim_parked_screen(route);
+            }
             if outgoing_leased && parked.is_none() {
                 // No live wire left to park (attach died/opening): presses
                 // bound to it are undeliverable — drop those leases.

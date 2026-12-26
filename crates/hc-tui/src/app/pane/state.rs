@@ -275,6 +275,9 @@ pub(super) struct Parked {
     /// The live VT for this wire — fed parked DATA so releases encode
     /// under the program's current modes.
     pub(super) vt: Vt,
+    /// `vt` is still the terminal's screen, not the twin
+    /// `reclaim_parked_screen` left in its place.
+    pub(super) owns_screen: bool,
     /// Input accepted but held behind a Full writer — close drains it
     /// in order before the wire drops; bounded like a live queue.
     pub(super) pending_input: VecDeque<Out>,

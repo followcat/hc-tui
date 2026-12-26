@@ -225,6 +225,7 @@ impl Pane {
                 attach: live.attach,
                 out: live.out,
                 vt,
+                owns_screen: true,
                 pending_input,
                 pending_reply: live.pending_reply,
                 writer_progress: live.writer_progress,
