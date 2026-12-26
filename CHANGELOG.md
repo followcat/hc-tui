@@ -6,9 +6,16 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+## 0.1.59 — 2026-12-26
+
 ### Added
 
-- hc-tui only: opt-in `[ui] show_terminal_id = true` (default `false`, live-reloaded) displays each pane's machine-local `hc` terminal ID (`t1`, `t3p`, stripping any `<machine>/` prefix) purely in client chrome without writing `herdr.title`: single-pane tabs append `·(<id>)` in the desktop tab bar (keeping `rename tab` clean), and multi-pane tabs show `<id>` or `<title>·(<id>)` at the top-left of every visible top pane border wider than 4 cells (including zoomed, mobile, and hidden-tab-bar layouts), with suffix-preserving truncation, overflow-ellipsis reservation, and mouse badge clearance.
+- hc-tui only: opt-in `[ui] show_terminal_id = true` (default `false`, live-reloaded) displays each pane's machine-local `hc` terminal ID (`t1`, `t3p`, stripping any `<machine>/` prefix) purely in client chrome without writing `herdr.title`: single-pane tabs append `·(<id>)` in the desktop tab bar (keeping `rename tab` clean), and multi-pane tabs show `<id>` or `<title>·(<id>)` at the top-left of every visible top pane border wider than 4 cells (including zoomed, mobile, and hidden-tab-bar layouts), with suffix-preserving truncation, overflow-ellipsis reservation, and mouse badge clearance (#185).
+
+### Fixed
+
+- Active OSC 8 hyperlinks left open before a soft reset (`DECSTR`, `CSI ! p`), warm tab-switch replay, observer resize repaint, or image-preserving alternate-screen re-entry are now closed immediately so replayed screens and subsequent live output can no longer be stamped with a stale hyperlink across every painted cell.
+- Host ANSI rendering now closes an active OSC 8 sequence before non-contiguous cursor jumps (`CUP`), preventing host terminals such as Kitty from merging disjoint cells and rows sharing the same URI into one hover-highlight group.
 
 ## 0.1.58 — 2026-12-25
 

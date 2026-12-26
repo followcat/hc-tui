@@ -54,7 +54,7 @@ nix profile add github:followcat/hc-tui     # install it
 ```
 
 Linux only, x86_64 and aarch64: the flake has no macOS package yet, so use another way to install there. It builds
-hc-tui from source, which takes a few minutes. Append a tag, such as `github:followcat/hc-tui/v0.1.58`, to stay on one
+hc-tui from source, which takes a few minutes. Append a tag, such as `github:followcat/hc-tui/v0.1.59`, to stay on one
 release. It does not install the `hc` core; nixpkgs has it as `herdr-core`.
 
 ## Manual install
