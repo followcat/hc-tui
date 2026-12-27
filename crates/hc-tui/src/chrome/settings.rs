@@ -13,7 +13,6 @@ pub(crate) enum SettingsSection {
     Sound,
     Toast,
     Integrations,
-    Agents,
 }
 
 impl SettingsSection {
@@ -23,7 +22,6 @@ impl SettingsSection {
         Self::Sound,
         Self::Toast,
         Self::Integrations,
-        Self::Agents,
     ];
 
     pub(crate) fn label(self) -> &'static str {
@@ -33,7 +31,6 @@ impl SettingsSection {
             Self::Sound => "sound",
             Self::Toast => "toasts",
             Self::Integrations => "integrations",
-            Self::Agents => "agents",
         }
     }
 }

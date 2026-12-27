@@ -891,7 +891,7 @@ Everything else on the compared surfaces still diffs normally.
   differ by exactly that section body (measured 209 cells at 80/65 columns,
   211 at 64/40, 1421 at 120/200 — the row count scales with the overlay
   height); every other Settings checkpoint, including the menu-opened path
-  at mobile widths, was cell-identical before the `agents` tab label.
+  at mobile widths, is cell-identical.
 - **Navigator footer identity fields.** The "Go to" overlay's selected-row
   footer renders the reference's `detail`/`meta` strings verbatim:
   `workspace / tab / pane_id` and the pane's `cwd`. Two fields carry
@@ -1009,11 +1009,6 @@ Everything else on the compared surfaces still diffs normally.
   - The popup says `blocked` where the app's peek says `needs you`, and
     shows the mapped status: a raw `done` reads `idle` here, where the
     app's peek shows `finished`, and a raw `error` reads `error` in both.
-- **Agents with no parent in a popup.** Not in either reference: `[ui]
-  open_no_parent_workers_as_popup`, off by default, opens them as workers
-  with no tab open ([sidebar](sidebar.md)). Settings has an `agents` section
-  for it, after the reference's five, so the overlay's tab row differs by that
-  one label and `tab` from Integrations reaches it before Theme.
 - **Persistent float default for a shell popup.** Deliberate: an hc-tui
   `[[keys.command]]` with `type = "popup"` whose command is a bare
   interactive shell is the tab's persistent float unless the entry says

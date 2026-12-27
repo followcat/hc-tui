@@ -234,18 +234,6 @@ pub(crate) fn render_settings_overlay(
         SettingsSection::Integrations => {
             render_integrations(buffer, content, settings, palette);
         }
-        SettingsSection::Agents => {
-            render_choice_section(
-                buffer,
-                content,
-                "agents with no parent",
-                "choose where an agent started with --no-parent opens",
-                &["tab", "popup"],
-                settings.selected,
-                palette,
-                &mut choice_hits,
-            );
-        }
     }
 
     let installable = settings.integrations.iter().any(integration_needs_install);
