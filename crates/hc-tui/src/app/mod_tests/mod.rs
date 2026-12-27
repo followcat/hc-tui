@@ -35,6 +35,7 @@ mod hyperlinks;
 mod image_paste;
 mod image_paste_off_loop;
 mod image_paste_upload;
+mod input_method_text;
 mod install_card;
 mod keep_folder;
 mod keyboard_lock;
