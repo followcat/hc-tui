@@ -32,7 +32,7 @@ fn other_space_app(parent: hc_proto::terminal::Terminal) -> App {
 }
 
 #[rustfmt::skip]
-async fn keep_through_popup(app: &mut App, doc: Value) -> (Vec<(String, Value)>, Value) {
+pub(super) async fn keep_through_popup(app: &mut App, doc: Value) -> (Vec<(String, Value)>, Value) {
     let rx = operations(app);
     core_id(app, "core-fake-1");
     let server = serve(rx, inventory_of(app), doc);
@@ -56,7 +56,7 @@ fn adoption_of(app: &App, space: &str, tab: &str) -> Value {
 }
 
 #[rustfmt::skip]
-fn label<'a>(calls: &'a [(String, Value)], terminal: &str) -> &'a Value {
+pub(super) fn label<'a>(calls: &'a [(String, Value)], terminal: &str) -> &'a Value {
     &calls.iter().rev().find(|(m, p)| m == "terminal.label" && p["terminal"] == terminal)
         .unwrap_or_else(|| panic!("no label for {terminal}")).1["labels"]
 }

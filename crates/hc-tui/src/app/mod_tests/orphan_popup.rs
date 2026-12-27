@@ -1,5 +1,6 @@
 use super::m4s2::{notification_count, visible_title};
 use super::worker_fixture::{click_agent, draw, edit_inventory, opened, row_app, spaced};
+use super::worker_keep::{keep_through_popup, label};
 use super::*;
 use crate::chrome::status::AgentStatus;
 use crate::test_support::TestDir;
@@ -103,4 +104,29 @@ async fn reloading_the_config_moves_the_running_agent_between_tab_and_popup() {
 
     reload(&mut app, false);
     assert!(is_pane(&app, "t5"));
+}
+
+#[tokio::test]
+async fn keep_turns_the_agent_into_a_tab_of_its_rows_space() {
+    let mut app = app(true);
+    let row = app.agent_record_of("t5").unwrap();
+    assert!(row.worker_popup);
+    let (space, followed_tab) = (row.workspace_id.clone(), row.tab_id.clone());
+
+    let (calls, _) = keep_through_popup(&mut app, serde_json::Value::Null).await;
+    let labels = label(&calls, "t5").as_object().unwrap().clone();
+    assert_eq!(labels["herdr.space"], "S");
+    edit_inventory(&mut app, |terms| {
+        let term = terms.iter_mut().find(|t| t.address == "t5").unwrap();
+        for (key, value) in &labels {
+            term.labels
+                .insert(key.clone(), value.as_str().unwrap().into());
+        }
+    });
+
+    let panes = &app.projection.snapshot.panes;
+    let pane = panes.iter().find(|pane| pane.pane_id == "t5").unwrap();
+    assert_eq!(pane.workspace_id, space);
+    assert_ne!(pane.tab_id, followed_tab);
+    assert!(!app.agent_record_of("t5").unwrap().worker_popup);
 }
