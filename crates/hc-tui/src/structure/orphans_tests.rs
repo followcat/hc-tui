@@ -31,6 +31,7 @@ fn only_a_live_unplaced_parentless_agent_program_counts() {
     }));
     assert!(!with(|t| t.status = None), "no reporter");
     assert!(!with(|t| t.state = "finished".into()));
+    assert!(!with(|t| t.argv.clear()), "argv unknown");
     assert!(!with(|t| t.argv = vec!["/bin/zsh".into(), "-l".into()]));
     assert!(!with(|t| t.argv = vec!["-bash".into()]));
     assert!(with(

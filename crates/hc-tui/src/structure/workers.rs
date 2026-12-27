@@ -59,6 +59,7 @@ pub(crate) fn is_orphan_agent(terminal: &Terminal) -> bool {
     terminal.parent.is_none()
         && !terminal.labels.contains_key("herdr.space")
         && terminal.is_live_reporter()
+        && !terminal.argv.is_empty()
         && !is_interactive_shell(&terminal.argv)
 }
 
