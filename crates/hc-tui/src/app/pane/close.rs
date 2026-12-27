@@ -27,6 +27,7 @@ impl Pane {
             attach,
             out,
             vt,
+            owns_screen,
             mut pending_input,
             pending_reply,
             writer_progress: _,
@@ -45,9 +46,10 @@ impl Pane {
         // feeding: the VT is the terminal's last live screen. Hand it
         // back so the observer inheriting this terminal continues it
         // (`take_retained`) instead of replaying history. A pane that
-        // already serves another terminal keeps its own screen.
+        // already serves another terminal keeps its own screen, and a wire
+        // whose screen was reclaimed has only a twin without pictures.
         let inherits = self.target().is_none_or(|target| target == terminal);
-        if inherits && self.vt.is_none() {
+        if inherits && owns_screen && self.vt.is_none() {
             self.vt = Some(vt);
             self.vt_current = true;
         }

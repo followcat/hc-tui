@@ -289,3 +289,24 @@ async fn a_warm_attach_whose_screen_never_arrives_reopens_cold() {
     paint(&mut pane, &mut rx, &mut core2, b"cold screen").await;
     assert!(vt_text(&mut pane).contains("cold screen"));
 }
+
+#[tokio::test]
+async fn the_twin_left_on_a_parked_wire_owes_no_size_report() {
+    let (mut pane, mut rx, mut accept) = rig();
+    pane.set_kitty_graphics(true);
+    pane.set_host_facts(HostFacts {
+        cell_px: Some((9, 18)),
+        ..Default::default()
+    });
+    pane.want(Some(spec(Role::Active)));
+    let mut core = serve(&mut accept, true).await;
+    step_until_live(&mut pane, &mut rx).await;
+    paint(&mut pane, &mut rx, &mut core, b"\x1b[?2048hscreen").await;
+
+    let route = pane.park_outgoing().unwrap();
+    pane.reclaim_parked_screen(route);
+    let parked = &mut pane.parked[0];
+    assert!(!parked.owns_screen, "a twin took the screen's place");
+    assert!(parked.vt.mode(2048).unwrap());
+    assert_eq!(parked.vt.take_replies().unwrap(), b"");
+}

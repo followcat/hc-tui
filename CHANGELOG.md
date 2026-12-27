@@ -10,6 +10,11 @@ All notable changes to hc-tui are documented here. The format follows
 
 - hc-tui only: `zoom = false` on a `[[keys.command]]` entry with `type = "pane"` opens the command as a normal right-hand split instead of zooming it over the tab (default `true`). Several command panes can be open at once, and each closes when its own command exits (#186).
 
+### Fixed
+
+- Pictures no longer disappear when you leave a pane after typing in it. When a press was still waiting for its release, the whole screen stayed with the old connection and the pane was rebuilt from the core, which keeps no pictures. Text committed by an input method never gets a release, so typing Chinese, Japanese or Korean once was enough. A picture still being sent at the moment you leave such a pane is lost as before.
+- Text from an input method, such as Chinese, Japanese or Korean, no longer counts as a key held down. Each time you left a pane after typing some, its old connection stayed open and answered the program's queries a second time.
+
 ## 0.1.59 — 2026-12-26
 
 ### Added

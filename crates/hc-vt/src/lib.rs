@@ -50,4 +50,5 @@ pub use vt::{Error, Vt};
 
 mod appearance;
 mod title;
+mod twin;
 pub use appearance::Appearance;
