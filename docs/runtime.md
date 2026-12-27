@@ -119,6 +119,9 @@ facts are checked before replay. An ambiguous disconnected batch is rejected
 as a whole with a notice. Already encoded bytes are tied to their original
 attach generation. Held-key releases remain bound to the original
 wire across workspace switches; they never move to a replacement terminal.
+Text committed by an input method has no key behind it and does not count as
+held. The host marks it with key code 0, or it is a double-width character that
+arrives as plain bytes.
 Live viewer controls and human input retain FIFO order under backpressure.
 A separate source-style ledger releases forwarded presses on graceful detach,
 even when later UI bindings consumed the same key. Detach drains accepted

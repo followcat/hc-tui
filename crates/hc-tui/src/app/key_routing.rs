@@ -62,7 +62,10 @@ impl App {
             key.dispatch_id = self.next_dispatch_id;
             self.next_dispatch_id += 1;
         }
-        if self.host_reports_key_releases && key.text_commit.is_some() {
+        if self.host_reports_key_releases
+            && key.text_commit.is_some()
+            && !key.is_input_method_text()
+        {
             key.physical_identity_hint = true;
         }
         let lease_key = InputLeaseKey::new(0, &key);
