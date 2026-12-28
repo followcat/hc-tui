@@ -71,6 +71,27 @@ Settings changed with `Ctrl+B s` (theme, status indicators, sound, toast deliver
 Nothing else in that file changes. [Runtime](runtime.md) covers the prefix, lock and navigation in more detail,
 and `goto` under `[keys]` configures the jump shortcut shown by the [compact sidebar](sidebar.md#compact-sidebar) search bar.
 
+## Turning a split
+
+`toggle_split_direction` turns the split that holds the focused pane from side by side to stacked, or
+back, without restarting anything (hc-tui only). It is unbound by default:
+
+```toml
+[keys]
+toggle_split_direction = "prefix+f"
+```
+
+```
+┌─────┬─────┐             ┌───────────┐
+│  1  │ [2] │  Ctrl+B f   │     1     │
+│     │     │ ◀─────────▶ ├───────────┤
+└─────┴─────┘             │    [2]    │
+                          └───────────┘
+```
+
+Only that split turns: its other side can be a group of panes, and the rest of the tab stays as it is.
+The panes keep their order and the split keeps its ratio. Use `Ctrl+B H/J/K/L` to swap two panes.
+
 ## Scrolling a pane
 
 `PageUp` and `PageDown` page the focused pane's scrollback by one pane height when the program does

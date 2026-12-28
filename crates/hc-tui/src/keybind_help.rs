@@ -256,6 +256,10 @@ pub(crate) fn keybind_help_groups(
                 binding_label(&keybinds.toggle_mouse_tracking),
                 "toggle pane mouse tracking",
             ),
+            entry(
+                binding_label(&keybinds.toggle_split_direction),
+                "toggle split direction",
+            ),
         ],
     ));
     groups

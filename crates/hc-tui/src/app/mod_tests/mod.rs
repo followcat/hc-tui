@@ -106,6 +106,7 @@ mod sync_output;
 mod tab_status_indicators;
 mod terminal_id;
 mod terminal_id_borders;
+mod toggle_split;
 mod update_card;
 mod update_source;
 mod version_badge;

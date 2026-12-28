@@ -301,6 +301,7 @@ pub struct Keybinds {
     pub swap_pane_down: ActionKeybinds,
     pub swap_pane_up: ActionKeybinds,
     pub swap_pane_right: ActionKeybinds,
+    pub toggle_split_direction: ActionKeybinds,
     pub cycle_pane_next: ActionKeybinds,
     pub cycle_pane_previous: ActionKeybinds,
     pub last_pane: ActionKeybinds,

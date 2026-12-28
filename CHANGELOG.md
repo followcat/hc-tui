@@ -6,6 +6,10 @@ All notable changes to hc-tui are documented here. The format follows
 
 ## Unreleased
 
+### Added
+
+- hc-tui only: `keys.toggle_split_direction` (unbound by default) turns the split that holds the focused pane between side by side and stacked, keeping the pane order and the split ratio.
+
 ## 0.1.65 — 2026-12-29
 
 ### Fixed

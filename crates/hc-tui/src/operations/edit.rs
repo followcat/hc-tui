@@ -48,6 +48,7 @@ pub enum Change {
         first: String,
         second: String,
     },
+    ToggleSplit(String),
     Resize {
         terminal: String,
         direction: NavDirection,
@@ -93,12 +94,13 @@ impl Edit {
                 geometry_changed: true,
                 ..Default::default()
             },
-            Change::Swap { .. } | Change::Resize { .. } | Change::Ratio { .. } => {
-                LocalLayoutEffect {
-                    geometry_changed: true,
-                    ..Default::default()
-                }
-            }
+            Change::Swap { .. }
+            | Change::ToggleSplit(_)
+            | Change::Resize { .. }
+            | Change::Ratio { .. } => LocalLayoutEffect {
+                geometry_changed: true,
+                ..Default::default()
+            },
             Change::Name(_) | Change::MoveTab { .. } => LocalLayoutEffect::default(),
         }
     }
@@ -230,6 +232,10 @@ impl Edit {
                 let first = find(first).ok_or("Pane no longer exists")?;
                 let second = find(second).ok_or("Pane no longer exists")?;
                 layout.swap_panes(first, second);
+            }
+            Change::ToggleSplit(terminal) => {
+                let id = find(terminal).ok_or("Pane no longer exists")?;
+                layout.toggle_split_of(id);
             }
             Change::Resize {
                 terminal,

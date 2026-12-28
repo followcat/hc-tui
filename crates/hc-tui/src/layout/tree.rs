@@ -115,6 +115,27 @@ fn swap_pane_ids(node: &mut Node, first: PaneId, second: PaneId) {
     }
 }
 
+fn toggle_split_of(node: &mut Node, target: PaneId) -> bool {
+    let Node::Split {
+        direction,
+        first,
+        second,
+        ..
+    } = node
+    else {
+        return false;
+    };
+    let is_target = |node: &Node| matches!(node, Node::Pane(id) if *id == target);
+    if !is_target(first) && !is_target(second) {
+        return toggle_split_of(first, target) || toggle_split_of(second, target);
+    }
+    *direction = match direction {
+        Direction::Horizontal => Direction::Vertical,
+        Direction::Vertical => Direction::Horizontal,
+    };
+    true
+}
+
 fn find_pane_mut(node: &mut Node, target: PaneId) -> Option<&mut Node> {
     match node {
         Node::Pane(id) if *id == target => Some(node),

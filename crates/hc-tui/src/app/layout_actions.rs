@@ -182,6 +182,13 @@ impl App {
                     self.edit_layout(Change::Swap { first, second });
                 }
             }
+            A::ToggleSplitDirection => {
+                if let Some(terminal) = focus
+                    && root.is_some_and(|root| root.terminals().len() > 1)
+                {
+                    self.edit_layout(Change::ToggleSplit(terminal));
+                }
+            }
             A::ResizePaneLeft | A::ResizePaneDown | A::ResizePaneUp | A::ResizePaneRight => {
                 if let (Some(terminal), Some(direction)) = (focus, direction) {
                     self.edit_layout(Change::Resize {

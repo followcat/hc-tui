@@ -59,6 +59,7 @@ pub enum KeybindAction {
     SwapPaneDown,
     SwapPaneUp,
     SwapPaneRight,
+    ToggleSplitDirection,
     SplitVertical,
     SplitHorizontal,
     ClosePane,
@@ -144,6 +145,10 @@ pub fn resolve_non_indexed_action(
         (&keybinds.swap_pane_down, KeybindAction::SwapPaneDown),
         (&keybinds.swap_pane_up, KeybindAction::SwapPaneUp),
         (&keybinds.swap_pane_right, KeybindAction::SwapPaneRight),
+        (
+            &keybinds.toggle_split_direction,
+            KeybindAction::ToggleSplitDirection,
+        ),
         (&keybinds.last_pane, KeybindAction::LastPane),
         (&keybinds.cycle_pane_next, KeybindAction::CyclePaneNext),
         (

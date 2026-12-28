@@ -272,6 +272,34 @@ fn swap_panes_is_noop_for_same_or_missing_pane() {
 }
 
 #[test]
+fn toggle_split_of_turns_only_the_split_that_holds_the_pane() {
+    let (p1, p2, p3) = (pane(1), pane(2), pane(3));
+    let split = |direction, ratio, first, second| Node::Split {
+        direction,
+        ratio,
+        first: Box::new(first),
+        second: Box::new(second),
+    };
+    let (h, v) = (Direction::Horizontal, Direction::Vertical);
+    let right = split(h, 0.75, Node::Pane(p2), Node::Pane(p3));
+    let mut layout = TileLayout::from_saved(split(h, 0.4, Node::Pane(p1), right), p3);
+
+    for (target, expected) in [
+        (p3, [(h, 0.4), (v, 0.75)]),
+        (p2, [(h, 0.4), (h, 0.75)]),
+        (p1, [(v, 0.4), (h, 0.75)]),
+    ] {
+        assert!(layout.toggle_split_of(target));
+        assert_eq!(split_snapshot(&layout), expected);
+        assert_eq!(layout.pane_ids(), [p1, p2, p3]);
+    }
+
+    let before = split_snapshot(&layout);
+    assert!(!layout.toggle_split_of(pane(99)));
+    assert_eq!(split_snapshot(&layout), before);
+}
+
+#[test]
 fn insert_existing_pane_near_target_preserves_existing_ids_and_focuses_moved_pane() {
     let (mut layout, root) = TileLayout::new();
     let moved = pane(99);

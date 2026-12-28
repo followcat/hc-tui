@@ -44,6 +44,10 @@ mod tab_rows_key_tests;
 #[path = "show_terminal_id_key_tests.rs"]
 mod show_terminal_id_key_tests;
 
+#[cfg(test)]
+#[path = "toggle_split_key_tests.rs"]
+mod toggle_split_key_tests;
+
 /// Top-level sections the reference config model recognizes. Sections
 /// hc-tui does not consume still count as known — they are ignored
 /// silently like the reference ignores sections this client skips, never

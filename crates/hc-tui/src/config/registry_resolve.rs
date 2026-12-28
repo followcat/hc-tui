@@ -75,6 +75,7 @@ impl Config {
             swap_pane_down: ActionKeybinds::default(),
             swap_pane_up: ActionKeybinds::default(),
             swap_pane_right: ActionKeybinds::default(),
+            toggle_split_direction: ActionKeybinds::default(),
             cycle_pane_next: ActionKeybinds::default(),
             cycle_pane_previous: ActionKeybinds::default(),
             last_pane: ActionKeybinds::default(),
@@ -238,6 +239,11 @@ impl Config {
             apply_action!(keybinds.swap_pane_down, swap_pane_down, source);
             apply_action!(keybinds.swap_pane_up, swap_pane_up, source);
             apply_action!(keybinds.swap_pane_right, swap_pane_right, source);
+            apply_action!(
+                keybinds.toggle_split_direction,
+                toggle_split_direction,
+                source
+            );
             apply_action!(keybinds.last_pane, last_pane, source);
             apply_action!(keybinds.cycle_pane_next, cycle_pane_next, source);
             apply_action!(keybinds.cycle_pane_previous, cycle_pane_previous, source);

@@ -198,6 +198,10 @@ impl TileLayout {
         true
     }
 
+    pub fn toggle_split_of(&mut self, id: PaneId) -> bool {
+        toggle_split_of(&mut self.root, id)
+    }
+
     /// Set the ratio of a split node at the given path.
     pub fn set_ratio_at(&mut self, path: &[bool], ratio: f32) -> bool {
         if !ratio.is_finite() { return false; }
