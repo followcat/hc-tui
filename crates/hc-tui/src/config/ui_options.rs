@@ -69,6 +69,8 @@ pub struct UiConfig {
     pub hide_tab_bar_when_single_tab: bool,
     /// Tab row placement. Default: top.
     pub tab_bar_position: TabBarPositionConfig,
+    /// hc-tui only: show agent status icons in tab titles. Default: false.
+    pub tab_status_indicators: bool,
     /// Ordered entries shown at the right edge of the tab row. Empty by default.
     pub tab_bar_right: Vec<TabBarRightEntryConfig>,
     /// Text inserted between visible right-side tab bar entries. Default: one space.
@@ -133,6 +135,7 @@ impl Default for UiConfig {
             show_terminal_id: false,
             hide_tab_bar_when_single_tab: false,
             tab_bar_position: TabBarPositionConfig::Top,
+            tab_status_indicators: false,
             tab_bar_right: Vec::new(),
             tab_bar_right_separator: " ".into(),
             window_title: super::window_title::default_window_title(),

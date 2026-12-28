@@ -137,6 +137,26 @@ fn single_pane_local_remote_multi_pane_and_disabled_parity() {
 }
 
 #[test]
+fn status_indicator_preserves_the_terminal_id_and_zoom_suffix_when_clipped() {
+    let mut agent = tab("tab1", "very-long-tab-name", true, true);
+    agent.agent_status = AgentStatus::Blocked;
+    let snap = snapshot(vec![agent], vec![pane("tab1", "t1")]);
+    let mut cfg = shell_config(true, false);
+    cfg.tab_status_indicators = true;
+    cfg.status_indicators = crate::config::StatusIndicatorStyle::Symbols;
+
+    let (_, _, full) = render_bar(40, &snap, &cfg, &mut 0, None);
+    assert!(full.contains("× very-long-tab-name·(t1) Z"), "{full:?}");
+
+    let (_, _, clipped) = render_bar(12, &snap, &cfg, &mut 0, None);
+    assert!(clipped.contains("× "), "{clipped:?}");
+    assert!(clipped.ends_with("·(t1) Z"), "{clipped:?}");
+
+    let (_, _, narrow) = render_bar(7, &snap, &cfg, &mut 0, None);
+    assert_eq!(narrow.trim(), "t1 Z");
+}
+
+#[test]
 fn partially_missing_inventory_uses_layout_root_to_keep_multi_pane_tab_clean() {
     let snap = snapshot(
         vec![tab("tab1", "work", false, true)],

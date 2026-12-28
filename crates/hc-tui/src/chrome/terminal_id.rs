@@ -134,40 +134,19 @@ pub(crate) fn tab_display_label(
     (format!("{}{trailing}", tab.label), None)
 }
 
-/// Format a single-pane tab's padded cell string inside `width` while
-/// reserving `left_reserved` / `right_reserved` edge cells for tab-bar
-/// overflow ellipses and preserving `·(<id>)` (plus `" Z"` when zoomed)
-/// under narrow-width clipping.
-pub(crate) fn format_single_pane_tab_cell(
+/// Fit a single-pane title to the space left after reserving tab chrome.
+pub(crate) fn fit_single_pane_tab_label<'a>(
     tab: &super::snapshot::ClientShellTab,
-    full_label: &str,
+    full_label: &'a str,
     short_id: &str,
     width: u16,
-    left_reserved: u16,
-    right_reserved: u16,
-) -> String {
-    let safe_width = width.saturating_sub(left_reserved.saturating_add(right_reserved));
+) -> std::borrow::Cow<'a, str> {
+    let width = usize::from(width);
+    if display_width(full_label) <= width {
+        return full_label.into();
+    }
     let trailing = if tab.zoomed { " Z" } else { "" };
-    let fitted = if display_width(full_label) <= usize::from(safe_width) {
-        full_label.to_owned()
-    } else {
-        format_with_terminal_id(
-            Some(&tab.label),
-            short_id,
-            trailing,
-            usize::from(safe_width),
-        )
-    };
-    let fitted_width = display_width(&fitted).min(usize::from(safe_width)) as u16;
-    let padding = safe_width.saturating_sub(fitted_width);
-    let left_pad = left_reserved.saturating_add(padding / 2);
-    let right_pad = right_reserved.saturating_add(padding.saturating_sub(padding / 2));
-    format!(
-        "{empty:left$}{fitted}{empty:right$}",
-        empty = "",
-        left = usize::from(left_pad),
-        right = usize::from(right_pad),
-    )
+    format_with_terminal_id(Some(&tab.label), short_id, trailing, width).into()
 }
 
 /// Structured pane top-border title shared by border drawing and right-aligned

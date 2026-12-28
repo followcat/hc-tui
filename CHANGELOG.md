@@ -8,6 +8,8 @@ All notable changes to hc-tui are documented here. The format follows
 
 ### Added
 
+- hc-tui only: opt in to agent status icons in desktop tab titles with `[ui] tab_status_indicators = true`.
+
 - hc-tui only: opt-in `[ui] open_no_parent_workers_as_popup = true` (default `false`, live-reloaded): an agent with no parent (`hc run --no-parent`) and no placement of its own gets no tab. Its row opens it in the popup that workers open in. An interactive shell keeps its tab, and an agent keeps its own when its machine has no other tab.
 
 ## 0.1.63 — 2026-12-28

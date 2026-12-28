@@ -239,6 +239,18 @@ These feed separate reference fields. The ported renderer decides title
 precedence; available titles must not be replaced by invented terminal-id
 labels.
 
+### Tab title status indicators
+
+Set `tab_status_indicators = true` under `[ui]` to prefix desktop tab
+titles with the same status icons used in the sidebar. The icon follows
+`ui.status_indicators` (`"dots"` or `"symbols"`). On the focused tab,
+symbols use the title color, while dots keep their status color on a
+neutral background. Each tab shows its
+highest-priority agent status, so a blocked agent takes precedence over
+other agents in that tab. Tabs without a known status have no icon. This
+hc-tui-only setting defaults to `false` to preserve Herdr's tab layout
+and does not change mobile layouts.
+
 ## Workspace branch without repository facts
 
 A core that advertises `repository_facts` (the fork) supplies each workspace's

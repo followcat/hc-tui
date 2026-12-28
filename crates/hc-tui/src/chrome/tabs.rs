@@ -1,16 +1,12 @@
 // Derived from herdr src/client/shell/tabs.rs (Apache-2.0).
 
-use ratatui::{
-    buffer::Buffer,
-    layout::Rect,
-    style::{Modifier, Style},
-};
+use ratatui::{buffer::Buffer, layout::Rect, style::Style};
 
-use super::render::{
-    MIN_TAB_WIDTH, NEW_TAB_WIDTH, ShellHitMap, TAB_SCROLL_BUTTON_WIDTH, display_width, put_text,
-};
+use super::render::{MIN_TAB_WIDTH, NEW_TAB_WIDTH, ShellHitMap, TAB_SCROLL_BUTTON_WIDTH, put_text};
 use super::snapshot::{ClientShellSnapshot, ClientShellTab};
-use super::status::panel_contrast_fg;
+
+mod title;
+use title::TabTitle;
 
 pub(super) const MIN_TAB_STRIP_WIDTH: u16 =
     MIN_TAB_WIDTH + NEW_TAB_WIDTH + TAB_SCROLL_BUTTON_WIDTH.saturating_mul(2);
@@ -35,15 +31,13 @@ pub(crate) fn render_tab_bar(
         .iter()
         .filter(|tab| Some(tab.workspace_id.as_str()) == snapshot.focused_workspace_id.as_deref())
         .collect::<Vec<_>>();
-    let labels = tabs
+    let titles = tabs
         .iter()
-        .map(|tab| {
-            super::terminal_id::tab_display_label(tab, snapshot, layouts, config.show_terminal_id)
-        })
+        .map(|tab| TabTitle::new(tab, snapshot, layouts, config))
         .collect::<Vec<_>>();
-    let desired_widths = labels
+    let desired_widths = titles
         .iter()
-        .map(|(label, _)| display_width(label).saturating_add(4).max(MIN_TAB_WIDTH))
+        .map(TabTitle::desired_width)
         .collect::<Vec<_>>();
     let right_layout = super::tabs_right::tab_bar_right_layout(snapshot, area, mouse_badge);
     let content = Rect {
@@ -119,7 +113,6 @@ pub(crate) fn render_tab_bar(
     let mut first_visible = None;
     let mut last_visible = None;
     for (index, tab) in tabs.iter().enumerate().skip(*tab_scroll) {
-        let (name, single_id) = &labels[index];
         let desired = desired_widths[index];
         let remaining = tab_right.saturating_sub(x);
         let width = desired.min(remaining);
@@ -127,57 +120,17 @@ pub(crate) fn render_tab_bar(
             break;
         }
         let rect = Rect::new(x, area.y, width, 1);
-        let style = if tab.focused {
-            let base = Style::default()
-                .fg(panel_contrast_fg(palette))
-                .bg(palette.accent);
-            if tab.custom_label {
-                base.add_modifier(Modifier::BOLD)
-            } else {
-                base
-            }
-        } else if tab.custom_label {
-            Style::default().fg(palette.overlay1).bg(palette.surface0)
-        } else {
-            Style::default().fg(palette.overlay0).bg(palette.surface0)
-        };
-        let text = if let Some(short_id) = single_id.as_deref() {
-            let left_reserved = u16::from(
-                *tab_scroll > 0
-                    && left_ellipsis_x < content.right()
-                    && left_ellipsis_x >= rect.x
-                    && left_ellipsis_x < rect.right(),
-            );
-            let is_last_visible = width < desired
-                || index + 1 == tabs.len()
-                || x.saturating_add(width + 1) >= tab_right;
-            let right_reserved = u16::from(
-                is_last_visible
-                    && index + 1 < tabs.len()
-                    && right_ellipsis_x >= content.x
-                    && right_ellipsis_x < content.right()
-                    && right_ellipsis_x >= rect.x
-                    && right_ellipsis_x < rect.right(),
-            );
-            super::terminal_id::format_single_pane_tab_cell(
-                tab,
-                name,
-                short_id,
-                width,
-                left_reserved,
-                right_reserved,
-            )
-        } else {
-            let padding = width.saturating_sub(display_width(name));
-            let left = padding / 2;
-            format!(
-                "{empty:left$}{name}{empty:right_padding$}",
-                empty = "",
-                left = left as usize,
-                right_padding = padding.saturating_sub(left) as usize,
-            )
-        };
-        put_text(buffer, rect.x, rect.y, rect.width, &text, style);
+        let left_reserved = u16::from(
+            *tab_scroll > 0 && left_ellipsis_x >= rect.x && left_ellipsis_x < rect.right(),
+        );
+        let is_last_visible = width < desired || x.saturating_add(width + 1) >= tab_right;
+        let right_reserved = u16::from(
+            is_last_visible
+                && index + 1 < tabs.len()
+                && right_ellipsis_x >= rect.x
+                && right_ellipsis_x < rect.right(),
+        );
+        titles[index].render(buffer, rect, tab, config, (left_reserved, right_reserved));
         hits.tabs.push((rect, tab.tab_id.clone()));
         first_visible.get_or_insert(index);
         last_visible = Some(index);
