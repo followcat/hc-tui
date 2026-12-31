@@ -206,6 +206,7 @@ pub(super) async fn run_action(
                 .map_err(|e| e.to_string())?;
             Ok(Outcome::Done)
         }
+        Action::ReadClaudeReply(wanted) => super::claude_reply::read(client, &wanted).await,
         Action::WorktreePrepare {
             kind,
             workspace_id,

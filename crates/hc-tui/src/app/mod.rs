@@ -13,6 +13,7 @@ mod agent_presentation;
 mod branch_probe;
 mod branch_probe_wire;
 mod branch_probe_worker;
+mod claude_copy;
 mod closing;
 mod context_menu;
 mod context_menu_workspace;

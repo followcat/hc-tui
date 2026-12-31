@@ -658,6 +658,9 @@ Everything else on the compared surfaces still diffs normally.
   `hc machine login` for the one picked when it is not online (`--via`
   machines are only connected); the reference has no such surface. See
   [keys](keys.md#machines).
+- **Copying from Claude Code (hc-tui only).** The pane menu of a Claude Code
+  pane adds `Copy code block` and `Copy Claude reply`; the reference has no
+  such items. See [keys](keys.md#copying-from-claude-code).
 - **Machine context menu and dialogs.** The reference TUI has no machine
   management surface: a right-click on a machine row falls through its
   dispatch and shows nothing. hc-tui opens a machine menu — the Local row

@@ -1,6 +1,7 @@
 //! Bounded, owned RPC work. Only CAS conflicts rebase and retry; ambiguous
 //! writes and terminal creation are never automatically replayed.
 mod adoption;
+mod claude_reply;
 mod default_workspace;
 mod edit;
 mod herdr_app;
@@ -13,6 +14,7 @@ mod worktree;
 mod worktree_submodules;
 
 use crate::structure::Document;
+pub use claude_reply::ClaudeReply;
 pub use edit::{Change, Edit, LocalLayoutEffect, tab_key};
 use hc_proto::{terminal::RunParams, watch::OpenRpc};
 pub use space_order::SpaceMove;
@@ -157,6 +159,9 @@ pub enum Action {
         line: String,
         machine: Option<String>,
     },
+    /// Claude Code's own text under the pointer, read from its transcript
+    /// through one read-only `machine.exec` (hc-tui only).
+    ReadClaudeReply(Box<ClaudeReply>),
     /// `terminal.run` for the floating popup — the terminal is labeled
     /// `hc-tui.popup` so the projection keeps it out of the sidebar.
     RunPopup {
@@ -336,6 +341,8 @@ pub enum Outcome {
     Written(Box<Written>),
     Ran(String, u64),
     Done,
+    /// The exact text to copy; `None` when the clicked line matched none.
+    ClaudeReply(Option<String>),
     /// A `terminal.put` landed: the terminal it wrote beside, its verified
     /// incarnation (`created_ms`), plus the path the core returned.
     Put {

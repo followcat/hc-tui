@@ -27,6 +27,8 @@ pub(crate) enum ContextMenuAction {
     NewTab,
     ActivateLink,
     CopyLink,
+    CopyCodeBlock,
+    CopyClaudeReply,
     RenamePane,
     ClearPaneName,
     SwapWithFocusedPane,
@@ -92,6 +94,8 @@ pub(crate) enum ContextMenuTarget {
         right_click_passthrough: bool,
         select_reporting_panes: bool,
         link: Option<PaneContextLink>,
+        /// A Claude Code pane's process id and the screen under the pointer.
+        claude: Option<(i32, crate::claude_reply::Spot)>,
     },
     /// `None` is the Local row; `Some(name)` a `machine.list` entry.
     /// `connected` decides whether the row offers New workspace and hides
@@ -204,6 +208,7 @@ impl ContextMenu {
                 right_click_passthrough,
                 select_reporting_panes,
                 link,
+                claude,
                 ..
             } => {
                 let mut items = Vec::new();
@@ -214,6 +219,10 @@ impl ContextMenu {
                         crate::file_links::ResolvedLink::File(_) => "Copy file path",
                     };
                     items.push(item(copy_label, Action::CopyLink));
+                }
+                if claude.is_some() {
+                    items.push(item("Copy code block", Action::CopyCodeBlock));
+                    items.push(item("Copy Claude reply", Action::CopyClaudeReply));
                 }
                 items.push(item("Rename pane", Action::RenamePane));
                 if *has_manual_label {

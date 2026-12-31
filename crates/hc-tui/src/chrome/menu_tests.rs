@@ -107,6 +107,7 @@ fn pane_items_match_reference() {
         right_click_passthrough: false,
         select_reporting_panes: false,
         link: None,
+        claude: None,
     });
     assert_eq!(
         labels(&pane),
@@ -130,6 +131,7 @@ fn pane_items_match_reference() {
         right_click_passthrough: true,
         select_reporting_panes: true,
         link: None,
+        claude: None,
     });
     assert_eq!(
         labels(&full),
@@ -155,6 +157,7 @@ fn pane_items_match_reference() {
         right_click_passthrough: false,
         select_reporting_panes: false,
         link: None,
+        claude: None,
     });
     assert!(labels(&tracking).contains(&"Pause pane mouse tracking"));
     assert_eq!(
@@ -176,6 +179,7 @@ fn pane_items_match_reference() {
         right_click_passthrough: false,
         select_reporting_panes: false,
         link: None,
+        claude: None,
     });
     assert!(labels(&paused).contains(&"Resume pane mouse tracking"));
 }
@@ -195,6 +199,7 @@ fn pane_items_prepend_link_actions_when_pointer_hits_a_link() {
             link: crate::file_links::ResolvedLink::Web("https://example.com".into()),
             open_label: "Open link",
         }),
+        claude: None,
     });
     let web_items = web.items();
     assert_eq!(web_items[0].label, "Open link");
@@ -222,6 +227,7 @@ fn pane_items_prepend_link_actions_when_pointer_hits_a_link() {
             }),
             open_label: "Preview file",
         }),
+        claude: None,
     });
     let file_items = file.items();
     assert_eq!(file_items[0].label, "Preview file");

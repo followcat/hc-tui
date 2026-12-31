@@ -168,7 +168,7 @@ pub(super) async fn run(
         Action::Keep { .. } => &["terminal.get", "terminal.keep"],
         Action::Park { .. } => &["terminal.get", "terminal.label", "terminal.keep"],
         Action::Kill { .. } => &["terminal.get", "terminal.kill"],
-        Action::Exec { .. } => &["machine.exec"],
+        Action::Exec { .. } | Action::ReadClaudeReply(_) => &["machine.exec"],
         Action::WorktreePrepare { .. }
         | Action::WorktreeAdd { .. }
         | Action::WorktreeRecheck { .. }

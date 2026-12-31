@@ -172,6 +172,19 @@ still goes to the child and only a drag switches to local selection. This opt-in
 herdr 0.9.5-style drag-to-copy workflow. Modified clicks, other buttons, wheel events, and floating
 or popup terminals keep their normal behavior.
 
+## Copying from Claude Code
+
+hc-tui only. Right-click a line in a Claude Code pane and choose `Copy code block` or `Copy Claude reply`. You get the
+text as Claude wrote it, without the line breaks and indents the screen adds, and whole where the pane cuts a long line
+with `…`. It works while Claude is busy and leaves your prompt alone. Claude Code's own `/copy` picks from its latest
+replies instead.
+
+- The text comes from Claude Code's transcript on the pane's machine, through one read-only `machine.exec`. hc-tui finds
+  it by the pane's process (`~/.claude/sessions/<pid>.json`), so it never reads another session. A custom
+  `CLAUDE_CONFIG_DIR` is not looked up, and neither are machines without `sh`.
+- Only recent replies are searched (the newest 300 texts). When the line belongs to none, a notice says so and the
+  clipboard stays as it was.
+
 ## Hyperlinks
 
 OSC 8 hyperlinks emitted by pane and popup programs are forwarded to the host terminal so native

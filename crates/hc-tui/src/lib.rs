@@ -29,6 +29,7 @@ pub mod preferences;
 pub mod project;
 pub mod restart;
 
+pub(crate) mod claude_reply;
 pub(crate) mod install_source;
 pub mod raw_events;
 pub mod raw_frames;

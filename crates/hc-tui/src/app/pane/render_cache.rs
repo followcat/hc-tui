@@ -31,6 +31,25 @@ pub(crate) struct PaneRenderCache {
 }
 
 impl Pane {
+    /// The text of every painted row, top to bottom.
+    ///
+    /// Intent: match what the user sees against a program's own records.
+    /// Constraints: the last painted frame; wide tails are left out.
+    /// Boundary conditions: empty before the first paint.
+    pub(crate) fn painted_rows(&self) -> Vec<String> {
+        let Some(cache) = self.render_cache.as_ref() else {
+            return Vec::new();
+        };
+        let width = usize::from(cache.width).max(1);
+        let text = |cells: &[ratatui::buffer::Cell]| {
+            let shown = |c: &&ratatui::buffer::Cell| {
+                !matches!(c.diff_option, ratatui::buffer::CellDiffOption::Skip)
+            };
+            cells.iter().filter(shown).map(|c| c.symbol()).collect()
+        };
+        cache.buf.content.chunks(width).map(text).collect()
+    }
+
     /// Cached OSC 8 hyperlinks from the most recent viewport draw.
     pub(crate) fn cached_hyperlinks(&self) -> &[hc_vt::ViewportHyperlink] {
         self.render_cache

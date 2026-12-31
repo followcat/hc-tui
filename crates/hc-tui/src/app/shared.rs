@@ -380,6 +380,7 @@ impl App {
                 path,
             }) => self.on_image_put(pending_image_target, &terminal, created_ms, &path),
             Ok(Outcome::Done) => {}
+            Ok(Outcome::ClaudeReply(text)) => self.on_claude_reply(text),
             Ok(Outcome::MachineConnected { core })
                 if self.view.core.as_ref().is_some_and(|c| c.id == core) =>
             {

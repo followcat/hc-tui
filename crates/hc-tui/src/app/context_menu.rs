@@ -181,6 +181,9 @@ impl App {
                     open_label,
                 }
             });
+        let claude = contains(hit.inner_rect, point)
+            .then(|| self.claude_spot(pane_id, point.1 - hit.inner_rect.y))
+            .flatten();
         let focused = self.focused.as_deref();
         self.menu = Some(ContextMenu {
             target: ContextMenuTarget::Pane {
@@ -195,6 +198,7 @@ impl App {
                 right_click_passthrough: self.right_click_panes.contains(pane_id),
                 select_reporting_panes: self.shell.select_reporting_panes,
                 link,
+                claude,
             },
             x: point.0,
             y: point.1,
@@ -325,6 +329,7 @@ impl App {
                 workspace_id,
                 source_pane_id,
                 link,
+                claude,
                 ..
             } => {
                 let tab_id = self
@@ -350,6 +355,17 @@ impl App {
                     ContextMenuAction::CopyLink => {
                         if let Some(target) = link {
                             self.copy_pane_link(pane_id, &target.link);
+                        }
+                    }
+                    ContextMenuAction::CopyCodeBlock | ContextMenuAction::CopyClaudeReply => {
+                        let part = match action {
+                            ContextMenuAction::CopyCodeBlock => {
+                                crate::claude_reply::Part::CodeBlock
+                            }
+                            _ => crate::claude_reply::Part::Reply,
+                        };
+                        if let Some(spot) = claude.clone() {
+                            self.copy_claude(pane_id, spot, part);
                         }
                     }
                     ContextMenuAction::RenamePane => self.rename_pane_for(pane_id),

@@ -4,6 +4,12 @@ All notable changes to hc-tui are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- hc-tui only: right-clicking a line in a Claude Code pane offers `Copy code block` and `Copy Claude reply`. They copy the exact text from Claude Code's own transcript, without the line breaks, indents and cut lines of the screen, on local and remote machines ([docs](docs/keys.md#copying-from-claude-code)).
+
 ## 0.1.68 — 2026-12-31
 
 ### Added
