@@ -22,6 +22,8 @@ pub(crate) use super::pane_geometry::pane_inner;
 use super::pane_geometry::{focused_tab_count, inner_for, pane_infos, split_borders};
 use super::{App, Mode};
 
+#[path = "draw_local_echo.rs"]
+mod draw_local_echo;
 #[path = "draw_overlays.rs"]
 mod draw_overlays;
 #[path = "draw_terminal.rs"]

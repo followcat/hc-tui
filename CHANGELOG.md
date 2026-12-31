@@ -4,6 +4,12 @@ All notable changes to hc-tui are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- hc-tui only: local echo on slow links. When a pane's measured echo takes 80 ms or longer, typed characters show at once, underlined, until the program's own echo replaces them. A fast link behaves as before, and input the program does not echo, such as a password, never shows ([docs](docs/runtime.md#local-echo-on-slow-links)).
+
 ## 0.1.68 — 2026-12-31
 
 ### Added

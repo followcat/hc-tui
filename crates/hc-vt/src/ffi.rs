@@ -48,6 +48,8 @@ pub const OPT_MODE: i32 = 34;
 // Terminal data (GhosttyTerminalData).
 pub const DATA_COLS: i32 = 1;
 pub const DATA_ROWS: i32 = 2;
+pub const DATA_CURSOR_X: i32 = 3;
+pub const DATA_CURSOR_Y: i32 = 4;
 pub const DATA_ACTIVE_SCREEN: i32 = 6;
 pub const DATA_COLOR_PALETTE: i32 = 21;
 pub const DATA_COLOR_PALETTE_DEFAULT: i32 = 25;

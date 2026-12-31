@@ -141,18 +141,17 @@ pub(super) fn draw_terminal_counted(
         buf.content[dst..dst + span].clone_from_slice(&cache.buf.content[src..src + span]);
     }
 
+    let position = frame.cursor.position;
+    let position = super::draw_local_echo::draw(pane, inner, buf, position, now).or(position);
     let pos = if !suppressed && frame.cursor.visible {
-        frame
-            .cursor
-            .position
-            .filter(|(cx, cy)| *cx < inner.width && *cy < inner.height)
+        position.filter(|(cx, cy)| *cx < inner.width && *cy < inner.height)
     } else {
         None
     };
     (
         CursorWish {
             pos,
-            anchor: (!suppressed).then_some(frame.cursor.position).flatten(),
+            anchor: (!suppressed).then_some(position).flatten(),
             shape: if !suppressed
                 && frame.cursor.position.is_some()
                 && frame.cursor.shape_overridden

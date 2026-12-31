@@ -347,6 +347,25 @@ impl Vt {
         (rc == ffi::SUCCESS).then_some(out)
     }
 
+    /// The cursor's column and row in the active area, without a render
+    /// state update.
+    ///
+    /// Intent: let the client place input before the next frame is drawn.
+    /// Constraints: reads two terminal fields and changes nothing.
+    /// Boundary conditions: a cursor waiting to wrap reports the last
+    /// column; `None` when the library refuses the query.
+    pub fn cursor_position(&self) -> Option<(u16, u16)> {
+        let (mut col, mut row) = (0u16, 0u16);
+        // SAFETY: self.raw is a live terminal; both fields are uint16_t.
+        let ok = unsafe {
+            ffi::ghostty_terminal_get(self.raw, ffi::DATA_CURSOR_X, (&raw mut col).cast())
+                == ffi::SUCCESS
+                && ffi::ghostty_terminal_get(self.raw, ffi::DATA_CURSOR_Y, (&raw mut row).cast())
+                    == ffi::SUCCESS
+        };
+        ok.then_some((col, row))
+    }
+
     /// Scrollbar state `{total, offset, len}` — "scrolled back lines"
     /// is `total - offset - len`.
     pub fn scrollbar(&self) -> Option<ffi::Scrollbar> {

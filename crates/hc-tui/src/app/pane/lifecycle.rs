@@ -393,13 +393,18 @@ impl Pane {
     /// alternates encode against the live post-paint modes.
     pub fn key(&mut self, key: &crate::app::input::TerminalKey) -> bool {
         self.reset_scroll();
-        self.push_pending(Pending::Key(key.clone()))
+        let accepted = self.push_pending(Pending::Key(key.clone()));
+        if accepted {
+            self.echo_key(key, Instant::now());
+        }
+        accepted
     }
 
     /// Pasted text: encoded against the terminal's paste mode.
     pub fn paste(&mut self, text: &[u8]) {
         self.reset_scroll();
         self.push_pending(Pending::Paste(text.to_vec()));
+        self.interrupt_echo(Instant::now());
     }
 
     /// Pre-encoded protocol input (SGR mouse reports): queued like a
@@ -413,11 +418,15 @@ impl Pane {
     /// at the caller, exactly like Source server/pane_input.rs.
     pub(crate) fn mouse_input(&mut self, bytes: Vec<u8>) {
         self.push_pending(Pending::Encoded(bytes, None, false));
+        self.interrupt_echo(Instant::now());
     }
 
     pub(crate) fn mouse(&mut self, input: hc_vt::MouseInput) -> bool {
         if !matches!(self.state, State::Opening { .. } | State::Live(_)) {
             return false;
+        }
+        if input.action == hc_vt::MouseAction::Press {
+            self.interrupt_echo(Instant::now());
         }
         self.push_pending(Pending::Mouse(self.generation, input))
     }

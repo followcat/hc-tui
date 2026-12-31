@@ -174,6 +174,9 @@ pub struct Pane {
     /// held here until the frame closes, so the VT never shows half of
     /// one.
     sync_output: sync_output::SyncOutput,
+    /// Typed characters drawn ahead of the program's echo on a slow link,
+    /// and the VT they belong to.
+    local_echo: (u64, local_echo::LocalEcho),
     /// Attach attempts made (probe).
     pub attaches: u64,
 }
@@ -233,6 +236,7 @@ impl Pane {
             attach_history: crate::config::DEFAULT_ATTACH_HISTORY_LINES,
             kitty_graphics: false,
             sync_output: sync_output::SyncOutput::default(),
+            local_echo: Default::default(),
             attaches: 0,
         }
     }
@@ -360,6 +364,8 @@ pub(crate) use cache::{Retained, WarmVt};
 mod events;
 pub(crate) mod input;
 mod lifecycle;
+mod local_echo;
+mod local_echo_input;
 mod page_keys;
 mod state;
 

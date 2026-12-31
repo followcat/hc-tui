@@ -202,6 +202,22 @@ methods or unknown owned document schemas produce a visible reason before
 creation or close. Actions run on a bounded worker; only explicit CAS
 conflicts retry. An ambiguous creation/write is never automatically replayed.
 
+## Local echo on slow links
+
+hc-tui only, after [mosh](https://mosh.org)'s predictive echo. On a far machine every typed character normally
+appears one round trip later. hc-tui measures that time per pane from your own typing: at 80 ms or more it draws the
+characters you type at once, underlined, and stops again below 50 ms. There is nothing to configure.
+
+A guess exists only in the drawn frame. The bytes sent to the program and the pane's own screen, which selection and
+copy read, stay the same. The program's echo replaces the guess.
+
+- After Enter, a control key, an arrow, a paste or a click, nothing shows until the program has echoed one more
+  character. A password prompt echoes nothing, so a password never shows.
+- Only blank cells are guessed: typing in the middle of a word, over an inline suggestion (fish, zsh-autosuggestions)
+  or in the last column waits for the program, and so do wide characters and committed input-method text.
+- Backspace moves the place of the next guess, but the erased character stays until the program removes it.
+- A wrong guess, or one without an echo for 1 to 3 seconds, removes all of them.
+
 ## Inline images (kitty graphics)
 
 Inline kitty graphics are **auto-enabled by default**: when `[terminal] kitty_graphics` is unset, hc-tui shows the

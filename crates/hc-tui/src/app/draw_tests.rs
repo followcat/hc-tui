@@ -304,3 +304,40 @@ fn cjk_text_straddling_popup_edges_blanks_halves_and_keeps_borders() {
         }
     }
 }
+
+// ---- Local echo on a slow link ----
+
+/// Intent: a guess shows in the frame only, with the cursor after it, and
+/// goes away for the program's own cell.
+/// Constraints: the VT and the cached surface never hold the guess.
+/// Boundary conditions: before the first echo nothing shows.
+#[tokio::test]
+async fn a_guess_is_underlined_in_the_frame_and_never_reaches_the_cache() {
+    use std::time::Duration;
+    let mut pane = pane_with_vt(12, 2, b"$ ");
+    let inner = Rect::new(0, 0, 12, 2);
+    let start = Instant::now();
+    let draw = |pane: &mut Pane, now: Instant| {
+        let mut buf = Buffer::empty(inner);
+        let (wish, ..) = draw_terminal_counted(pane, inner, &mut buf, now, false);
+        (row_symbols(&buf, 0, 12), wish.pos, buf)
+    };
+    draw(&mut pane, start);
+    pane.guess_for_tests('a', start);
+    assert_eq!(draw(&mut pane, start).0, "$           ");
+    pane.vt().unwrap().feed(b"a");
+    let later = start + Duration::from_millis(200);
+    assert_eq!(draw(&mut pane, later).1, Some((3, 0)));
+
+    pane.guess_for_tests('b', later);
+    let (row, cursor, buf) = draw(&mut pane, later);
+    assert_eq!(row, "$ ab        ");
+    assert_eq!(cursor, Some((4, 0)));
+    assert!(buf[(3, 0)].modifier.contains(Modifier::UNDERLINED));
+    assert!(!buf[(2, 0)].modifier.contains(Modifier::UNDERLINED));
+
+    pane.vt().unwrap().feed(b"b");
+    let (row, cursor, buf) = draw(&mut pane, later + Duration::from_millis(200));
+    assert_eq!((row.as_str(), cursor), ("$ ab        ", Some((4, 0))));
+    assert!(!buf[(3, 0)].modifier.contains(Modifier::UNDERLINED));
+}
