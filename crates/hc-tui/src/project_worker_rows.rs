@@ -66,7 +66,7 @@ pub(super) fn agent_row(
         // timestamps and turns are not chronology facts.
         state_change_seq: 0,
         state_labels: Vec::new(),
-        tokens: Vec::new(),
+        tokens: super::tokens::agent_tokens(term),
         focused,
         worker_popup,
     }

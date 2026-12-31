@@ -4,6 +4,12 @@ All notable changes to hc-tui are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Custom sidebar tokens (`$name`) in `[ui.sidebar.agents]` and `[ui.sidebar.spaces]` rows now show terminal labels: `hc label t1 tag=review` fills `$tag` (#195).
+
 ## 0.1.67 — 2026-12-30
 
 ### Changed
