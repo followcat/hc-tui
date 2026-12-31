@@ -37,6 +37,8 @@ pub(crate) mod extra_hits;
 pub(crate) mod file_preview;
 pub(crate) mod global_menu;
 pub(crate) mod help;
+#[cfg(test)]
+mod label_token_tests;
 pub(crate) mod lifecycle_banner;
 pub(crate) mod machine_placeholder;
 pub(crate) mod machines;

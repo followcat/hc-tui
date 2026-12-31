@@ -67,6 +67,25 @@ as writing `rows = [["state_icon", "machine", "workspace", "tab"], ["agent",
   with the row. Hidden worker rows keep only their name there.
 - An agent with no message keeps its normal text.
 
+Custom tokens (`$name`) in `[ui.sidebar.agents]` and `[ui.sidebar.spaces]` rows
+show terminal labels. herdr fills them from pane and workspace metadata; here,
+`hc label t1 tag=review` fills `$tag`, and `hc label t1 tag=` clears it:
+
+```toml
+[ui.sidebar.agents]
+rows = [["state_icon", "workspace", "tab"], ["agent", { token = "$tag", rules = [{ equals = "review", fg = "#e6c384" }] }]]
+```
+
+- An agent row shows its own terminal's labels.
+- `hc` labels terminals, not workspaces. A workspace row takes each token from
+  the selected terminal if it is in that workspace and has the label, else from
+  the first terminal there that has it. Hidden workers do not count.
+- A value is reduced to one line of plain text, as `status_message` is. A
+  missing or blank label draws nothing.
+- Token names are ASCII letters, digits, `_` and `-`, so labels with a dot, such
+  as `herdr.space`, cannot be shown.
+- `compact_sidebar` ignores these rows, so it shows no custom tokens.
+
 There is one deliberate exception to "no inferred status": **Waiting**, an
 overlay that stands in for a shown `Idle` — and, for Claude Code, a shown
 `Working` — never a core word, never a core state change, and no agent's

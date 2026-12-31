@@ -385,6 +385,8 @@ mod options;
 pub(crate) use options::projected;
 #[path = "project_snapshot.rs"]
 mod snapshot_builder;
+#[path = "project_tokens.rs"]
+mod tokens;
 #[path = "project_worker_rows.rs"]
 mod worker_rows;
 #[cfg(test)]

@@ -257,7 +257,7 @@ pub(super) fn structured_snapshot_from_spaces(
                 .and_then(|facts| facts.branch.as_deref())
                 .map(clean),
             git_ahead_behind: facts.and_then(repository::counts),
-            tokens: Vec::new(),
+            tokens: super::tokens::workspace_tokens(&members, selected, &term_by_id),
             checkout,
             worktree,
             focused: panes
