@@ -239,11 +239,22 @@ impl App {
         }
     }
 
-    /// Fill each probed workspace's branch from its terminals' answers:
-    /// the selected member's, else the first member with an answer (the
-    /// rule the core's facts use). A workspace with any member carrying
-    /// the core's `repository` keeps the core's value. Returns whether
-    /// anything changed.
+    /// The member whose checkout places `workspace_id` in the sidebar.
+    pub(super) fn checkout_member<'a>(
+        &self,
+        panes: &'a [ClientShellPane],
+        workspace_id: &str,
+    ) -> Option<&'a str> {
+        checkout_member(&self.view, &self.branch.answers, panes, workspace_id)
+    }
+
+    /// Fill each probed workspace's checkout and branch from its
+    /// terminals' answers, by the rules the core's facts use: the
+    /// checkout is `checkout_member`'s, the branch the selected member's,
+    /// else `checkout_member`'s. A linked worktree's row is named after
+    /// its branch, so that one always stays with the checkout. A
+    /// workspace with any member carrying the core's `repository` keeps
+    /// the core's value. Returns whether anything changed.
     pub(super) fn apply_branch_overlay(&mut self) -> bool {
         if !workspace_branch::enabled(&self.view.features) {
             return false;
@@ -262,18 +273,24 @@ impl App {
                 if core_facts(&self.view, &snapshot.panes, &workspace.workspace_id) {
                     continue;
                 }
-                let members: Vec<&str> = snapshot
-                    .panes
-                    .iter()
-                    .filter(|pane| pane.workspace_id == workspace.workspace_id)
-                    .map(|pane| pane.pane_id.as_str())
-                    .collect();
-                let answered = |id: &&str| self.branch.answers.contains_key(*id);
+                let answers = &self.branch.answers;
+                let first = checkout_member(
+                    &self.view,
+                    answers,
+                    &snapshot.panes,
+                    &workspace.workspace_id,
+                );
+                let checkout = first.and_then(|id| Some((id, answers.get(id)?.worktree.as_ref()?)));
+                let linked = checkout.is_some_and(|(_, wt)| wt.is_linked_worktree);
                 let pick = selected
-                    .filter(|id| members.contains(id))
-                    .filter(answered)
-                    .or_else(|| members.iter().copied().find(answered));
-                let answer = pick.and_then(|id| self.branch.answers.get(id));
+                    .filter(|id| !linked && answers.contains_key(*id))
+                    .filter(|id| {
+                        snapshot.panes.iter().any(|pane| {
+                            pane.pane_id == *id && pane.workspace_id == workspace.workspace_id
+                        })
+                    })
+                    .or(first);
+                let answer = pick.and_then(|id| answers.get(id));
                 let branch = answer
                     .and_then(|answer| answer.branch.as_deref())
                     .map(crate::sidebar::clean);
@@ -286,10 +303,9 @@ impl App {
                     workspace.git_ahead_behind = ahead_behind;
                     changed = true;
                 }
-                let worktree = pick.zip(answer).and_then(|(pane_id, answer)| {
-                    let wt = answer.worktree.as_ref()?;
+                let worktree = checkout.map(|(pane_id, wt)| {
                     let machine = crate::project::machine_of(pane_id).unwrap_or("");
-                    Some(crate::chrome::snapshot::ClientShellWorktree {
+                    crate::chrome::snapshot::ClientShellWorktree {
                         key: format!(
                             "git:{}:{}:{}:{}:{}:{}",
                             endpoint_id.len(),
@@ -301,7 +317,7 @@ impl App {
                         ),
                         label: wt.repo_name.clone(),
                         is_linked_worktree: wt.is_linked_worktree,
-                    })
+                    }
                 });
                 if workspace.worktree != worktree {
                     workspace.worktree = worktree;
@@ -327,4 +343,30 @@ fn core_facts(view: &View, panes: &[ClientShellPane], workspace_id: &str) -> boo
                 .get(&pane.pane_id)
                 .is_some_and(|term| term.repository.is_some())
         })
+}
+
+/// The member whose checkout a workspace's row stands for: the first one
+/// with an answer (the Herdr app's `place`). Never the selected one: the
+/// members can sit in several checkouts of a repository, and the focus must
+/// not move the row in or out of that repository's group.
+fn checkout_member<'a>(
+    view: &View,
+    answers: &HashMap<String, Answer>,
+    panes: &'a [ClientShellPane],
+    workspace_id: &str,
+) -> Option<&'a str> {
+    let members = || {
+        let panes = panes.iter();
+        panes
+            .filter(|pane| pane.workspace_id == workspace_id)
+            .map(|pane| pane.pane_id.as_str())
+    };
+    let reported = |id: &&str| {
+        view.inventory
+            .get(id)
+            .is_some_and(|term| term.repository.is_some())
+    };
+    members()
+        .find(reported)
+        .or_else(|| members().find(|id| answers.contains_key(*id)))
 }

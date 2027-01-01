@@ -4,6 +4,12 @@ All notable changes to hc-tui are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- A workspace with terminals in both a repository's main checkout and a linked worktree no longer jumps in and out of the repository's group in the sidebar when the focus moves. Its first terminal decides where it is listed, like the Herdr app, and the worktree actions act on that same checkout: `Delete worktree checkout...`, which closes the whole workspace, is no longer offered on a main checkout's workspace because a worktree terminal has the focus.
+
 ## 0.1.68 — 2026-12-31
 
 ### Added

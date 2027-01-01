@@ -58,6 +58,8 @@ mod machine_placeholder;
 mod machines_login;
 mod machines_network;
 mod machines_popup;
+mod mixed_checkout_actions;
+mod mixed_checkout_spaces;
 mod mouse_selection;
 mod mouse_tracking;
 mod narrow;
