@@ -27,6 +27,7 @@ mod floats;
 mod floats_lifecycle;
 mod focus_request;
 mod focus_request_gates;
+mod focus_request_persist;
 mod focus_request_reconnect;
 mod global_menu;
 mod held_key_switch;
