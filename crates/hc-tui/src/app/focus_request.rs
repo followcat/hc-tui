@@ -148,6 +148,7 @@ impl App {
             return;
         }
 
+        let before = self.focused.clone();
         if let Some(terminal) = req.target.terminal.as_deref() {
             self.apply_focus_terminal(terminal, req.machine.as_deref(), from_open_popup);
         } else if let Some(index) = req.target.index {
@@ -159,6 +160,10 @@ impl App {
                 req.machine.as_deref(),
                 from_open_popup,
             );
+        }
+        // Stored like a local focus change, so the tab reopens on this pane.
+        if self.focused != before {
+            self.persist_focus();
         }
     }
 

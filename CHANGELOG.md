@@ -4,6 +4,12 @@ All notable changes to hc-tui are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- hc-tui only: remember the pane an external `hc-tui-focus` request moved to, so leaving its tab and coming back no longer returns to the previously focused pane.
+
 ## 0.1.68 — 2026-12-31
 
 ### Added

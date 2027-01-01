@@ -71,6 +71,8 @@ does nothing until a request with a new `id` arrives:
   Requests without a matching `"from"` are still dropped while any popup is
   open.
 - **Viewers:** every `hc-tui` connected to that core follows, silently.
+- **Remembered:** the requested pane is stored in the shared layout like a local
+  focus change, so its tab reopens on that pane.
 - **Dropped, never deferred:** a request whose target is not in the view when it
   arrives, and any request that arrives while the keyboard is locked, outside
   Normal mode, during an armed prefix chord, or while a dialog, overlay,
