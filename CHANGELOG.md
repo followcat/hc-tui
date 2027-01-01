@@ -4,6 +4,12 @@ All notable changes to hc-tui are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- An unnamed workspace whose terminal works in the home folder shows `~`, as in herdr and the Herdr app, instead of the home folder's own name.
+
 ## 0.1.68 — 2026-12-31
 
 ### Added

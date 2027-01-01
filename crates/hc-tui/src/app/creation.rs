@@ -449,8 +449,7 @@ impl App {
 /// The reference's fallback workspace label for a non-checkout cwd: the
 /// path's basename, `~` for the home directory, `workspace` otherwise.
 pub(crate) fn suggested_name(cwd: &str) -> String {
-    let home = std::env::var_os("HOME").map(|h| h.to_string_lossy().into_owned());
-    if home.as_deref().is_some_and(|h| !h.is_empty() && h == cwd) {
+    if crate::project::repository::is_home(cwd) {
         return "~".into();
     }
     cwd.trim_end_matches('/')

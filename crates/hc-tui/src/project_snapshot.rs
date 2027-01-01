@@ -410,6 +410,9 @@ fn live_space_folder<'a>(
             if cwd.is_empty() {
                 return None;
             }
+            if repository::is_home(cwd) {
+                return Some("~");
+            }
             let name = cwd.trim_end_matches('/').rsplit('/').next()?;
             Some(if name.is_empty() { "/" } else { name })
         })
