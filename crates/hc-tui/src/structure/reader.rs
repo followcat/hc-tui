@@ -330,6 +330,9 @@ pub(crate) fn is_opaque_id(label: &str) -> bool {
 }
 
 fn basename(path: &str) -> &str {
+    if crate::project::repository::is_home(path) {
+        return "~";
+    }
     path.trim_end_matches('/')
         .rsplit('/')
         .next()

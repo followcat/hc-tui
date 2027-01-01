@@ -24,6 +24,15 @@ pub(crate) fn folder(term: &Terminal) -> &str {
     })
 }
 
+/// Whether `cwd` is the home folder, which an unnamed space shows as `~`
+/// (herdr's `fallback_label_from_cwd`, the Herdr app's `folder_name`).
+pub(crate) fn is_home(cwd: &str) -> bool {
+    let cwd = cwd.trim_end_matches('/');
+    !cwd.is_empty()
+        && std::env::var_os("HOME")
+            .is_some_and(|home| home.to_string_lossy().trim_end_matches('/') == cwd)
+}
+
 pub(super) fn space_identity(term: &Terminal) -> Option<(String, String)> {
     let facts = term.repository.as_ref()?;
     let checkout = facts.checkout.as_ref()?;

@@ -1203,7 +1203,8 @@ Everything else on the compared surfaces still diffs normally.
   herdr-app space and tab the way the herdr app does, so one layout reads
   the same in both. The space takes the folder its first terminal works in
   now (the foreground process's cwd, else the shell's) rather than the
-  folder it was created in. An unnamed tab — an app tab or one opened
+  folder it was created in, and shows `~` in the home folder. An unnamed
+  tab — an app tab or one opened
   from hc-tui — takes its lead agent's terminal title, activity glyph
   stripped, unless the title is empty, a path, a `user@host`, the
   terminal address or the program's own name. Failing that it shows the

@@ -148,12 +148,15 @@ pub(crate) fn space_of(term: &Terminal) -> (String, String) {
         return identity;
     }
     let cwd = repository::folder(term);
-    let base = cwd
-        .trim_end_matches('/')
-        .rsplit('/')
-        .next()
-        .filter(|b| !b.is_empty())
-        .unwrap_or(cwd);
+    let base = if repository::is_home(cwd) {
+        "~"
+    } else {
+        cwd.trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .filter(|b| !b.is_empty())
+            .unwrap_or(cwd)
+    };
     (format!("cwd:{}:{}", cwd.len(), cwd), clean(base))
 }
 
@@ -426,6 +429,10 @@ fn app_document<'a>(view: &'a View, machine: Option<&str>) -> &'a serde_json::Va
 #[cfg(test)]
 #[path = "project_structure_tests.rs"]
 mod structure_tests;
+
+#[cfg(test)]
+#[path = "project_home_label_tests.rs"]
+mod home_label_tests;
 
 #[cfg(test)]
 #[path = "project_space_order_tests.rs"]
