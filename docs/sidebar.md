@@ -299,6 +299,9 @@ app does, so the same session shows the same branch on every client:
 - **Which terminal:** the selected terminal's answer when it is in the
   workspace, else the first member's with an answer, the same rule as the
   core's facts. (The Herdr app uses the active tab's focused terminal.)
+  The checkout that places the workspace in the list is always the first
+  member's (see below), and a linked worktree's row, which is named after its
+  branch, keeps that member's branch too.
 - **When it asks:** when a terminal first shows up or its folder changes, when
   a command in front of the shell or an agent's turn ends (`turn` goes up), and
   once a minute while the folder is a repo or Git could not say. Git's own
@@ -331,6 +334,13 @@ the same endpoint (from `repository_facts` on fork `hc` or `branch_probe` on
 official `hc`), linked worktrees nest under the main checkout with `├`/`└`
 tree connectors, `Collapse`/`Expand` toggles, and collapsed parent status
 aggregation, matching `herdr-app`.
+
+A workspace can hold terminals of several checkouts of one repository. Its
+first terminal on screen decides, on every core, which checkout its row stands
+for: where it is listed, which worktree items its menu offers and the checkout
+they act on. That is the Herdr app's rule (`place` in
+`defaults/mods/sheet-side/spaces.js`). Moving the focus between the
+workspace's terminals changes none of it.
 
 ## Attention, seen state and order
 

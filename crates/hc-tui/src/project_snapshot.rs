@@ -193,16 +193,19 @@ pub(super) fn structured_snapshot_from_spaces(
             .iter()
             .flat_map(|tab| tab.root.terminals())
             .collect::<Vec<_>>();
+        // The checkout the row stands for is its first terminal's on
+        // screen (the Herdr app's `place`), never the selected one's: the
+        // focus must not move a row in or out of a repository's group.
+        let first = panes
+            .iter()
+            .filter(|pane| pane.workspace_id == *workspace_id)
+            .filter_map(|pane| term_by_id.get(pane.pane_id.as_str()))
+            .find_map(|term| term.repository.as_ref());
         let facts = selected
             .filter(|id| members.iter().any(|member| member == id))
             .and_then(|id| term_by_id.get(id))
             .and_then(|term| term.repository.as_ref())
-            .or_else(|| {
-                members
-                    .iter()
-                    .filter_map(|id| term_by_id.get(id.as_str()))
-                    .find_map(|term| term.repository.as_ref())
-            });
+            .or(first);
         let cwd = clean(
             facts
                 .and_then(|facts| facts.checkout.as_ref())
@@ -224,7 +227,7 @@ pub(super) fn structured_snapshot_from_spaces(
                         && format!("space:{}:{}", a.space.len(), a.space) == *workspace_id
                 })
             });
-        let checkout = facts.and_then(repository::checkout);
+        let checkout = first.and_then(repository::checkout);
         let worktree = checkout
             .as_ref()
             .filter(|checkout| !checkout.is_bare)
@@ -233,6 +236,10 @@ pub(super) fn structured_snapshot_from_spaces(
                 label: checkout.repo_name.clone(),
                 is_linked_worktree: checkout.is_linked_worktree,
             });
+        // A linked worktree's row is named after its branch, so the branch
+        // stays with the checkout there.
+        let linked = worktree.as_ref().is_some_and(|w| w.is_linked_worktree);
+        let branch_facts = if linked { first } else { facts };
         workspaces.push(ClientShellWorkspace {
             workspace_id: workspace_id.clone(),
             active_tab_id: tabs
@@ -252,11 +259,11 @@ pub(super) fn structured_snapshot_from_spaces(
             number,
             label: clean(space_label(space, adopted, facts, &members, &term_by_id)),
             custom_label: adopted.map_or(space.custom_name, |a| a.custom_label),
-            branch: facts
+            branch: branch_facts
                 .filter(|facts| facts.state == "ready")
                 .and_then(|facts| facts.branch.as_deref())
                 .map(clean),
-            git_ahead_behind: facts.and_then(repository::counts),
+            git_ahead_behind: branch_facts.and_then(repository::counts),
             tokens: Vec::new(),
             checkout,
             worktree,

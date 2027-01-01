@@ -236,15 +236,15 @@ impl App {
         let Some(snapshot) = self.endpoint_snapshot(endpoint) else {
             return String::new();
         };
-        // The selected pane first, like the branch probe: the folder the
-        // sidebar's branch came from is the one the action resolves.
-        let selected = self.focused.as_deref();
+        // The checkout the sidebar row stands for, not the selected
+        // pane's: the menu offered the action for that one.
+        let member = self.checkout_member(&snapshot.panes, workspace_id);
         let mut panes: Vec<_> = snapshot
             .panes
             .iter()
             .filter(|p| p.workspace_id == workspace_id)
             .collect();
-        panes.sort_by_key(|p| Some(p.pane_id.as_str()) != selected);
+        panes.sort_by_key(|p| Some(p.pane_id.as_str()) != member);
         for pane in panes {
             if let Some(term) = self.view.inventory.get(&pane.pane_id)
                 && let Some(folder) = crate::workspace_branch::folder(term)
